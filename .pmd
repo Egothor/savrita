@@ -1,0 +1,34 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+apply plugin: 'pmd'
+
+pmd {
+    // Gradle's PMD integration uses the analyzer's default Java language level.
+    // This release defaults to Java 25, matching the project's toolchain.
+    toolVersion = '7.19.0'
+    ruleSets = []
+    ruleSetFiles = files(rootProject.file('.ruleset'))
+    rulesMinimumPriority = 5
+    ignoreFailures = false
+    maxFailures = 0
+    consoleOutput = true
+}
+
+tasks.withType(Pmd).configureEach {
+    reports {
+        xml.required = true
+        html.required = true
+    }
+
+    // PMD can report a parser or rule configuration error without a violation.
+    doLast {
+        def report = new groovy.xml.XmlSlurper().parse(reports.xml.outputLocation.get().asFile)
+        if (report.error.size() || report.configerror.size()) {
+            throw new GradleException("Incomplete PMD analysis. See ${reports.xml.outputLocation.get().asFile}")
+        }
+    }
+}

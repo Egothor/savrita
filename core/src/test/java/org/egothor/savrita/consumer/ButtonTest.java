@@ -1,0 +1,169 @@
+/*
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * BSD 3-Clause License
+ *
+ * Copyright (c) 2026, Leo Galambos
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package org.egothor.savrita.consumer;
+
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Button;
+import org.egothor.savrita.ui.Command;
+import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Root;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ButtonTest {
+    @Test
+    void focusPaintsOnlyTheActionFaceWithAnOrdinaryTheme() {
+        Command run = new Command("run", "Run", () -> true, () -> {});
+        Node tree = Node.rows("window", Node.leaf("button", new Button(run)),
+                Node.leaf("bar", Controls.bar(java.util.List.of(run))));
+        Theme theme = new Theme(".window { background-color: white; color: black } split { separation: none }"
+                + " :focus { background-color: cyan; reverse: true }"
+                + " .button { background-color: green }"
+                + " .button:focus { background-color: blue; color: white; reverse: false }");
+        Rect box = new Rect(0, 0, 24, 4);
+        try (Root root = new Root(tree, "button", 1, 1, theme)) {
+            for (String id : java.util.List.of("button", "bar")) {
+                root.focus(id);
+                root.update(box, Palette.RGB);
+                Frame frame = new Frame(new Screen.Profile(24, 4, false, Palette.RGB));
+                root.paint(frame, box);
+                int y = id.equals("button") ? 0 : 2;
+                assertEquals(0x0000ff, frame.ink(2, y).background());
+                assertEquals(0xffffff, frame.ink(0, y).background());
+                assertEquals(0xffffff, frame.ink(23, y).background());
+                assertFalse(frame.ink(23, y).reverse());
+                assertEquals(0xffffff, frame.ink(2, y + 1).background());
+            }
+        }
+    }
+
+    @Test void commandIsSharedWithTheButton() {
+        java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+        Command action = new Command("save", "Save", () -> count.get() == 0, count::incrementAndGet);
+        Button button = new Button(action);
+        assertSame(action, button.command());
+        assertTrue(button.handle(new Screen.Input(Screen.Key.ENTER)));
+        assertFalse(button.hit(0, 0));
+        assertEquals(1, count.get());
+        assertThrows(NullPointerException.class, () -> new Button(null));
+    }
+
+    @Test
+    void gestureActivatesOnlyOnReleaseOverTheOriginalButton() {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        Button button = new Button(new Command("run", "Run", () -> true, calls::incrementAndGet));
+        Rect box = new Rect(0, 0, 16, 2);
+        Theme theme = new Theme(
+                ".button { shadow:true; color:white; background-color:blue }"
+                + ".button:pressed { color:white; background-color:green } .shadow { background-color:black }");
+        try (Root root = new Root(
+                Node.leaf("run", button), "run", 1, 1, theme)) {
+            Palette palette = Palette.RGB;
+            Screen.Profile profile = new Screen.Profile(16, 2, false, palette);
+            root.update(box, palette);
+            Frame frame = new Frame(profile);
+            root.paint(frame, box);
+            assertEquals(0, frame.ink(2, 1).foreground());
+            assertEquals(-1, frame.ink(2, 1).background());
+            assertEquals('▖', frame.row(0).charAt(6));
+            assertEquals("  ▀▀▀▀▘", frame.row(1).substring(0, 7));
+            assertEquals(0, frame.ink(6, 0).foreground());
+            assertEquals(-1, frame.ink(6, 0).background());
+            assertEquals(' ', frame.row(0).charAt(7));
+            root.click(6, 0);
+            root.click(7, 0);
+            assertEquals(0, calls.get());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
+            root.update(box, palette);
+            frame = new Frame(profile);
+            root.paint(frame, box);
+            assertTrue(frame.row(0).contains(">Run<"));
+            assertEquals(' ', frame.row(0).charAt(6));
+            assertTrue(frame.row(1).isBlank());
+            assertEquals(-1, frame.ink(2, 1).background());
+            assertEquals(0, calls.get());
+            root.handle(new Screen.Input(Screen.Key.DRAG, 9, 0));
+            root.update(box, palette);
+            frame = new Frame(profile);
+            root.paint(frame, box);
+            assertFalse(frame.row(0).contains(">Run<"));
+            assertEquals(0, frame.ink(2, 1).foreground());
+            assertEquals(-1, frame.ink(2, 1).background());
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 0));
+            assertEquals(0, calls.get());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 0));
+            assertEquals(1, calls.get());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 1));
+            assertEquals(1, calls.get());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
+            root.message(new Rect(0, 0, 12, 2), "Blocked", false);
+            root.dismiss();
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 0));
+            assertEquals(1, calls.get());
+            root.click(2, 0);
+            assertEquals(2, calls.get());
+        }
+    }
+
+    @Test
+    void movingTheWindowCancelsItsPendingAction() {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        Button button = new Button(new Command("run", "Run", () -> true, calls::incrementAndGet));
+        Rect box = new Rect(0, 0, 32, 6);
+        Node base = Node.leaf("base",
+                Controls.input("Name"));
+        try (Root root = new Root(base, "base", 1, 1,
+                new Theme(""))) {
+            Root.Window window = root.open(
+                    Node.leaf("run", button), "run",
+                    new Rect(1, 1, 12, 2), false);
+            root.update(box, Palette.MONO);
+            root.handle(new Screen.Input(Screen.Key.CLICK, 3, 1));
+            window.place(new Rect(10, 1, 12, 2));
+            root.update(box, Palette.MONO);
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 12, 1));
+            assertEquals(0, calls.get());
+            root.click(12, 1);
+            assertEquals(1, calls.get());
+        }
+    }
+}

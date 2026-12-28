@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+dependencies {
+    api project(':core')
+    implementation 'org.jline:jline-terminal:4.7.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+}
+
+sourceSets {
+    example {
+        java.srcDir rootProject.file('examples/src/main/java')
+        compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+    test {
+        java.srcDir rootProject.file('examples/src/test/java')
+        compileClasspath += sourceSets.example.output + configurations.exampleCompileClasspath
+        runtimeClasspath += sourceSets.example.output + configurations.exampleRuntimeClasspath
+    }
+}
+
+dependencies {
+    exampleImplementation 'org.egothor:conflux:1.2.0'
+}
+
+tasks.named('check') {
+    dependsOn 'exampleClasses'
+}
+
+// Launch Java directly so that both standard streams stay attached to the TTY.
+tasks.register('exampleClasspath') {
+    dependsOn 'exampleClasses', 'jar', configurations.exampleRuntimeClasspath
+    doLast {
+        println files(sourceSets.example.output, tasks.jar, sourceSets.example.runtimeClasspath).asPath
+    }
+}
+
+def processor = rootProject.tasks.named('compileSavritaProcessor')
+def processorPath = files(processor, project(':core').tasks.named('compileJava'))
+tasks.withType(JavaCompile).matching { it.name in ['compileExampleJava', 'compileTestJava'] }.configureEach {
+    options.annotationProcessorPath = processorPath
+    options.compilerArgs.addAll(['-processor', 'org.egothor.savrita.processor.FormProcessor',
+                                 '-Asavrita.licenseHeader'])
+}
+tasks.named('test') {
+    dependsOn processor
+    systemProperty 'savrita.processor.path', processorPath.asPath
+}

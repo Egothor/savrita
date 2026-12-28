@@ -1,0 +1,20 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+}
+
+// The build-time processor compiles against the core API.
+tasks.register('pmdProcessor', Pmd) {
+    source = rootProject.fileTree('gradle/processor/src/main/java')
+    classpath = sourceSets.main.output
+}
+
+tasks.named('check') {
+    dependsOn 'pmdProcessor'
+}

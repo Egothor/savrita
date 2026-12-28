@@ -1,0 +1,98 @@
+# Copyright (c) 2026, Leo Galambos
+# SPDX-License-Identifier: BSD-3-Clause
+# See LICENSE in the project root for the full terms.
+
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths: &documentation
+      - 'core/**'
+      - 'terminal/**'
+      - 'examples/**'
+      - 'docs/**'
+      - 'mkdocs-theme/**'
+      - 'mkdocs.yml'
+      - 'requirements-docs.txt'
+      - '*.gradle'
+      - 'gradle/**'
+      - 'gradlew'
+      - '.github/workflows/docs.yml'
+      - 'README.md'
+      - 'LICENSE'
+  pull_request:
+    paths: *documentation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+      - name: Install documentation dependencies
+        run: python -m pip install -r requirements-docs.txt
+      - name: Generate API documentation
+        run: ./gradlew javadoc processorJavadoc --no-daemon
+      - name: Build site and assemble API documentation
+        env:
+          SAVRITA_API_DOCS: 'true'
+        run: |
+          mkdocs build --strict
+          api=build/mkdocs-site/javadoc
+          mkdir -p "$api"
+          cp -R core/build/docs/javadoc "$api/core"
+          cp -R terminal/build/docs/javadoc "$api/terminal"
+          cp -R build/docs/processor-javadoc "$api/processor"
+          test -s "$api/core/org/egothor/savrita/ui/Root.html"
+          test -s "$api/terminal/org/egothor/savrita/terminal/adapter/JLineBackend.html"
+          test -s "$api/processor/org/egothor/savrita/processor/FormProcessor.html"
+      - name: Save Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/mkdocs-site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy documentation
+        id: deployment
+        uses: actions/deploy-pages@v4

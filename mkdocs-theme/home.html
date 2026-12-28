@@ -1,0 +1,18 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+{% extends "main.html" %}
+{% block site_nav %}
+  <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+    <div class="md-sidebar__scrollwrap">
+      <div class="md-sidebar__inner">
+        {% include "partials/nav.html" %}
+      </div>
+    </div>
+  </div>
+{% endblock %}
+{% block container %}
+  <div class="sv-home">{{ page.content }}</div>
+{% endblock %}

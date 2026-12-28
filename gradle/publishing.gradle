@@ -1,0 +1,80 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+apply plugin: 'maven-publish'
+apply plugin: 'signing'
+
+def processor = project == rootProject
+def moduleName = processor ? 'processor' : project.name
+def descriptions = [
+    core: 'Interactive terminal widgets, layouts, data binding and automation for Java.',
+    terminal: 'JLine terminal adapter for Savrita applications.',
+    processor: 'Annotation processor for Savrita forms, commands and live bindings.'
+]
+def projectUrl = 'https://github.com/Egothor/savrita'
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            artifactId = "savrita-${moduleName}"
+            if (processor) {
+                artifact tasks.named('processorJar')
+                artifact tasks.named('processorSourcesJar')
+                artifact tasks.named('processorJavadocJar')
+            } else {
+                from components.java
+            }
+            pom {
+                name = "Savrita ${moduleName}"
+                description = descriptions[moduleName]
+                url = projectUrl
+                licenses {
+                    license {
+                        name = 'BSD 3-Clause License'
+                        url = "${projectUrl}/blob/main/LICENSE"
+                        distribution = 'repo'
+                    }
+                }
+                developers {
+                    developer {
+                        name = 'Leo Galambos'
+                        email = 'lg@hq.egothor.org'
+                    }
+                }
+                scm {
+                    connection = "scm:git:${projectUrl}.git"
+                    developerConnection = 'scm:git:ssh://git@github.com/Egothor/savrita.git'
+                    url = projectUrl
+                }
+                if (processor) {
+                    withXml {
+                        def dependency = asNode().appendNode('dependencies').appendNode('dependency')
+                        dependency.appendNode('groupId', project.group)
+                        dependency.appendNode('artifactId', 'savrita-core')
+                        dependency.appendNode('version', project.version)
+                        dependency.appendNode('scope', 'compile')
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'CentralBundle'
+            url = rootProject.layout.buildDirectory.dir('central-repository')
+        }
+    }
+}
+
+signing {
+    def key = providers.environmentVariable('MAVEN_SIGNING_KEY').orNull
+    if (key) {
+        useInMemoryPgpKeys(key, providers.environmentVariable('MAVEN_SIGNING_PASSWORD').orNull)
+    }
+    required = { gradle.taskGraph.hasTask(tasks.named('publishMavenJavaPublicationToCentralBundleRepository').get()) }
+    sign publishing.publications.mavenJava
+}
+

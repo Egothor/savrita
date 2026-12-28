@@ -1,0 +1,23 @@
+# Copyright (c) 2026, Leo Galambos
+# SPDX-License-Identifier: BSD-3-Clause
+# See LICENSE in the project root for the full terms.
+
+* text=auto eol=lf
+
+# Preserve platform-specific launcher line endings.
+/gradlew text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Extensionless Gradle and PMD configuration
+/.pmd text eol=lf
+/.ruleset text eol=lf
+
+# Gradle Wrapper and documentation images, including animated PNGs
+*.jar binary
+*.png binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary

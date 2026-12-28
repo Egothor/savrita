@@ -1,0 +1,281 @@
+/*
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * BSD 3-Clause License
+ *
+ * Copyright (c) 2026, Leo Galambos
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package org.egothor.savrita.ui;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.terminal.Screen.Input;
+
+/**
+ * Local expandable outline. The visible rows retain their ancestors.
+ * For paged data use the drill-down tree in Virtual.
+ */
+public class Tree implements View, ScrollBar.Model {
+    /**
+     * Immutable branch or leaf.
+     *
+     * @param id unique stable identifier
+     * @param label one-line caption
+     * @param children ordered descendants, empty for a leaf
+     */
+    public record Item(String id, String label, List<Item> children) {
+        /**
+         * Copies the children and validates the caption.
+         *
+         * @throws IllegalArgumentException for an invalid identifier or caption
+         * @throws NullPointerException for a null argument or child
+         */
+        public Item {
+            Controls.caption(id);
+            Controls.caption(label);
+            if (label.indexOf('\n') >= 0 || label.indexOf('\r') >= 0 || children.size() > 256) {
+                throw new IllegalArgumentException("Invalid tree item");
+            }
+            children = List.copyOf(children);
+        }
+    }
+
+    private record Row(Item item, int depth, int parent) {}
+    private final List<Item> roots;
+    private final Set<String> expanded = new HashSet<>();
+    private final List<Row> rows = new ArrayList<>();
+    private int selected;
+    private int top;
+    private int height;
+    private int width;
+    private Runnable invalidate = () -> {};
+
+    /**
+     * Builds a bounded outline with collapsed branches and the first root selected.
+     *
+     * @param roots one or more items with at most 256 total nodes and 16 levels
+     * @throws IllegalArgumentException for duplicate IDs, an empty tree or exceeded bounds
+     * @throws NullPointerException for null roots or items
+     */
+    public Tree(List<Item> roots) {
+        this.roots = List.copyOf(roots);
+        if (roots.isEmpty()) {
+            throw new IllegalArgumentException("Expected a nonempty tree");
+        }
+        check(this.roots, 1, new HashSet<>());
+        rebuild();
+    }
+
+    private static void check(List<Item> items, int depth, Set<String> ids) {
+        for (Item item : items) {
+            if (depth > 16 || ids.size() >= 256 || !ids.add(item.id)) {
+                throw new IllegalArgumentException("Duplicate ID or tree limit exceeded");
+            }
+            check(item.children, depth + 1, ids);
+        }
+    }
+
+    private void rebuild() {
+        rows.clear();
+        append(roots, 0, -1);
+        reveal();
+    }
+
+    private void append(List<Item> items, int depth, int parent) {
+        for (Item item : items) {
+            int index = rows.size();
+            rows.add(new Row(item, depth, parent));
+            if (expanded.contains(item.id)) {
+                append(item.children, depth + 1, index);
+            }
+        }
+    }
+
+    /**
+     * Reads the current item, even if the viewport was scrolled away from it.
+     *
+     * @return selected item
+     */
+    public Item selected() {
+        return rows.get(selected).item;
+    }
+
+    /**
+     * Changes the selected branch's expansion state.
+     *
+     * @param open desired state
+     * @return true if the visible tree changed
+     */
+    public boolean expand(boolean open) {
+        Item item = selected();
+        if (item.children.isEmpty() || !(open ? expanded.add(item.id) : expanded.remove(item.id))) {
+            return false;
+        }
+        rebuild();
+        invalidate.run();
+        return true;
+    }
+
+    /**
+     * Registers the redraw callback for selection and expansion changes.
+     *
+     * @param invalidate owner-thread invalidation signal
+     */
+    @Override
+    public void attached(Runnable invalidate) {
+        this.invalidate = invalidate;
+    }
+
+    /**
+     * Updates the visible row count and keeps the selected item in view.
+     *
+     * @param box clipped content allocation in screen cells
+     */
+    @Override
+    public void update(Rect box) {
+        width = box.width();
+        if (height != box.height()) {
+            height = box.height();
+            reveal();
+        }
+    }
+
+    private int indent(Row row) {
+        return Math.min(row.depth * 2, Math.max(0, width - 2));
+    }
+
+    private void reveal() {
+        top = height == 0 ? 0 : Math.clamp(top, Math.max(0, selected - height + 1),
+                Math.min(selected, Math.max(0, rows.size() - height)));
+    }
+
+    /**
+     * Reports the scroll range of the current expanded outline.
+     *
+     * @return the current range in visible rows
+     */
+    @Override
+    public ScrollBar.Range range() {
+        return new ScrollBar.Range(rows.size(), height, top);
+    }
+
+    /**
+     * Moves the first visible row without changing the selected item.
+     *
+     * @param position zero-based first visible row
+     */
+    @Override
+    public void position(int position) {
+        int next = Math.clamp(position, 0, range().maximum());
+        if (next != top) {
+            top = next;
+            invalidate.run();
+        }
+    }
+
+    private boolean select(int index) {
+        int next = Math.clamp(index, 0, rows.size() - 1);
+        int before = top;
+        boolean changed = next != selected;
+        selected = next;
+        reveal();
+        if (changed || before != top) {
+            invalidate.run();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Navigates the outline and expands or collapses the selected branch.
+     *
+     * @param input focused keyboard or text event
+     * @return true if navigation or expansion changed the outline
+     */
+    @Override
+    public boolean handle(Input input) {
+        Row row = rows.get(selected);
+        return switch (input.key()) {
+            case UP -> select(selected - 1);
+            case DOWN -> select(selected + 1);
+            case HOME -> select(0);
+            case END -> select(rows.size() - 1);
+            case PAGE_UP -> select(selected - height);
+            case PAGE_DOWN -> select(selected + height);
+            case ENTER -> expand(!expanded.contains(row.item.id));
+            case RIGHT -> expand(true) || expanded.contains(row.item.id) && select(selected + 1);
+            case LEFT -> expand(false) || row.parent >= 0 && select(row.parent);
+            default -> false;
+        };
+    }
+
+    /**
+     * Selects a visible item and toggles expansion when its marker is clicked.
+     *
+     * @param row row relative to the content origin
+     * @param column column relative to the content origin
+     * @return true if a visible item was hit
+     */
+    @Override
+    public boolean hit(int row, int column) {
+        if (row < 0 || row >= height || top + row >= rows.size() || column < 0 || column >= width) {
+            return false;
+        }
+        select(top + row);
+        if (column == indent(rows.get(selected))) {
+            expand(!expanded.contains(selected().id));
+        }
+        return true;
+    }
+
+    /**
+     * Draws the visible outline with indentation, branch markers and selection state.
+     *
+     * @param canvas clipped drawing context valid only during this callback
+     */
+    @Override
+    public void paint(Canvas canvas) {
+        for (int y = 0; y < height && y + top < rows.size(); y++) {
+            if (!canvas.visible(y, 0, canvas.box().width())) {
+                continue;
+            }
+            Row row = rows.get(y + top);
+            boolean current = y + top == selected;
+            String state = current ? canvas.focused() ? "focus" : "selected" : "";
+            Canvas line = canvas.strip(y, 0, canvas.box().width(), "record", state);
+            String marker = row.item.children.isEmpty() ? "." : expanded.contains(row.item.id) ? "-" : "+";
+            int indent = indent(row);
+            line.text(0, indent, marker + " " + row.item.label);
+        }
+    }
+}

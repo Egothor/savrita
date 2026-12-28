@@ -1,0 +1,58 @@
+# Copyright (c) 2026, Leo Galambos
+# SPDX-License-Identifier: BSD-3-Clause
+# See LICENSE in the project root for the full terms.
+
+# Local workspace and review records
+/INBOX/
+/.agents/
+/.aws/
+/.codex/
+/.fabric/
+/.findings/
+
+# Gradle, Java and generated distributions
+.gradle/
+build/
+out/
+*.class
+*.jar
+!/gradle/wrapper/gradle-wrapper.jar
+*.log
+hs_err_pid*
+replay_pid*
+
+# Local documentation builds and Python environments
+/site/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE and operating system files
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+.pypirc
+settings-security.xml
+id_ed25519
+id_rsa
+*.key
+*.pem
+*.p12
+*.jks
+*.gpg
+*.asc

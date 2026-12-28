@@ -1,0 +1,40 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+<footer class="md-footer">
+  <nav class="md-grid sv-footer" aria-label="Project and documentation">
+    <div>
+      <h2>Project</h2>
+      <a href="https://www.egothor.org/">Egothor project home</a>
+      <a href="{{ 'sessions/' | url }}">Session architecture</a>
+      <a href="{{ 'examples/' | url }}">Example sources</a>
+      <a href="{{ 'documentation/' | url }}">About the documentation</a>
+      {% if config.extra.api_docs %}
+        <a href="{{ 'javadoc/core/index.html' | url }}">Core API</a>
+        <a href="{{ 'javadoc/terminal/index.html' | url }}">Terminal API</a>
+        <a href="{{ 'javadoc/processor/index.html' | url }}">Annotation processor API</a>
+      {% endif %}
+    </div>
+    <div>
+      <h2>Guides</h2>
+      <a href="{{ 'getting-started/' | url }}">Build your first application</a>
+      <a href="{{ 'widgets/' | url }}">Widget reference</a>
+      <a href="{{ 'operator/' | url }}">Operator guide</a>
+      <a href="{{ 'admin/' | url }}">Administrator guide</a>
+    </div>
+    <div>
+      <h2>Related projects</h2>
+      <a href="https://www.egothor.org/v4/">Egothor v4 <span>Search and indexing</span></a>
+      <a href="https://www.egothor.org/ZeroEcho/">ZeroEcho <span>Key storage</span></a>
+      <a href="https://leogalambos.github.io/Radixor/">Radixor <span>Stemming</span></a>
+      <a href="https://www.egothor.org/conflux/">Conflux <span>Shared context and events</span></a>
+    </div>
+  </nav>
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      {% include "partials/copyright.html" %}
+    </div>
+  </div>
+</footer>

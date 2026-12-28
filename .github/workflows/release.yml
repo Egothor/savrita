@@ -1,0 +1,109 @@
+# Copyright (c) 2026, Leo Galambos
+# SPDX-License-Identifier: BSD-3-Clause
+# See LICENSE in the project root for the full terms.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'release@*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Validate release tag and configuration
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          CENTRAL_BEARER_TOKEN: ${{ secrets.CENTRAL_BEARER_TOKEN }}
+          MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^release@[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo 'Release tags must have the form release@1.2.3' >&2
+            exit 1
+          }
+          test -n "$CENTRAL_BEARER_TOKEN" || { echo 'Missing CENTRAL_BEARER_TOKEN' >&2; exit 1; }
+          test -n "$MAVEN_SIGNING_KEY" || { echo 'Missing MAVEN_SIGNING_KEY' >&2; exit 1; }
+          echo "RELEASE_VERSION=${RELEASE_TAG#release@}" >> "$GITHUB_ENV"
+
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests, PMD and Javadoc checks
+        run: ./gradlew clean check processorJavadoc --no-daemon -PreleaseVersion="$RELEASE_VERSION"
+
+      - name: Build signed Maven repository
+        env:
+          MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          MAVEN_SIGNING_PASSWORD: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
+        run: |
+          ./gradlew publishAllPublicationsToCentralBundleRepository --no-daemon -PreleaseVersion="$RELEASE_VERSION"
+
+      - name: Verify and package all three publications
+        working-directory: build/central-repository
+        run: |
+          for module in core terminal processor; do
+            name="savrita-$module-$RELEASE_VERSION"
+            prefix="org/egothor/savrita-$module/$RELEASE_VERSION/$name"
+            for suffix in .pom .jar -sources.jar -javadoc.jar; do
+              test -s "$prefix$suffix"
+              test -s "$prefix$suffix.asc"
+            done
+          done
+          find org -type f \( -name 'maven-metadata*' -o -name '*.asc.*' \) -delete
+          zip -q -r ../central-bundle.zip org
+
+      - name: Save release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: central-${{ env.RELEASE_VERSION }}
+          path: |
+            build/central-bundle.zip
+            build/central-repository/org/egothor/savrita-*/*/*.jar
+          if-no-files-found: error
+
+      - name: Upload to Maven Central
+        env:
+          CENTRAL_BEARER_TOKEN: ${{ secrets.CENTRAL_BEARER_TOKEN }}
+        run: |
+          deployment_id=$(curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $CENTRAL_BEARER_TOKEN" \
+            --form 'bundle=@build/central-bundle.zip' \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=savrita-$RELEASE_VERSION")
+          [[ "$deployment_id" =~ ^[0-9a-fA-F-]{36}$ ]] || {
+            echo 'Unexpected Central deployment response' >&2
+            exit 1
+          }
+          echo "Central deployment: $deployment_id" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Central accepted the upload. Validation and publication continue asynchronously.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            build/central-repository/org/egothor/savrita-*/"$RELEASE_VERSION"/*.jar \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Savrita $RELEASE_VERSION" --generate-notes

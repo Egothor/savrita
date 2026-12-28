@@ -1,0 +1,149 @@
+/*
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * BSD 3-Clause License
+ *
+ * Copyright (c) 2026, Leo Galambos
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package org.egothor.savrita.terminal.adapter;
+
+import org.egothor.savrita.terminal.Screen.Input;
+import org.junit.jupiter.api.Test;
+import static org.egothor.savrita.terminal.Screen.Key.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class KeyDecoderTest {
+    private KeyDecoder decoder = new KeyDecoder();
+
+    private Input feed(String input) {
+        Input event = null;
+        for (char c : input.toCharArray()) {
+            assertNull(event);
+            event = decoder.accept(c);
+        }
+        return event;
+    }
+
+    @Test
+    void fragmentedKeysAndData() {
+        assertNull(feed("\033["));
+        assertEquals(new Input(PREVIOUS), feed("Z"));
+        assertEquals(new Input(UP), feed("\033[A"));
+        assertEquals(new Input(DOWN), feed("\033[B"));
+        assertEquals(new Input(RIGHT), feed("\033[C"));
+        assertEquals(new Input(LEFT), feed("\033[D"));
+        assertEquals(new Input(ESCAPE), feed("\007"));
+        assertEquals(new Input(TEXT, "?"), feed("\033[200~\007\033[201~"));
+        assertEquals(new Input(NEXT), feed("\t"));
+        assertEquals(new Input(ENTER), feed("\r"));
+        assertEquals(new Input(BACKSPACE), feed("\177"));
+        assertEquals(new Input(TEXT, "界"), feed("界"));
+        assertEquals(new Input(TEXT, "🙂"), feed("🙂"));
+        assertEquals(new Input(QUIT), feed("\003"));
+        assertEquals(new Input(QUIT), feed("\021"));
+        assertEquals(new Input(QUIT), feed("\004"));
+    }
+
+    @Test
+    void navigationAndMnemonicsRemainDistinctFromPastedText() {
+        assertEquals(new Input(HOME), feed("\033[H"));
+        assertEquals(new Input(END), feed("\033OF"));
+        assertEquals(new Input(DELETE), feed("\033[3~"));
+        assertEquals(new Input(PAGE_UP), feed("\033[5~"));
+        assertEquals(new Input(PAGE_DOWN), feed("\033[6~"));
+        assertEquals(new Input(MNEMONIC, "s"), feed("\033s"));
+        assertEquals(new Input(TEXT, "?s"), feed("\033[200~\033s\033[201~"));
+    }
+
+    @Test
+    void acceptsAltEncodingsAndFunctionKeyFallbacksWithoutConsumingText() {
+        for (String sequence : new String[]{"\033s", "\033S", "\033[115;3u", "\033[27;3;115~", "\033OQ", "\033[12~"}) {
+            assertEquals(new Input(MNEMONIC, "s"), feed(sequence));
+        }
+        assertEquals(new Input(MNEMONIC, "i"), feed("\033OR"));
+        assertEquals(new Input(MNEMONIC, "w"), feed("\033OS"));
+        assertEquals(new Input(MNEMONIC, "a"), feed("\033[19~"));
+        assertEquals(new Input(MNEMONIC, "w"), feed("\033[14~"));
+        assertEquals(new Input(MNEMONIC, "c"), feed("\033[20~"));
+        assertEquals(new Input(MNEMONIC, "d"), feed("\033[21~"));
+        assertNull(feed("\033[115;5u"));
+        assertNull(feed("\033[27;3;999~"));
+        assertEquals(new Input(TEXT, "s"), feed("s"));
+        assertEquals(new Input(TEXT, "?[115;3u"), feed("\033[200~\033[115;3u\033[201~"));
+    }
+
+    @Test
+    void acceptsOnlyOptedInPrimaryPressAndVerticalWheelReports() {
+        assertNull(feed("\033[<0;2;3M"));
+        decoder = new KeyDecoder(true);
+        assertNull(feed("\033[<0;2;"));
+        assertEquals(new Input(CLICK, 1, 2), feed("3M"));
+        assertEquals(new Input(WHEEL_UP, 0, 0), feed("\033[<64;1;1M"));
+        assertEquals(new Input(WHEEL_DOWN, 3, 5), feed("\033[<65;4;6M"));
+        assertEquals(new Input(DRAG, 0, 0), feed("\033[<32;1;1M"));
+        assertEquals(new Input(RELEASE, 0, 0), feed("\033[<0;1;1m"));
+        for (String invalid : new String[]{"0;1;1m", "1;1;1M", "32;1;1M", "4;1;1M",
+                "0;0;1M", "0;1;0M", "0;65537;1M", "0;1;99999999999999999999999999999M",
+                "0;;1M", "0;1;1;1M", "0;1;1\021M"}) {
+            assertNull(feed("\033[<" + invalid), invalid);
+        }
+        assertEquals(new Input(TEXT, "?[<0;1;1M"), feed("\033[200~\033[<0;1;1M\033[201~"));
+        assertEquals(new Input(NEXT), feed("\t"));
+    }
+
+    @Test
+    void pasteNeverDispatchesCommands() {
+        assertNull(feed("\033[200~a\t\003\021\r\033[Z"));
+        assertEquals(new Input(TEXT, "a?????[Z"), feed("\033[201~"));
+        assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "x".repeat(1025) + "\033[201~"));
+        assertEquals(new Input(TEXT, "x".repeat(1024)), feed("\033[200~" + "x".repeat(1024) + "\033[201~"));
+        assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "界".repeat(342) + "\033[201~"));
+        assertEquals(new Input(QUIT), feed("\021"));
+    }
+
+    @Test
+    void bellEndsOscButCannotExposeCommandsInsideOtherStrings() {
+        assertNull(feed("\033Pfoo\007\021\033\\"));
+        assertNull(feed("\033_bar\007\003\033\\"));
+        assertNull(feed("\u0090foo\007\r\u009c"));
+        assertNull(feed("\033]title\007"));
+        assertEquals(new Input(QUIT), feed("\021"));
+    }
+
+    @Test
+    void unsupportedEscapesCannotActivateControls() {
+        assertNull(feed("\033]52;abc\021\007"));
+        assertNull(feed("\033Pfoo\003\033\\"));
+        assertNull(feed("\033[1;5A"));
+        assertNull(feed("\033[123456789012345678901234567890123456789Z"));
+        assertNull(feed("\033\021"));
+        assertEquals(new Input(TEXT, "x"), feed("x"));
+    }
+}

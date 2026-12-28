@@ -1,0 +1,166 @@
+# Copyright (c) 2026, Leo Galambos
+# SPDX-License-Identifier: BSD-3-Clause
+# See LICENSE in the project root for the full terms.
+
+site_name: Savrita
+site_description: Build, test and operate Java 25 terminal applications with Savrita.
+site_url: !ENV [MKDOCS_SITE_URL, '']
+copyright: Copyright © 2026 Leo Galambos · Egothor project
+docs_dir: docs
+site_dir: build/mkdocs-site
+use_directory_urls: true
+strict: true
+
+theme:
+  name: material
+  custom_dir: mkdocs-theme
+  logo: assets/images/logo.webp
+  favicon: assets/images/logo.webp
+  language: en
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: custom
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: custom
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+nav:
+  - Home: index.md
+  - Programming guide:
+      - Build your first application: getting-started.md
+      - Terminal sessions: sessions.md
+      - Keyboard and mouse: keyboard.md
+      - Layout and focus: layout.md
+      - Forms and dialogs: forms.md
+      - Themes and profiles: themes.md
+      - Automation: automation.md
+  - Widgets:
+      - widgets/index.md
+      - Gallery previews: gallery.md
+      - Commands and windows:
+          - Button: widgets/button.md
+          - Action bar: widgets/actions.md
+          - Menu: widgets/menu.md
+          - Status bar: widgets/statusbar.md
+          - Windows and modal dialogs: widgets/window.md
+      - Text and form fields:
+          - Single-line text field: widgets/input.md
+          - Password field: widgets/password.md
+          - Multiline text field: widgets/memo.md
+          - CheckBox: widgets/check.md
+          - Toggle: widgets/toggle.md
+          - Radio buttons: widgets/radio.md
+          - Selection list: widgets/list.md
+          - Fixed combo box: widgets/combo.md
+          - Editable combo box: widgets/editable.md
+          - Inline selector: widgets/select.md
+          - Number spinner: widgets/number.md
+          - Slider: widgets/slider.md
+          - DatePicker: widgets/calendar.md
+      - Collections:
+          - Editable text table: widgets/table.md
+          - Local tree: widgets/tree.md
+          - File picker: widgets/file.md
+          - File selection status: widgets/selection.md
+          - Virtual list: widgets/virtual-list.md
+          - Virtual table: widgets/virtual-table.md
+          - Virtual tree: widgets/virtual-tree.md
+      - Navigation:
+          - Scroll bar: widgets/scroll-bar.md
+          - Horizontal scrolling: widgets/horizontal.md
+          - Vertical scrolling: widgets/scroll-vertical.md
+          - Tabs: widgets/tabs.md
+      - Charts and gauges:
+          - Dual trend: widgets/chart-trend.md
+          - Horizontal bar chart: widgets/chart-bars.md
+          - Line chart: widgets/chart-line.md
+          - Scatter chart: widgets/chart-scatter.md
+          - Column chart: widgets/chart-columns.md
+          - Mirrored columns: widgets/chart-mirror.md
+          - Sparkline: widgets/spark.md
+          - Percentage gauges: widgets/gauge.md
+          - Progress indicator: widgets/progress.md
+      - Text and activity:
+          - Label: widgets/label.md
+          - Plain text: widgets/text.md
+          - Labelled value: widgets/value.md
+          - Paragraph: widgets/paragraph.md
+          - Syntax highlighting: widgets/syntax.md
+          - Error display: widgets/error.md
+          - Busy indicator: widgets/busy.md
+          - Spinner: widgets/spinner.md
+          - Wave text: widgets/wave.md
+          - Logo: widgets/logo.md
+          - Separator: widgets/separator.md
+      - Compare control states: widgets/states.md
+      - Widget styles: widgets/styling.md
+  - Data:
+      - data/index.md
+      - Monitor a dispatch queue: data/monitoring.md
+      - Maintain a route directory: data/crud.md
+      - Acknowledge an incident: data/control.md
+      - Resource lifecycle: data/resources.md
+      - Source contracts: data/sources.md
+      - Page sources: data/collections.md
+      - Guarded mutations: data/mutations.md
+      - Live delivery: data/live.md
+      - Workbench demonstration: data/workbench.md
+  - Annotations:
+      - annotations/index.md
+      - Processor setup: annotations/processor.md
+      - Compose a region: annotations/composition.md
+      - Generated forms: annotations/forms.md
+      - Record bindings: annotations/bindings.md
+      - Windows and actions: annotations/actions.md
+      - Shared values and timers: annotations/live.md
+      - Annotation reference: annotations/reference.md
+      - Example sources: examples.md
+  - Operator guide: operator.md
+  - Administrator guide:
+      - Deployment and recovery: admin.md
+      - Logging and diagnostics: logging.md
+      - Build and verify the documentation: documentation.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.inlinehilite
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+plugins:
+  - search
+extra:
+  generator: false
+  api_docs: !ENV [SAVRITA_API_DOCS, false]
+extra_css:
+  - assets/stylesheets/savrita.css

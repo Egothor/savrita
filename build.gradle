@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+plugins {
+    id 'base'
+}
+
+allprojects {
+    group = 'org.egothor'
+    version = providers.gradleProperty('releaseVersion').getOrElse('0.9.0')
+}
+
+subprojects {
+    apply plugin: 'java-library'
+    apply from: rootProject.file('.pmd')
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+        withSourcesJar()
+        withJavadocJar()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 25
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.withType(Javadoc).configureEach {
+        options.encoding = 'UTF-8'
+        options.addBooleanOption('Xdoclint:all', true)
+        options.addBooleanOption('Werror', true)
+    }
+
+    tasks.named('check') {
+        dependsOn 'javadoc'
+    }
+
+    tasks.withType(Jar).configureEach {
+        archiveBaseName = "savrita-${project.name}"
+        from(rootProject.file('LICENSE')) {
+            into 'META-INF'
+        }
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+}
+
+tasks.named('build') {
+    dependsOn ':core:build', ':terminal:build'
+}
+
+tasks.named('check') {
+    dependsOn ':core:check', ':terminal:check'
+}
+
+// Build-only processor classes stay outside both production source sets.
+def processorClasses = layout.buildDirectory.dir('savrita-processor/classes')
+def coreClasses = project(':core').tasks.named('compileJava', JavaCompile)
+tasks.register('compileSavritaProcessor', JavaCompile) {
+    source = fileTree('gradle/processor/src/main/java')
+    classpath = files(coreClasses)
+    destinationDirectory = processorClasses
+    javaCompiler = coreClasses.flatMap { it.javaCompiler }
+    sourceCompatibility = '25'
+    targetCompatibility = '25'
+    options.release = 25
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add('-proc:none')
+}
+
+// Keep the build-time processor on the compiler path rather than the application runtime.
+tasks.register('processorJar', Jar) {
+    archiveBaseName = 'savrita-processor'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveVersion = project(':core').version.toString()
+    dependsOn 'compileSavritaProcessor'
+    from(processorClasses) {
+        include '**/*.class'
+    }
+    from('LICENSE') {
+        into 'META-INF'
+    }
+}
+
+tasks.register('processorSourcesJar', Jar) {
+    archiveBaseName = 'savrita-processor'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveClassifier = 'sources'
+    from('gradle/processor/src/main/java')
+    from('LICENSE') { into 'META-INF' }
+}
+
+tasks.register('processorJavadoc', Javadoc) {
+    source = fileTree('gradle/processor/src/main/java')
+    classpath = files(coreClasses)
+    destinationDir = layout.buildDirectory.dir('docs/processor-javadoc').get().asFile
+    javadocTool = project(':core').tasks.named('javadoc', Javadoc).flatMap { it.javadocTool }
+    options.encoding = 'UTF-8'
+    options.addBooleanOption('Xdoclint:all', true)
+    options.addBooleanOption('Werror', true)
+}
+
+tasks.register('processorJavadocJar', Jar) {
+    archiveBaseName = 'savrita-processor'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveClassifier = 'javadoc'
+    from(tasks.named('processorJavadoc'))
+    from('LICENSE') { into 'META-INF' }
+}
+
+allprojects {
+    apply from: rootProject.file('gradle/publishing.gradle')
+}

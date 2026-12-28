@@ -1,0 +1,343 @@
+/*
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * BSD 3-Clause License
+ *
+ * Copyright (c) 2026, Leo Galambos
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package org.egothor.savrita.consumer;
+
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.egothor.savrita.terminal.FunctionKey;
+import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Button;
+import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.ui.Command;
+import org.egothor.savrita.ui.Shortcuts;
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Root;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class RootTest {
+    /**
+     * A default is local to the window and can be disabled or cleared.
+     * The test switches the command state without changing the enclosing application.
+     */
+    @Test
+    void windowDefaultButtonUsesCommandIdentityAndAvailability() {
+        AtomicInteger calls = new AtomicInteger();
+        Command save = new Command("save", "Save", () -> calls.get() == 0, calls::incrementAndGet);
+        Button button = new Button(save) {
+            @Override
+            public void paint(Canvas canvas) {
+                assertTrue(canvas.defaultButton(save));
+                assertFalse(canvas.defaultButton(null));
+                super.paint(canvas);
+            }
+        };
+        Controls.Check check = Controls.checkbox("Choice", false);
+        assertFalse(check.handleDefaultEnter());
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1, new Theme(""))) {
+            Root.Window window = root.open(Node.rows("dialog", Node.leaf("check", check),
+                    Node.leaf("save", button)), "check", new Rect(1, 1, 20, 6), true).defaultButton(save);
+            Rect box = new Rect(0, 0, 40, 10);
+            Frame frame = new Frame(new Screen.Profile(40, 10, true));
+            root.update(box, frame.profile().palette());
+            root.paint(frame, box);
+            Screen.Input enter = new Screen.Input(Screen.Key.ENTER);
+            root.handle(enter);
+            root.handle(enter);
+            assertEquals(1, calls.get());
+            assertFalse(check.checked());
+            window.defaultButton(null);
+            root.handle(enter);
+            assertTrue(check.checked());
+            window.close();
+            assertThrows(IllegalStateException.class, () -> window.defaultButton(save));
+        }
+    }
+
+    @Test
+    void focusBasePreservesTheWindowAndRespectsModalBarriers() {
+        Node tree = Node.rows("tree", Node.leaf("one", Controls.input("A")), Node.leaf("two", Controls.input("B")));
+        try (Root root = new Root(tree, "one", 1, 1, new Theme(""))) {
+            Root.Window window = root.open(Node.leaf("field", Controls.input("C")), null, new Rect(1, 1, 5, 2), false);
+            root.cycleWindows();
+            assertEquals("one", root.focused());
+            root.focusBase("two");
+            assertEquals("two", root.focused());
+            assertEquals("field", window.focused());
+            assertThrows(IllegalArgumentException.class, () -> root.focusBase("unknown"));
+            root.message(new Rect(0, 0, 10, 2), "Done", false);
+            assertThrows(IllegalStateException.class, () -> root.focusBase("one"));
+            root.dismiss();
+            assertEquals("two", root.focused());
+        }
+    }
+
+    @Test
+    void shortcutConflictsLeaveTheRootUnchanged() {
+        AtomicInteger calls = new AtomicInteger();
+        Command first = new Command("first", "First", () -> true, calls::incrementAndGet);
+        Command other = new Command("other", "Other", () -> false, calls::incrementAndGet);
+        assertThrows(IllegalArgumentException.class, () -> new Shortcuts(Map.of(FunctionKey.F5, first)));
+        assertThrows(IllegalArgumentException.class, () -> new Shortcuts(Map.of(
+                FunctionKey.F2, first, FunctionKey.F3, first)));
+        Node tree = Node.leaf("one", Controls.button(first));
+        try (Root root = new Root(tree, "one", 1, 1, new Theme(""))) {
+            root.update(new Rect(0, 0, 30, 6), org.egothor.savrita.render.Palette.MONO);
+            root.mnemonic('i', other);
+            Shortcuts conflicting = new Shortcuts(Map.of(FunctionKey.F2, first, FunctionKey.F3, other));
+            assertThrows(IllegalArgumentException.class, () -> conflicting.bind(root));
+            new Shortcuts(Map.of(FunctionKey.F2, first)).bind(root);
+            root.handle(FunctionKey.F3.input());
+            assertEquals(0, calls.get());
+            root.handle(FunctionKey.F2.input());
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void explicitWindowShortcutsRespectAvailabilityAndModalScopes() {
+        AtomicInteger calls = new AtomicInteger();
+        Command enabled = new Command("first", "First", () -> true, calls::incrementAndGet);
+        Command disabled = new Command("other", "Other", () -> false, calls::incrementAndGet);
+        try (Root root = new Root(Node.leaf("one", Controls.button(enabled)), "one", 1, 1, new Theme(""))) {
+            new Shortcuts(Map.of(FunctionKey.F4, disabled, FunctionKey.F9, enabled)).bind(root);
+            root.open(Node.leaf("two", Controls.button(enabled)), "two", new Rect(1, 1, 20, 4), false);
+            root.update(new Rect(0, 0, 30, 8), org.egothor.savrita.render.Palette.MONO);
+            root.handle(FunctionKey.F4.input());
+            assertEquals("two", root.focused());
+            assertEquals(0, calls.get());
+            root.handle(FunctionKey.F9.input());
+            assertEquals(1, calls.get());
+            root.open(Node.leaf("three", Controls.button(enabled)), "three", new Rect(2, 2, 16, 3), true);
+            root.handle(FunctionKey.F9.input());
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void windowFrameChangesOnlyDecorationAndRespectsLifetime() {
+        Rect box = new Rect(0, 0, 32, 8);
+        Node base = Node.leaf("one", Controls.input("Name"));
+        try (Root root = new Root(base, "one", 1, 1, new Theme(".window { border-style: line }"))) {
+            Root.Window window = root.open(Node.leaf("two", Controls.input("Name")).style("surface", "window"),
+                    "two", new Rect(2, 1, 24, 6), false).title("Entry").footer("Tab focus");
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            int builds = root.visibilityBuilds();
+            window.frame(org.egothor.savrita.layout.Surface.Border.ROUNDED);
+            Frame frame = new Frame(
+                    new Screen.Profile(32, 8, false));
+            root.update(box, frame.profile().palette());
+            root.paint(frame, box);
+            assertTrue(frame.row(1).contains("╭[×]"));
+            assertTrue(frame.row(6).contains("[Tab focus]"), frame.row(6));
+            assertThrows(IllegalArgumentException.class, () -> window.footer("bad\nline"));
+            window.footer("Long help text for a narrow window");
+            root.update(box, frame.profile().palette());
+            frame = new Frame(frame.profile());
+            root.paint(frame, box);
+            assertTrue(frame.row(6).contains("[Long help text for ]"), frame.row(6));
+            window.footer("");
+            assertEquals(builds, root.visibilityBuilds());
+            assertTrue(frame.row(1).contains("[↕]╮"));
+            root.click(5, 1);
+            assertFalse(window.open());
+            assertThrows(IllegalStateException.class, () -> window.frame(org.egothor.savrita.layout.Surface.Border.THICK));
+        }
+    }
+
+    /**
+     * Screen reservations follow resize and leave normal window placement intact.
+     * The test compares the usable area with the original placement after resizing.
+     */
+    @Test
+    void zoomInsetsReserveAllFourEdges() {
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1, new Theme(""))) {
+            Rect original = new Rect(3, 2, 20, 6);
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")), "field", original, false);
+            root.zoomInsets(2, 3, 1, 4);
+            window.zoom();
+            root.update(new Rect(0, 0, 40, 12), org.egothor.savrita.render.Palette.MONO);
+            assertEquals(new Rect(4, 2, 33, 9), window.bounds());
+            root.update(new Rect(0, 0, 20, 8), org.egothor.savrita.render.Palette.MONO);
+            assertEquals(new Rect(4, 2, 13, 5), window.bounds());
+            assertThrows(IllegalArgumentException.class, () -> root.zoomInsets(-1, 0, 0, 0));
+            root.zoomInsets(0, 0, 0, 0);
+            root.update(new Rect(0, 0, 20, 8), org.egothor.savrita.render.Palette.MONO);
+            assertEquals(new Rect(0, 0, 20, 8), window.bounds());
+            window.unzoom();
+            assertEquals(original, window.bounds());
+        }
+    }
+
+    @Test
+    void zoomFollowsViewportAndRestoresRequestedBoundsAndFocus() {
+        Rect original = new Rect(3, 2, 24, 6);
+        Rect full = new Rect(0, 0, 40, 12);
+        Rect smaller = new Rect(0, 0, 20, 7);
+        org.egothor.savrita.render.Palette palette = org.egothor.savrita.render.Palette.RGB;
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line; shadow: true }"))) {
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", original, false).title("Entry");
+            window.zoom().zoom();
+            root.update(full, palette);
+            assertTrue(window.zoomed());
+            assertEquals(full, window.bounds());
+            assertEquals(480, window.exposed());
+            assertEquals("field", window.focused());
+            root.update(smaller, palette);
+            assertEquals(smaller, window.bounds());
+            Root.Window modal = root.message(new Rect(1, 1, 15, 5), "Notice", false);
+            assertThrows(IllegalStateException.class, window::unzoom);
+            assertThrows(IllegalStateException.class, window::zoom);
+            assertThrows(IllegalStateException.class, () -> window.controls());
+            modal.close();
+            window.unzoom().unzoom();
+            assertEquals(original, window.bounds());
+            assertFalse(window.zoomed());
+            window.zoom().place(new Rect(1, 1, 18, 5));
+            assertFalse(window.zoomed());
+            assertEquals(new Rect(1, 1, 18, 5), window.bounds());
+            window.close();
+            assertThrows(IllegalStateException.class, window::zoom);
+        }
+    }
+
+    @Test
+    void windowPermissionsAndLimitsApplyToEveryGeometryPath() {
+        Rect box = new Rect(0, 0, 60, 20);
+        Rect original = new Rect(3, 2, 24, 8);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", original, false).title("Entry").limits(20, 6, 30, 10);
+            window.movable(false).resizable(false).zoomable(false);
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            Frame frame = new Frame(new Screen.Profile(60, 20, true));
+            root.paint(frame, box);
+            assertFalse(frame.row(2).contains("[M]"));
+            assertFalse(frame.row(2).contains("[+]"));
+            assertFalse(frame.row(2).contains("[Z]"));
+            for (String key : java.util.List.of("m", "r", "z")) {
+                root.handle(new Screen.Input(Screen.Key.MNEMONIC, key));
+                root.handle(new Screen.Input(Screen.Key.RIGHT));
+                assertEquals(original, window.bounds());
+            }
+            root.handle(new Screen.Input(Screen.Key.CLICK, 10, 2));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 18, 5));
+            assertEquals(original, window.bounds());
+            assertThrows(IllegalStateException.class, window::zoom);
+            assertThrows(IllegalStateException.class, () -> window.place(new Rect(4, 2, 24, 8)));
+            assertThrows(IllegalStateException.class, () -> window.place(new Rect(3, 2, 25, 8)));
+            window.resizable(true).movable(true).zoomable(true);
+            assertThrows(IllegalArgumentException.class, () -> window.limits(0, 1, 30, 10));
+            assertThrows(IllegalArgumentException.class, () -> window.limits(30, 5, 20, 10));
+            assertThrows(IllegalArgumentException.class, () -> window.limits(300, 300, 400, 400));
+            assertThrows(IllegalArgumentException.class, () -> window.place(new Rect(3, 2, 31, 8)));
+            root.update(box, frame.profile().palette());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 26, 9));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 59, 19));
+            assertEquals(new Rect(3, 2, 30, 10), window.bounds());
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 59, 19));
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "r"));
+            root.handle(new Screen.Input(Screen.Key.RIGHT));
+            assertEquals(30, window.bounds().width());
+            root.handle(new Screen.Input(Screen.Key.ESCAPE));
+            root.update(box, frame.profile().palette());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 32, 11));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 1, 1));
+            assertEquals(new Rect(3, 2, 20, 6), window.bounds());
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 1, 1));
+            window.place(new Rect(3, 2, 30, 10));
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "r"));
+            window.resizable(false);
+            root.handle(new Screen.Input(Screen.Key.LEFT));
+            assertEquals(30, window.bounds().width());
+            window.zoom();
+            assertEquals(new Rect(0, 0, 30, 10), window.bounds());
+            window.zoomable(false);
+            assertFalse(window.zoomed());
+            assertEquals(new Rect(3, 2, 30, 10), window.bounds());
+            window.limits(20, 6, 22, 7);
+            assertEquals(new Rect(3, 2, 22, 7), window.bounds());
+            root.update(new Rect(0, 0, 15, 5), frame.profile().palette());
+            assertEquals(new Rect(3, 2, 22, 7), window.bounds());
+        }
+    }
+
+    @Test
+    void frameControlsRespectVisibilityAndKeyboardRemainsAvailable() {
+        Rect box = new Rect(0, 0, 40, 10);
+        Rect original = new Rect(2, 1, 26, 6);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", original, false).title("Entry");
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            Frame frame = new Frame(
+                    new Screen.Profile(40, 10, true));
+            root.paint(frame, box);
+            assertTrue(frame.row(1).contains("[X][M]"));
+            assertTrue(frame.row(1).contains("[Z][+]"));
+            root.click(22, 1);
+            assertTrue(window.zoomed());
+            root.update(box, frame.profile().palette());
+            frame = new Frame(frame.profile());
+            root.paint(frame, box);
+            assertTrue(frame.row(0).contains("[U]"));
+            root.click(38, 0);
+            assertEquals(original, window.bounds());
+            window.controls(Root.FrameControl.ZOOM);
+            root.update(box, frame.profile().palette());
+            frame = new Frame(frame.profile());
+            root.paint(frame, box);
+            assertFalse(frame.row(1).contains("[X]"));
+            assertFalse(frame.row(1).contains("[+]"));
+            assertTrue(frame.row(1).contains("[Z]"));
+            root.click(3, 1);
+            assertTrue(window.open());
+            window.controls();
+            root.handle(new Screen.Input(
+                    Screen.Key.MNEMONIC, "z"));
+            assertTrue(window.zoomed());
+            root.handle(new Screen.Input(
+                    Screen.Key.MNEMONIC, "z"));
+            assertEquals(original, window.bounds());
+        }
+    }
+}

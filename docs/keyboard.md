@@ -1,0 +1,74 @@
+# Keyboard and mouse input
+
+Savrita receives a terminal character stream. The terminal emulator, remote connection and any multiplexer determine which sequences arrive. Test shortcuts through the same path operators use. The [operator guide](operator.md) lists the workbench commands.
+
+## Follow an event
+
+1. **Open the terminal.** The Linux JLine adapter requires UTF-8, terminal input and output, and a supported `xterm` or `xterm-256color` profile. It enters raw mode and enables bracketed paste. Mouse reporting is optional.
+2. **Decode input.** A reader queues characters. The session owner decodes them into `Screen.Input` events. Incomplete sequences survive polling timeouts. Unsupported sequences can produce no event.
+3. **Run a turn.** The session advances resources first. It handles `QUIT` and `RESIZE` itself. Below the view's minimum size, the session discards ordinary input. Resize before retrying. See [terminal sessions](sessions.md).
+4. **Route and present.** The active scope handles the event. A modal blocks underlying input. The root checks popups, window operations and shortcuts before ordinary focus handling. It presents the resulting state.
+
+## Keys and payloads
+
+| Physical input | Logical event |
+| --- | --- |
+| Printable characters | `TEXT` with the character or Unicode surrogate pair. A space is text too. |
+| Tab, Shift+Tab | `NEXT`, `PREVIOUS` |
+| Enter | `ENTER` from carriage return or line feed |
+| Backspace, Delete | `BACKSPACE` from BS or DEL, `DELETE` from the Delete sequence |
+| Arrows | `UP`, `DOWN`, `LEFT`, `RIGHT` |
+| Home, End, Page Up, Page Down | `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN` |
+| Ctrl+G | `ESCAPE` |
+| Alt+ASCII letter | `MNEMONIC` with one lowercase letter |
+| Ctrl+Q, Ctrl+C, Ctrl+D, end of input | Session `QUIT` |
+| Terminal resize signal | Session `RESIZE` |
+
+F2 through F10 generate the same mnemonic events as Alt plus the letters below. Applications receive the letter and cannot distinguish the two physical shortcuts.
+
+| Key | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Letter | s | i | w | m | r | x | a | c | d |
+
+F1 has no mapping. Window management can consume W, M, R, X and Z. An open context menu handles C as dismissal. See [window controls](widgets/window.md) for the applicable conditions.
+
+## Bind a command and test Enter
+
+Use the same command for the shortcut and button. For example, with an existing `root` and `review` command, register the handover shortcut.
+
+```java
+root.mnemonic('s', review);
+```
+
+Press F2 and Alt+S separately. Both should invoke Review when the active scope permits it. A plain S sends text. Use `root.bind(Screen.Key.ESCAPE, menuCommand)` for a base-screen menu. An overlay can consume Escape or close before the base binding runs.
+
+For a window with `window.defaultButton(save)`, the root calls the focused view's `handleDefaultEnter()` first. If the view and enclosing handlers decline, the root invokes Save. A disabled default does nothing. A focused ordinary button yields to the default on Enter. Test **Space** on a focused Cancel button to activate Cancel directly. For a custom editor, handle default Enter explicitly if it should insert a line break.
+
+## Escape and paste
+
+A literal Escape byte starts a sequence. Use **Ctrl+G** for standalone dismissal. Pressing Escape followed by a letter can produce a mnemonic even after a pause.
+
+Bracketed paste delivers one `TEXT` event. ISO control characters become question marks, including tabs and newlines. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT` instead of partial text. The editor can impose a smaller limit. Test with 513 copies of `é` to exceed the byte limit despite the short character count. Without bracketed paste, pasted characters can arrive as individual keys.
+
+## Enable pointer input
+
+```java
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.terminal.adapter.JLineBackend;
+
+var backend = new JLineBackend(false, Palette.ANSI256, true);
+```
+
+The third argument enables xterm SGR mouse reporting. The workbench equivalent is `--mouse`. The decoder converts one-based terminal positions to zero-based column and row. It drops reports outside the usable viewport, including the reserved final physical column.
+
+Primary press produces `CLICK`, motion with the button held produces `DRAG`, and release produces `RELEASE`. Vertical scrolling produces `WHEEL_UP` or `WHEEL_DOWN`. The root routes gestures to visible targets and tracks the pressed control. For a button, press and release inside it to activate. Right clicks and unpressed motion have no application mapping.
+
+## Diagnose missing input
+
+| Symptom | Check |
+| --- | --- |
+| F3 fails but Alt+I works | Check whether the emulator intercepts F3 or emits an unsupported sequence. Try the application menu. |
+| Arrows fail in one terminal | Compare normal cursor mode with application cursor mode. The decoder accepts CSI A–D for arrows. |
+| Paste triggers commands | Check bracketed paste support across the connection. Retry with a short single-line value. |
+| Mouse selects terminal text | Check the backend flag and SGR support. Try keyboard navigation to isolate the pointer path. |
+| A shortcut works in a test but fails interactively | [Automation](automation.md) injects logical events directly. Repeat on a pseudo-terminal to exercise decoding, resize and terminal restoration. |
