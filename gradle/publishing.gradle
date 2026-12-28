@@ -14,7 +14,8 @@ def descriptions = [
     terminal: 'JLine terminal adapter for Savrita applications.',
     processor: 'Annotation processor for Savrita forms, commands and live bindings.'
 ]
-def projectUrl = 'https://github.com/Egothor/savrita'
+def projectUrl = 'https://www.egothor.org/savrita/'
+def repositoryUrl = 'https://github.com/Egothor/savrita'
 
 publishing {
     publications {
@@ -34,7 +35,7 @@ publishing {
                 licenses {
                     license {
                         name = 'BSD 3-Clause License'
-                        url = "${projectUrl}/blob/main/LICENSE"
+                        url = "${repositoryUrl}/blob/main/LICENSE"
                         distribution = 'repo'
                     }
                 }
@@ -45,9 +46,9 @@ publishing {
                     }
                 }
                 scm {
-                    connection = "scm:git:${projectUrl}.git"
+                    connection = "scm:git:${repositoryUrl}.git"
                     developerConnection = 'scm:git:ssh://git@github.com/Egothor/savrita.git'
-                    url = projectUrl
+                    url = repositoryUrl
                 }
                 if (processor) {
                     withXml {
