@@ -124,12 +124,33 @@ public final class Controls {
      * @throws NullPointerException for a null percentage supplier
      */
     public static View progress(IntSupplier percent) {
+        return progress(percent, new GaugeFormat("%d%% [%s]", GaugeFormat.Style.BLOCKS));
+    }
+
+    /**
+     * Displays a fixed ten-cell bar with a custom layout and glyphs.
+     *
+     * @param percent current percentage, clamped to 0 through 100
+     * @param format gauge presentation
+     * @return noninteractive progress view
+     * @throws NullPointerException for a null argument
+     */
+    public static View progress(IntSupplier percent, GaugeFormat format) {
         Objects.requireNonNull(percent);
-        return text(() -> {
-            int value = Math.clamp(percent.getAsInt(), 0, 100);
-            int filled = value / 10;
-            return value + "% [" + "#".repeat(filled) + ".".repeat(10 - filled) + "]";
-        });
+        Objects.requireNonNull(format);
+        return new View() {
+            @Override
+            public boolean focusable() {
+                return false;
+            }
+
+            @Override
+            public void paint(Canvas canvas) {
+                if (canvas.visible(0, 0, canvas.box().width())) {
+                    format.paint(canvas, Math.clamp(percent.getAsInt(), 0, 100), 10, true);
+                }
+            }
+        };
     }
 
     /**

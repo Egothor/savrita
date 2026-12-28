@@ -1,54 +1,155 @@
 # Percentage gauges
 
-Choose a stored sample when a reading should remain fixed until an explicit update. Choose a supplier when a gauge should follow a value already available to the view. Both gauges are noninteractive and use one row.
+Choose the control by how the value changes. The slider accepts input. The other three display a reading in one row and take no keyboard focus.
 
-## Compare the indicators
+| What you need | Control | Bar width |
+| --- | --- | --- |
+| Let the operator change a value | [Slider](#slider) | Space after the prompt |
+| Show a live value in a compact field | [Progress indicator](#progress-indicator) | Always 10 cells |
+| Hold a reading until the next update | [Stored gauge](#stored-gauge) | Remaining space, up to 4,096 cells |
+| Show a live value across the row | [Line gauge](#line-gauge) | Remaining space |
 
-The first line is an editable slider. The second is a fixed-width progress indicator. The third is a stored gauge. The last line is a live gauge.
+The four screenshots show the same reading of 70. The original capture uses hashes and dots for progress and the stored gauge. The examples below show the current defaults and alternatives. Each Java example uses `import org.egothor.savrita.ui.*;`. The three displays read the slider defined below.
 
-=== "Initial value"
+## Slider
 
-    ![All indicators display 70 percent](../assets/screens/parts/gauge-first.webp)
-
-=== "After End"
-
-    ![Progress and the line gauge now read 100 percent while the stored gauge remains at 70 percent](../assets/screens/parts/gauge-last.webp)
+![Load slider at 70 with a single hash handle](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-slider }
 
 ```java
-import org.egothor.savrita.ui.*;
-
 Controls.NumberField load = Controls.slider("Load", 0, 100, 70);
-TextChart stored = new TextChart(TextChart.Kind.GAUGE, 70);
-LineGauge live = new LineGauge(load::value);
-Node panel = Node.rows("panel",
-        Node.leaf("input", load).size(1, 1, 0),
-        Node.leaf("progress", Controls.progress(load::value)).size(1, 1, 0),
-        Node.leaf("stored", stored).size(1, 1, 0),
-        Node.leaf("live", live).size(1, 1, 0));
+Node input = Node.leaf("input", load).size(1, 1, 0);
 ```
 
-Use the slider as the initial focus target. Press End to move it to 100. Call `stored.values(load.value())` to commit that reading to the third row. The [progress indicator](progress.md) and line gauge read the current value each time the row is painted.
+Set the caption, inclusive minimum, inclusive maximum and initial integer in that order. The slider shows the integer itself. Use a range of 0–100 when the value feeds a percentage display. Read it with `load.value()` or set it with `load.value(70)`.
+
+The prompt comes first. The track starts at the smaller of half the row width and the caption width plus 15 cells. The single `#` marks the current position. Change its color with `.thumb`. The slider has its own layout and takes no `GaugeFormat`.
+
+| Input | Unicode track, 11 cells | ASCII track, 11 cells |
+| --- | --- | --- |
+| Home, value 0 | `#──────────` | `#----------` |
+| Value 70 | `───────#───` | `-------#---` |
+| End, value 100 | `──────────#` | `----------#` |
+
+Click or drag on the track, use the arrow keys for one step or Page Up and Page Down for ten. See [slider settings](slider.md).
+
+## Progress indicator
+
+![Fixed ten-cell progress indicator at 70 percent](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-progress }
+
+```java
+View progress = Controls.progress(load::value);
+Node fixed = Node.leaf("progress", progress).size(1, 1, 0);
+```
+
+The supplier runs when the row is painted. Its value is clamped to 0–100. The default puts the percentage first and surrounds the ten-cell bar with brackets. Reserve 17 columns for the longest default output. A narrower row clips the result.
+
+Pass a [format and style](#format-and-style) as the second argument to change the display.
+
+```java
+View compact = Controls.progress(load::value,
+        new GaugeFormat(GaugeFormat.AFTER, GaugeFormat.Style.LINE));
+```
+
+| Configuration | Output at 70 |
+| --- | --- |
+| Default, Unicode | `70% [███████░░░]` |
+| Default, ASCII | `70% [#######...]` |
+| `AFTER` with `LINE`, Unicode | `━━━━━━━───  70%` |
+| `"Load: %d %s"` with `MARKER`, ASCII | `Load: 70 ------#---` |
+
+See [progress indicator](progress.md) for update and layout details.
 
 ## Stored gauge
 
-`TextChart.Kind.GAUGE` requires exactly one integer from 0 through 100. Both construction and `values` reject an invalid count or value with `IllegalArgumentException`. A null array raises `NullPointerException`. The update copies the sample and requests a redraw. The gauge accepts neither axes nor a second series.
+![Stored percentage and a bar spanning the rest of the row](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-stored }
 
-The right-aligned percentage and following space reserve five cells. The remaining width, up to 4,096 cells, contains hash marks and dots. The filled length rounds down. A narrow allocation clips the prefix or bar.
+```java
+TextChart stored = new TextChart(TextChart.Kind.GAUGE, 70);
+Node snapshot = Node.leaf("stored", stored).size(1, 1, 0);
+```
 
-## LineGauge
+The gauge holds one integer from 0 through 100. If you press End on the slider, the stored reading stays at 70. Call `stored.values(load.value())` to copy the new reading and request a redraw.
 
-The non-null `IntSupplier` runs when the row is visible. Its result is clamped to 0–100. The line gauge prints the percentage followed by a space. The prefix uses only as much space as the current number needs. The rest of the line forms the track. The filled portion rounds down. It uses heavy strokes in Unicode mode or equals signs in ASCII. The unfilled track uses the ordinary horizontal rule.
+The default reserves five cells for a right-aligned percentage and a space. The bar uses the remaining width, up to 4,096 cells. Set a [format and style](#format-and-style) on the chart to change the layout and request a redraw.
 
-Keep the supplier fast and side-effect free. It does not schedule an update. For external changes, post an update on the session owner thread and invalidate the affected view.
+```java
+stored.gaugeFormat(new GaugeFormat(GaugeFormat.AFTER_BRACKETS, GaugeFormat.Style.SHADED));
+```
 
-## Color and layout
+| Configuration | Output at 70 in a 17-column row |
+| --- | --- |
+| Default, Unicode | ` 70% ████████▍░░░` |
+| Default, ASCII | ` 70% ########....` |
+| `AFTER_BRACKETS` with `SHADED`, Unicode | `[▓▓▓▓▓▓▓░░░]  70%` |
+| `BEFORE_BRACKETS` with `HASH` | ` 70% [#######...]` |
 
-Use the `bar` role for the fill in both gauges. The line gauge also uses `track` for the unfilled portion. The stored gauge draws its dots on the enclosing surface.
+Construction and `values` reject an invalid sample count or percentage with `IllegalArgumentException`. A null array raises `NullPointerException`. A gauge supports one series without axes.
+
+## Line gauge
+
+![Live percentage followed by a heavy line and a thin track](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-live }
+
+```java
+LineGauge live = new LineGauge(load::value);
+Node reading = Node.leaf("live", live).size(1, 1, 0);
+```
+
+The supplier runs when the row is visible. Its value is clamped to 0–100. The default uses a heavy line for the fill and a thin line for the rest. The percentage uses only the space it needs, so the bar loses one cell when 99 becomes 100.
+
+Pass a [format and style](#format-and-style) to the constructor. A three-digit field keeps the bar width stable.
+
+```java
+LineGauge stable = new LineGauge(load::value,
+        new GaugeFormat(GaugeFormat.BEFORE_BRACKETS, GaugeFormat.Style.BLOCKS));
+```
+
+| Configuration | Output at 70 in a 17-column row |
+| --- | --- |
+| Default, Unicode | `70% ━━━━━━━━━────` |
+| Default, ASCII | `70% =========----` |
+| `BEFORE_BRACKETS` with `BLOCKS`, Unicode | ` 70% [███████░░░]` |
+| `AFTER` with `MARKER`, Unicode | `───────◆────  70%` |
+
+Keep both live suppliers fast and side-effect free. For an external change, post the update on the session owner thread and invalidate the affected view.
+
+## Format and style
+
+Use `new GaugeFormat(format, style)` with `Controls.progress`, `TextChart.Kind.GAUGE` or `LineGauge`. The format controls the position of the number and bar. The style controls the characters inside the bar.
+
+| Layout constant | Format | Example with a four-cell ASCII bar |
+| --- | --- | --- |
+| `GaugeFormat.BEFORE` | `%3d%% %s` | ` 50% ##..` |
+| `GaugeFormat.BEFORE_BRACKETS` | `%3d%% [%s]` | ` 50% [##..]` |
+| `GaugeFormat.AFTER` | `%2$s %1$3d%%` | `##..  50%` |
+| `GaugeFormat.AFTER_BRACKETS` | `[%2$s] %1$3d%%` | `[##..]  50%` |
+
+A custom format needs one `%d` for the value and one `%s` for the bar in either order. Write `%%` for a literal percent sign. Brackets, spaces and captions are literal. For example, `"Load: %d %s"` omits the percent sign and `"%s %d%%"` puts the percentage last.
+
+The optional positions `1$` and `2$` designate the number and bar. A width from 1 to 4,096 pads the number on the left. Invalid tokens, missing or repeated fields, control characters and oversized labels raise `IllegalArgumentException`.
+
+| `GaugeFormat.Style` | Unicode at 65% | ASCII at 65% |
+| --- | --- | --- |
+| `BLOCKS` | `██████▌░░░` | `######....` |
+| `SHADED` | `▓▓▓▓▓▓░░░░` | `######....` |
+| `LINE` | `━━━━━━────` | `======----` |
+| `MARKER` | `─────◆────` | `-----#----` |
+| `HASH` | `######....` | `######....` |
+
+These examples use ten cells. The fill rounds down to whole cells. Unicode `BLOCKS` also shows the remainder in eighths of a cell, rounded down. `MARKER` marks only the last complete cell and shows a plain track until the first cell fills.
+
+## Put the four rows together
+
+```java
+Node panel = Node.rows("panel", input, fixed, snapshot, reading);
+```
+
+Give the slider initial focus. Press End to move it to 100. Progress and the line gauge follow it on the next paint. The stored gauge stays at 70 until you update it.
+
+Use `.bar` for the fill or marker and `.track` for the remaining cells. The surrounding text uses the enclosing surface.
 
 ```css
 split { separation: none }
+.thumb { color: #10243b; background-color: #71edcd }
 .bar { color: #10243b; background-color: #71edcd }
 .track { color: #9db1c7 }
 ```
-
-On a 42-column screen at 70%, the stored gauge has 37 cells available and fills 25. The line gauge has 38 cells available and fills 26. The [progress indicator](progress.md) reserves ten interior cells regardless of the window width.

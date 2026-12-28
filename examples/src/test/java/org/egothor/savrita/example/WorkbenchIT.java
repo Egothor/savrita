@@ -398,6 +398,92 @@ class WorkbenchIT {
         }
     }
 
+    @Test
+    void switchingSettingsTabsKeepsTheWindowBackgroundWhileTheTabStripHasFocus() {
+        try (Driver ui = new Driver(null)) {
+            ui.resize(100, 25);
+            ui.theme("Dark");
+            ui.input(FunctionKey.F2.input());
+            Screen.Profile profile = new Screen.Profile(100, 25, false, Palette.RGB);
+            for (int x : new int[]{20, 30, 10}) {
+                ui.input(new Screen.Input(CLICK, x, 7));
+                assertEquals("tabs", ui.root.focused());
+                ui.root.update(ui.box, Palette.RGB);
+                Frame frame = new Frame(profile);
+                ui.root.paint(frame, ui.box);
+                assertEquals(0x172f49, frame.ink(x, 7).background());
+                assertEquals(' ', frame.row(20).charAt(50));
+                int emptyRow = x == 10 ? 13 : 15;
+                assertEquals(' ', frame.row(emptyRow).charAt(50));
+                assertEquals(0xfff7e2, frame.ink(50, emptyRow).background(), "tab at " + x);
+                assertEquals(0xfff7e2, frame.ink(50, 6).background());
+            }
+        }
+    }
+
+    @Test
+    void alertListsKeepTheWindowBackgroundBeyondEachOption() {
+        try (Driver ui = new Driver(null)) {
+            ui.resize(100, 25);
+            ui.theme("Dark");
+            ui.input(FunctionKey.F2.input());
+            ui.key(NEXT);
+            ui.key(RIGHT);
+            for (String id : List.of("alerts", "source")) {
+                ui.root.focus(id);
+                ui.root.update(ui.box, Palette.RGB);
+                Frame frame = new Frame(new Screen.Profile(100, 25, false, Palette.RGB));
+                ui.root.paint(frame, ui.box);
+                int window = frame.ink(50, 20).background();
+                for (int y = 8; y <= 11; y++) {
+                    for (int x : new int[]{28, 55}) {
+                        assertEquals(' ', frame.row(y).charAt(x));
+                        assertEquals(window, frame.ink(x, y).background(), id + " " + x + "," + y);
+                    }
+                }
+                int row = id.equals("alerts") ? 8 : 9;
+                int column = id.equals("alerts") ? 8 : 35;
+                assertEquals(0x67dfcc, frame.ink(column, row).background());
+            }
+        }
+    }
+
+    @Test
+    void settingsKeepsTheWindowBackgroundOutsideWrittenCells() {
+        for (String theme : List.of("Dark", "Light")) {
+            try (Driver ui = new Driver(null)) {
+                ui.resize(100, 25);
+                ui.theme(theme);
+                ui.input(FunctionKey.F2.input());
+                ui.root.update(ui.box, Palette.RGB);
+                Screen.Profile profile = new Screen.Profile(100, 25, false, Palette.RGB);
+                Frame frame = new Frame(profile);
+                ui.root.paint(frame, ui.box);
+                int window = frame.ink(50, 20).background();
+                for (int y : new int[]{6, 8, 9, 15}) {
+                    assertEquals(' ', frame.row(y).charAt(50));
+                    assertEquals(window, frame.ink(50, y).background(), theme);
+                }
+                if (theme.equals("Dark")) {
+                    assertEquals(0x74dfdd, frame.ink(8, 5).background());
+                    assertEquals(0xdceaf2, frame.ink(8, 8).background());
+                    assertEquals(0x175a79, frame.ink(frame.row(8).indexOf("▼"), 8).background());
+                    assertEquals(0x17668a, frame.ink(frame.row(21).indexOf("Save"), 21).background());
+                }
+                ui.root.focus("filter");
+                ui.root.update(ui.box, Palette.RGB);
+                frame = new Frame(profile);
+                ui.root.paint(frame, ui.box);
+                assertEquals(window, frame.ink(50, 6).background());
+                assertEquals(window, frame.ink(50, 8).background());
+                if (theme.equals("Dark")) {
+                    assertEquals(0xdceaf2, frame.ink(8, 5).background());
+                    assertEquals(0x74dfdd, frame.ink(8, 8).background());
+                }
+            }
+        }
+    }
+
     /**
      * Inspect actual cell styles, including unused space in the focused action bar.
      * The test checks the retro theme against the rendered confirmation and combo cells.

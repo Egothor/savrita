@@ -36,11 +36,47 @@ package org.egothor.savrita.render;
 
 import java.util.List;
 import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Root;
+import org.egothor.savrita.ui.View;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrameTest {
+    @Test
+    void textBackgroundSkipsUnusedCellsAndLocalRepaintRestoresTheSurface() {
+        Rect box = new Rect(0, 0, 12, 2);
+        Screen.Profile profile = new Screen.Profile(12, 2, false, Palette.RGB);
+        Theme theme = new Theme("""
+                :root { background-color: white; separation: none }
+                .field { background-color: blue; background-extent: text }
+                .other { background-color: red }
+                """);
+        StringBuilder text = new StringBuilder("long");
+        View field = canvas -> canvas.strip(0, 0, 12, "value", "").text(0, text.toString());
+        Node tree = Node.rows("tree", Node.leaf("field", field).size(1, 1, 0),
+                Node.leaf("other", canvas -> canvas.text(0, "x")));
+        try (Root root = new Root(tree, "field", 1, 1, theme)) {
+            root.update(box, Palette.RGB);
+            Frame first = new Frame(profile);
+            root.paint(first, box);
+            assertEquals(0x0000ff, first.ink(3, 0).background());
+            assertEquals(0xffffff, first.ink(4, 0).background());
+            assertEquals(0xff0000, first.ink(11, 1).background());
+            text.setLength(1);
+            root.invalidate("field", new Rect(0, 0, 4, 1));
+            root.update(box, Palette.RGB);
+            Frame next = new Frame(profile, first);
+            root.paint(next, box);
+            assertEquals("l           ", next.row(0));
+            assertEquals(0x0000ff, next.ink(0, 0).background());
+            assertEquals(0xffffff, next.ink(3, 0).background());
+            assertEquals(5, next.writes());
+        }
+    }
+
     @Test
     void restoreUsesOnlyMatchingSnapshotsBeforeDrawing() {
         Screen.Profile profile = new Screen.Profile(5, 1, false);

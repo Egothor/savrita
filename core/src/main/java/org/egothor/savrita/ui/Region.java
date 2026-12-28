@@ -761,11 +761,18 @@ final class Region {
 
     private Theme.Style paintStyle(Theme theme, Region focus) {
         // An action draws its focus on the face, not on its layout allocation.
-        return focus == this && !node.action() ? style(theme, Set.of("focus")) : style;
+        if (focus != this || node.action()) {
+            return style;
+        }
+        Theme.Style focused = style(theme, Set.of("focus"));
+        // A tab strip owns the focus, but its page is a separate surface.
+        // The heading paints its own focus role, so retain the structural fill here.
+        return node.view == null && focused.textBackground() ? style : focused;
     }
 
     private boolean paintsSurface(Theme.Style current) {
-        return parent == null || current.background() != -2 || current.border();
+        return parent == null || (node.view == null || !current.textBackground())
+                && (current.background() != -2 || current.border());
     }
 
     private void paint(Frame frame, Theme theme, Region focus, Command defaultButton, boolean restoring) {
@@ -784,6 +791,9 @@ final class Region {
                 base = surface.paintStyle(theme, focus);
             }
             frame.fill(box, Surface.ink(base));
+        }
+        if (parent != null && node.view != null && current.textBackground() && current.border()) {
+            Surface.paintBorder(frame, box, current, border);
         }
         if (!visible()) {
             return;

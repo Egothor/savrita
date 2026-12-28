@@ -229,7 +229,7 @@ public final class Settings {
          * The binding records the selected index.
          */
         @BindField
-        @Part(order = 1, label = "Initial view")
+        @Part(order = 1, label = "Initial view", style = "initialView")
         public final ChoiceField source = new ChoiceField("Source", List.of("Table", "List", "Tree"),
                 ChoiceField.Kind.LIST, 1);
     }

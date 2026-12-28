@@ -118,13 +118,13 @@ final class Presentation {
             .main { background-color: var(--main) }
             .side { background-color: var(--side) }
             .info { background-color: #344f70 }
-            .main:focus { background-color: var(--main); color: #e1edf9; font-weight: normal }
-            .info:focus { background-color: #344f70; color: #e1edf9; font-weight: normal }
-            .side:focus { background-color: var(--side); color: #e1edf9; font-weight: normal }
+            .main:focus { background-extent: box; background-color: var(--main); color: #e1edf9; font-weight: normal }
+            .info:focus { background-extent: box; background-color: #344f70; color: #e1edf9; font-weight: normal }
+            .side:focus { background-extent: box; background-color: var(--side); color: #e1edf9; font-weight: normal }
             .header { color: #ffffff; background-color: #17469a; font-weight: bold }
             .menubar { color: #052034; background-color: #0c828d }
             .popup { color: #e4faff; background-color: #215570 }
-            .popup:focus { color: #e4faff; background-color: #215570; font-weight: normal }
+            .popup:focus { background-extent: box; color: #e4faff; background-color: #215570; font-weight: normal }
             .menuItem { color: #e4faff; background-color: #215570; font-weight: normal }
             .window { background-color: #243855; border-style: line; border-color: #6588ac }
             .window:selected { color: #172f49; background-color: #fff7e2; border-color: #f4cb70; font-weight: normal }
@@ -136,33 +136,33 @@ final class Presentation {
             .bar { color: #155467; background-color: #83d8c8 }
             .secondaryBar { color: #b56122; background-color: #ffda8b }
             .markedDay { background-color: #ffe4a0; color: #753b14; font-weight: bold }
-            .markedDay:focus { background-color: #63d8ca; color: #122541 }
+            .markedDay:focus { background-extent: box; background-color: #63d8ca; color: #122541 }
             .markedDay:selected { background-color: #17668a; color: #ffffff }
-            .day:focus { color: #122541; background-color: #63d8ca }
+            .day:focus { background-extent: box; color: #122541; background-color: #63d8ca }
             .day:selected { color: #ffffff; background-color: #17668a }
             .logo { color: #17668a; font-weight: bold }
             .clock { color: #ffe39c; background-color: #203d60; font-weight: bold }
             .shortcut { color: #a7f6e2; background-color: #203d60; font-weight: bold }
             .shortcut:disabled { color: #8b9bb1; dim: true; font-weight: normal }
             .button { background-color: #17668a; color: #ffffff; font-weight: bold }
-            .button:focus { background-color: #ffcc62; color: #162640 }
+            .button:focus { background-extent: box; background-color: #ffcc62; color: #162640 }
             .button:pressed { background-color: #a05513; color: #ffffff; font-weight: bold }
             .button:disabled { background-color: #34495e; color: #8f9daa }
             .columnHeader { background-color: #234465; color: #ecf5ff; font-weight: bold }
             .record { font-weight: normal }
-            .record:focus { color: #071d2c; background-color: #65e2cf; font-weight: bold }
+            .record:focus { background-extent: box; color: #071d2c; background-color: #65e2cf; font-weight: bold }
             .record:selected { background-color: #37648d; color: #ffffff }
             .option { background-color: transparent; font-weight: normal }
-            .option:focus { background-color: #67dfcc; color: #071d2c }
-            .option:selected { background-color: #355879; color: #ffde93 }
-            .menuItem:focus { background-color: #fbd477; color: #172941 }
+            .option:focus { background-extent: text; background-color: #67dfcc; color: #071d2c }
+            .option:selected { background-extent: text; background-color: #355879; color: #ffde93 }
+            .menuItem:focus { background-extent: box; background-color: #fbd477; color: #172941 }
             .toggle { background-color: #dceaf2; color: #183c50 }
             .toggle:selected { background-color: #17668a; color: #ffffff; font-weight: bold }
-            .toggle:focus { background-color: #ffcc62; color: #162640; font-weight: bold }
+            .toggle:focus { background-extent: box; background-color: #ffcc62; color: #162640; font-weight: bold }
             .toggle:disabled { background-color: #dae0e5; color: #536579 }
             .track { background-color: #172942; color: #7999b6 }
             .thumb { background-color: #39b6bd; color: #102b42 }
-            .editable { background-color: #dceaf2; color: #183c50 }
+            .editable { background-extent: text; background-color: #dceaf2; color: #183c50 }
             .disabled { color: #8dabc4; dim: true }
             .notice { color: #78ebcd }
             .warning { color: #ffcd67 }
@@ -176,15 +176,15 @@ final class Presentation {
             .tab2 { background-color: #644784; color: #ffffff }
             .tab3 { background-color: #874720; color: #ffffff }
             .tab:selected { background-color: #17668a; color: #ffffff }
-            .tab:focus { background-color: #172f49; color: #ffffff }
+            .tab:focus { background-extent: box; background-color: #172f49; color: #ffffff }
             .tab:disabled { color: #657f98; dim: true }
-            :focus { color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
+            :focus { background-extent: text; color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
             :selected { color: #ffda8b }
             :disabled { color: #8dabc4 }
             """;
     static final String STATES = """
             .source { background-color: #122541; color: #e1edf9 }
-            .source:focus { background-color: #122541; color: #e1edf9; font-weight: normal }
+            .source:focus { background-extent: box; background-color: #122541; color: #e1edf9; font-weight: normal }
             .syntaxKeyword { color: #5bdbe5; font-weight: bold }
             .syntaxString { color: #ffce65 }
             .syntaxNumber { color: #e787fa }
@@ -193,7 +193,7 @@ final class Presentation {
             .wavePeak { color: #122541; background-color: #ffcc62; font-weight: bold }
             :focus { reverse: true }
             .comboArrow { background-color: #175a79; color: #ffffff; reverse: false }
-            .comboArrow:focus { background-color: #ffcc62; color: #162640; reverse: false }
+            .comboArrow:focus { background-extent: box; background-color: #ffcc62; color: #162640; reverse: false }
             :pressed { reverse: true; font-weight: bold }
             :selected { font-weight: bold }
             :disabled { dim: true }

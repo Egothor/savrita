@@ -107,7 +107,7 @@ class ThemeTest {
             "row {color:transparent}", "row {color:#123}", "row {border-color:transparent}",
             "row {padding:1px}", "row {padding:65537}", "row {padding:-1}",
             "row {font-weight:strong}", "row {underline:yes}", "row {reverse:1}",
-            "row {dim:on}", "row {border-style:solid}", "row {separation:grid}",
+            "row {background-extent:invalid}", "row {dim:on}", "row {border-style:solid}", "row {separation:grid}",
             "row {display:flex}", "row {color:red;;}", "row {color:red", "row {color:red} }",
             "row {color:var(--undefined)}", ":root {--a:var(--b);--b:var(--a)}",
             ":root {--a:var(--a)}", ":root {--a:var(--missing)}", "row {--a:red}",

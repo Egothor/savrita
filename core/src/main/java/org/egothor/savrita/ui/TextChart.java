@@ -91,6 +91,7 @@ public class TextChart implements View {
     }
 
     private final Kind kind;
+    private GaugeFormat gaugeFormat = new GaugeFormat(GaugeFormat.BEFORE, GaugeFormat.Style.BLOCKS);
     private int[] first;
     private String startLabel;
     private String endLabel;
@@ -108,6 +109,21 @@ public class TextChart implements View {
     public TextChart(Kind kind, int... samples) {
         this.kind = Objects.requireNonNull(kind);
         values(samples);
+    }
+
+    /**
+     * Changes the layout and glyphs of a stored gauge and requests a redraw.
+     *
+     * @param format gauge presentation
+     * @throws IllegalStateException for another chart kind
+     * @throws NullPointerException for a null format
+     */
+    public void gaugeFormat(GaugeFormat format) {
+        if (kind != Kind.GAUGE) {
+            throw new IllegalStateException("Expected a gauge");
+        }
+        gaugeFormat = Objects.requireNonNull(format);
+        invalidate.run();
     }
 
     /**
@@ -202,7 +218,12 @@ public class TextChart implements View {
      */
     @Override public void paint(Canvas canvas) {
         switch (kind) {
-            case BARS, GAUGE -> {
+            case GAUGE -> {
+                if (canvas.visible(0, 0, canvas.box().width())) {
+                    gaugeFormat.paint(canvas, first[0], 4096, false);
+                }
+            }
+            case BARS -> {
                 int width = Math.min(4096, Math.max(0, canvas.box().width() - 5));
                 for (int row = 0; row < Math.min(first.length, canvas.box().height()); row++) {
                     if (!canvas.visible(row, 0, canvas.box().width())) {

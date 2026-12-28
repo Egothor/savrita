@@ -47,6 +47,7 @@ Only `:root` can define a variable such as `--accent`. Use `var(--accent)` as a 
 | --- | --- | --- |
 | `color` | `#RRGGBB`, a named color or `default` | Inherited, terminal default at the root |
 | `background-color` | Same colors, plus `transparent` | `transparent` |
+| `background-extent` | `box`, `text` | `box` |
 | `border-color` | Same colors as `color` | `default` |
 | `font-weight` | `normal`, `bold` | Inherited, normal at the root |
 | `underline`, `reverse`, `dim` | `true`, `false` | Inherited, false at the root |
@@ -56,9 +57,11 @@ Only `:root` can define a variable such as `--accent`. Use `var(--accent)` as a 
 | `gap` | 0–65,536 cells. The same selector must declare `separation: space`. | 1 |
 | `shadow` | `true`, `false` | `false` |
 
+For a leaf or a semantic drawing area, `background-extent: text` applies the background only to cells the view writes, including explicit spaces. Unwritten cells retain the enclosing surface. Transparent nested drawing areas inherit that extent. An explicit `Canvas.clear` still writes spaces across its rectangle. Use `box` for a full allocation, including unused space. Window and container surfaces still fill their allocations.
+
 Named colors are `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan` and `magenta`. `default` requests the terminal default. `transparent` uses inherited fill.
 
-The transient states are `:focus`, `:selected`, `:disabled`, `:loading`, `:error`, `:stale` and `:pressed`. They may change colors and text attributes. The parser rejects geometry changes on transient selectors, including padding, borders, separation, gaps and shadows.
+The transient states are `:focus`, `:selected`, `:disabled`, `:loading`, `:error`, `:stale` and `:pressed`. They may change colors, background extent and text attributes. The parser rejects geometry changes on transient selectors, including padding, borders, separation, gaps and shadows.
 
 A line border consumes a cell on each side. Padding adds an inset inside the border. `separation: line` reserves one divider cell and `space` uses the declared gap. `none` and `surface` reserve no divider. `auto` omits the boundary only when the adjacent explicit backgrounds remain distinguishable on the active palette and neither surface is reversed. `adaptive` lets a vertical layout use spare space around actions.
 
@@ -85,7 +88,7 @@ The table distinguishes internal roles emitted by a widget from classes assigned
 
 A focused record takes the focus state before the selected state. Virtual collections also show a textual stale marker. The existence of a supported state name does not imply that every view emits it.
 
-Labels, plain text, progress, checkboxes, ordinary paragraph text, spinners and logos use their enclosing surface style. Assign a descriptive class to the leaf when they need independent styling. The gallery gives its code paragraph the `source` class and its enclosing scroll region the `window` class.
+Progress uses `.bar` and `.track` for the indicator and the enclosing surface for its label. Labels, plain text, checkboxes, ordinary paragraph text, spinners and logos use their enclosing surface style. Assign a descriptive class to the leaf when they need independent styling. The gallery gives its code paragraph the `source` class and its enclosing scroll region the `window` class.
 
 ## Profiles and window decoration
 

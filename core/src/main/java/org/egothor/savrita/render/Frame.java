@@ -394,7 +394,7 @@ public final class Frame {
         if (profile.ascii()) {
             return ascii && cluster.length() == 1 ? cluster : "?";
         }
-        if (cluster.length() == 1 && "─│┌┐└┘╭╮╰╯═║╔╗╚╝┃┏┓┗┛↕↔↵□▣◢◣░▒●○▲▼━⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▁▂▃▄▅▆▇█▀▖▘".indexOf(base) >= 0) {
+        if (cluster.length() == 1 && "─│┌┐└┘╭╮╰╯═║╔╗╚╝┃┏┓┗┛↕↔↵□▣◢◣░▒▓◆▏▎▍▌▋▊▉●○▲▼━⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▁▂▃▄▅▆▇█▀▖▘".indexOf(base) >= 0) {
             return cluster;
         }
         boolean latin = ascii || base >= 0xc0 && base <= 0x24f;

@@ -59,12 +59,14 @@ import java.util.regex.Pattern;
  *
  * <p>Color, background-color and border-color accept {@code #RRGGBB}, default, black,
  * white, red, green, blue, yellow, cyan or magenta. Only background-color accepts
- * transparent. Font-weight accepts normal or bold. Underline, reverse and dim
+ * transparent. Background-extent accepts box (default) or text. For a leaf or
+ * semantic drawing area, text limits the background to cells written by the view.
+ * Font-weight accepts normal or bold. Underline, reverse and dim
  * accept true or false. Padding and gap are decimal counts of 0 through 65536
  * cells. Gap requires separation:space for the same selector. Separation accepts
  * none, surface, space, line, auto or adaptive. Border-style accepts none or line.
  * Shadow accepts true or false.
- * Transient states can set only colors and text attributes.
+ * Transient states can set only colors, background extent and text attributes.
  *
  * <p>Limits are 16384 UTF-8 bytes, 128 rules, 128 characters and eight components
  * per selector, 16 variables per reference chain and 256 cached semantic keys.
@@ -132,9 +134,33 @@ public final class Theme {
      * @param borderColor RGB or -1 for terminal default
      * @param shadow whether to request a decorative shadow
      * @param disabled whether this element has the disabled state
+     * @param textBackground whether the background is restricted to written cells
      */
     public record Style(int foreground, int background, int fill, int attributes,
-                        int padding, String separation, int gap, boolean border, int borderColor, boolean shadow, boolean disabled) {
+                        int padding, String separation, int gap, boolean border, int borderColor, boolean shadow,
+                        boolean disabled, boolean textBackground) {
+        /**
+         * Creates a style with a full surface background.
+         *
+         * @param foreground foreground RGB or -1 for the terminal default
+         * @param background background RGB, -1 for the terminal default or -2 for transparent
+         * @param fill effective background RGB or -1 for the terminal default
+         * @param attributes text attributes
+         * @param padding inset in cells
+         * @param separation separator mode
+         * @param gap space separation in cells
+         * @param border whether the border is enabled
+         * @param borderColor border RGB or -1 for the terminal default
+         * @param shadow whether to request a decorative shadow
+         * @param disabled whether this element has the disabled state
+         */
+        public Style(int foreground, int background, int fill, int attributes,
+                     int padding, String separation, int gap, boolean border, int borderColor,
+                     boolean shadow, boolean disabled) {
+            this(foreground, background, fill, attributes, padding, separation, gap, border,
+                    borderColor, shadow, disabled, false);
+        }
+
         /**
          * Creates a style for an enabled element without a shadow.
          *
@@ -290,7 +316,7 @@ public final class Theme {
             if (!value.matches("#[0-9a-fA-F]{6}")
                     && !COLORS.containsKey(value)
                     && !Set.of("true", "false", "transparent", "normal", "bold",
-                            "none", "space", "surface", "line", "auto", "adaptive").contains(value)
+                            "none", "space", "surface", "line", "auto", "adaptive", "box", "text").contains(value)
                     && !(value.matches("[0-9]+") && Integer.parseInt(value) <= 65536)) {
                 throw new IllegalArgumentException("Invalid value syntax");
             }
@@ -320,6 +346,7 @@ public final class Theme {
             case "color", "background-color", "border-color" ->
                     COLORS.containsKey(value) || value.matches("#[0-9a-fA-F]{6}")
                     || property.equals("background-color") && value.equals("transparent");
+            case "background-extent" -> value.equals("box") || value.equals("text");
             case "font-weight" -> value.equals("bold") || value.equals("normal");
             case "underline", "reverse", "dim", "shadow" -> value.equals("true") || value.equals("false");
             case "padding", "gap" -> value.matches("[0-9]+") && Integer.parseInt(value) <= 65536;
@@ -378,6 +405,7 @@ public final class Theme {
         String separation = "auto";
         boolean border = false;
         boolean shadow = false;
+        Declaration extent = winners.remove("background-extent");
         for (Declaration item : winners.values()) {
             String value = item.value;
             switch (item.property) {
@@ -397,9 +425,13 @@ public final class Theme {
             }
         }
         int fill = background == -2 ? parent == null ? -1 : parent.fill : background;
+        // A transparent nested drawing area inherits the text-only extent along with the ink.
+        boolean textBackground = extent == null
+                ? background == -2 && parent != null && parent.textBackground
+                : extent.value.equals("text");
         boolean disabled = node.states.contains("disabled") || (" " + node.cssClass + " ").contains(" disabled ");
         return new Style(foreground, background, fill, attributes, padding, separation, gap, border,
-                borderColor, shadow, disabled);
+                borderColor, shadow, disabled, textBackground);
     }
 
     private static int color(String value) {

@@ -41,7 +41,10 @@ import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.GaugeFormat;
 import org.egothor.savrita.ui.LineGauge;
+import org.egothor.savrita.ui.TextChart;
+import org.egothor.savrita.ui.View;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Root;
 import org.junit.jupiter.api.Test;
@@ -71,6 +74,64 @@ class LineGaugeTest {
             assertEquals("100% =======", ascii.row(0));
             assertFalse(gauge.focusable());
             assertThrows(NullPointerException.class, () -> new LineGauge(null));
+        }
+    }
+
+    @Test
+    void formatsBothOrdersAndReservesSpaceForLabels() {
+        assertEquals(" 50% [██░░]", row(new LineGauge(() -> 50,
+                new GaugeFormat(GaugeFormat.BEFORE_BRACKETS, GaugeFormat.Style.BLOCKS)), 11, false));
+        assertEquals("[##..]  50%", row(new LineGauge(() -> 50,
+                new GaugeFormat(GaugeFormat.AFTER_BRACKETS, GaugeFormat.Style.BLOCKS)), 11, true));
+        assertEquals("Load: 50 ▓▓░░", row(new LineGauge(() -> 50,
+                new GaugeFormat("Load: %d %s", GaugeFormat.Style.SHADED)), 13, false));
+        assertEquals("##.. 50%", row(new LineGauge(() -> 50,
+                new GaugeFormat("%s %d%%", GaugeFormat.Style.HASH)), 8, false));
+        assertEquals("?50 ##..", row(new LineGauge(() -> 50,
+                new GaugeFormat("負%d %s", GaugeFormat.Style.BLOCKS)), 8, true));
+        assertEquals(" 50%", row(new LineGauge(() -> 50,
+                new GaugeFormat(GaugeFormat.BEFORE, GaugeFormat.Style.LINE)), 4, false));
+    }
+
+    @Test
+    void rendersFixedAndStoredBarsInBothProfiles() {
+        View progress = Controls.progress(() -> 65);
+        assertEquals("65% [██████▌░░░]", row(progress, 16, false));
+        assertEquals("65% [######....]", row(progress, 16, true));
+        assertEquals("65% [###", row(progress, 8, true));
+        assertEquals(" 50% ██░░", row(new TextChart(TextChart.Kind.GAUGE, 50), 9, false));
+        assertEquals("─◆──  50%", row(marker(50), 9, false));
+        assertEquals("-#--  50%", row(marker(50), 9, true));
+        assertEquals("----   0%", row(marker(0), 9, true));
+        assertEquals("---# 100%", row(marker(100), 9, true));
+    }
+
+    @Test
+    void rejectsInvalidFormatsBeforePainting() {
+        for (String pattern : new String[]{"%d", "%s", "%d %d %s", "%s %s %d", "%2$d %1$s",
+                "%9999d %s", "%d %s %", "%d %s %n", "%d\n%s"}) {
+            assertThrows(IllegalArgumentException.class, () -> new GaugeFormat(pattern, GaugeFormat.Style.LINE));
+        }
+        TextChart bars = new TextChart(TextChart.Kind.BARS, 50);
+        assertThrows(IllegalStateException.class, () -> bars.gaugeFormat(
+                new GaugeFormat(GaugeFormat.BEFORE, GaugeFormat.Style.LINE)));
+    }
+
+    private static TextChart marker(int value) {
+        TextChart chart = new TextChart(TextChart.Kind.GAUGE, value);
+        chart.gaugeFormat(new GaugeFormat(GaugeFormat.AFTER, GaugeFormat.Style.MARKER));
+        return chart;
+    }
+
+    private static String row(View gauge, int width, boolean ascii) {
+        Node screen = Node.rows("screen", Node.leaf("gauge", gauge).size(1, 1, 0),
+                Node.leaf("field", Controls.input("A")));
+        Rect box = new Rect(0, 0, width, 2);
+        try (Root root = new Root(screen, "field", 1, 1, new Theme("split { separation: none }"))) {
+            root.update(box, Palette.MONO);
+            Frame frame = new Frame(new Screen.Profile(width, 2, ascii));
+            root.paint(frame, box);
+            return frame.row(0);
         }
     }
 }

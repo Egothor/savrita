@@ -38,11 +38,12 @@ import java.util.Objects;
 import java.util.function.IntSupplier;
 
 /**
- * Single-row progress indicator with a numeric label and a thin track.
+ * Single-row progress indicator with a configurable label and track.
  * The supplier is read once per exposed paint on the UI owner thread.
  */
 public class LineGauge implements View {
     private final IntSupplier percent;
+    private final GaugeFormat format;
 
     /**
      * Creates a gauge reading a local snapshot.
@@ -51,7 +52,19 @@ public class LineGauge implements View {
      * @throws NullPointerException for a null supplier
      */
     public LineGauge(IntSupplier percent) {
+        this(percent, new GaugeFormat("%d%% %s", GaugeFormat.Style.LINE));
+    }
+
+    /**
+     * Creates a live gauge with a custom layout and track.
+     *
+     * @param percent current percentage, clamped to 0 through 100
+     * @param format layout and glyphs
+     * @throws NullPointerException for a null argument
+     */
+    public LineGauge(IntSupplier percent, GaugeFormat format) {
         this.percent = Objects.requireNonNull(percent);
+        this.format = Objects.requireNonNull(format);
     }
 
     /**
@@ -76,25 +89,6 @@ public class LineGauge implements View {
             return;
         }
         int value = Math.clamp(percent.getAsInt(), 0, 100);
-        String label = value + "%";
-        canvas.text(0, label);
-        int start = label.length() + 1;
-        int length = Math.max(0, width - start);
-        int filled = length * value / 100;
-        draw(canvas, start, filled, "bar", canvas.ascii() ? "=" : "━");
-        draw(canvas, start + filled, length - filled, "track", canvas.rule());
-    }
-
-    private static void draw(Canvas canvas, int start, int count, String role, String glyph) {
-        if (!canvas.visible(0, start, count)) {
-            return;
-        }
-        Canvas segment = canvas.strip(0, start, count, role, "");
-        for (int column = 0; column < count; column += 4096) {
-            int width = Math.min(4096, count - column);
-            if (segment.visible(0, column, width)) {
-                segment.text(0, column, glyph.repeat(width));
-            }
-        }
+        format.paint(canvas, value, Integer.MAX_VALUE, false);
     }
 }

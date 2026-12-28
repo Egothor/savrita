@@ -153,6 +153,19 @@ public final class Surface {
     public static Rect paint(Frame frame, Rect box, Style style, Border border) {
         java.util.Objects.requireNonNull(border);
         frame.fill(box, ink(style));
+        paintBorder(frame, box, style, border);
+        return content(box, style);
+    }
+
+    /**
+     * Draws only the border of an allocation, preserving the cells inside it.
+     *
+     * @param frame target frame
+     * @param box allocated rectangle including the border
+     * @param style resolved surface style
+     * @param border requested border shape
+     */
+    public static void paintBorder(Frame frame, Rect box, Style style, Border border) {
         if (style.border() && box.width() > 0 && box.height() > 0) {
             Ink edge = new Ink(style.borderColor(), style.fill(), 0);
             Rect bottom = box.below(box.height() - 1);
@@ -170,7 +183,6 @@ public final class Surface {
                 frame.text(row, box.width() - 1, vertical(frame, border), edge);
             }
         }
-        return content(box, style);
     }
 
     /**

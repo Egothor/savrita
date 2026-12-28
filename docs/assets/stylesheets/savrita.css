@@ -18,6 +18,17 @@
 }
 .md-header__button.md-logo img { width: 1.65rem; height: 1.65rem; }
 .md-typeset img { max-width: 100%; height: auto; }
+.md-typeset img.sv-gauge-row {
+  display: block;
+  width: 756px;
+  aspect-ratio: 21;
+  object-fit: cover;
+  object-position: center var(--gauge-row);
+}
+.sv-gauge-slider { --gauge-row: 0%; }
+.sv-gauge-progress { --gauge-row: 33.3333%; }
+.sv-gauge-stored { --gauge-row: 66.6667%; }
+.sv-gauge-live { --gauge-row: 100%; }
 .md-typeset .tabbed-block img { border-radius: .35rem; }
 .md-typeset h2 { font-weight: 650; }
 .md-typeset h3 { font-weight: 600; }

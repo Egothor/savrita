@@ -179,10 +179,15 @@ final class Editor {
      * @return maximum display width in terminal cells
      */
     static int cells(String text) {
+        return cells(text, false);
+    }
+
+    // The ASCII profile substitutes a single question mark for each non-ASCII grapheme.
+    static int cells(String text, boolean ascii) {
         int width = 0;
         java.util.regex.Matcher matcher = GRAPHEMES.matcher(text);
         while (matcher.find()) {
-            width += cells(text, matcher.start(), matcher.end());
+            width += ascii ? 1 : cells(text, matcher.start(), matcher.end());
         }
         return width;
     }

@@ -356,7 +356,8 @@ public interface View extends AutoCloseable {
         }
 
         /**
-         * Fills a visible row segment and returns a drawing target using its semantic ink.
+         * Returns a drawing target using the segment's semantic ink.
+         * The segment is filled unless its background extent is text.
          * The target expires with the parent canvas.
          *
          * @param row row relative to the content origin
@@ -370,7 +371,7 @@ public interface View extends AutoCloseable {
          * @throws IllegalStateException outside painting
          */
         public Canvas strip(int row, int column, int width, String role, String state) {
-            return styledArea(box.below(row).top(1).split(column)[1].split(width)[0], role, state);
+            return styledArea(box.below(row).top(1).split(column)[1].split(width)[0], role, state, false);
         }
 
         /**
@@ -388,16 +389,16 @@ public interface View extends AutoCloseable {
          */
         public Canvas clear(Rect region, String role, String state) {
             Rect area = box.below(region.y()).top(region.height()).split(region.x())[1].split(region.width())[0];
-            return styledArea(area, role, state);
+            return styledArea(area, role, state, true);
         }
 
-        private Canvas styledArea(Rect area, String role, String state) {
+        private Canvas styledArea(Rect area, String role, String state, boolean clear) {
             if (frame == null || owner != null && owner.frame == null) {
                 throw new IllegalStateException("Canvas expired");
             }
             Theme.Style resolved = theme.resolve(new Theme.Node("surface", "", role,
                     state.isEmpty() ? Set.of() : Set.of(state)), style);
-            if (frame.visible(area)) {
+            if ((clear || !resolved.textBackground()) && frame.visible(area)) {
                 frame.fill(area, Surface.ink(resolved));
             }
             Canvas target = new Canvas(frame, area, theme, resolved, focused, defaultButton, 0);
@@ -429,6 +430,11 @@ public interface View extends AutoCloseable {
                 frame.text(below, offset + 1, "▀".repeat(width - 1), edge);
                 frame.text(below, right, "▘", edge);
             }
+        }
+
+        // Fixed-width views retain the logical origin inside a horizontal scroll region.
+        int clippedLeft() {
+            return clippedLeft;
         }
 
         /**
