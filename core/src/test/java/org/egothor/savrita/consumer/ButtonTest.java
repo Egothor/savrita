@@ -65,6 +65,7 @@ class ButtonTest {
                 Frame frame = new Frame(new Screen.Profile(24, 4, false, Palette.RGB));
                 root.paint(frame, box);
                 int y = id.equals("button") ? 0 : 2;
+                assertTrue(frame.row(y).contains("[  Run  ]"));
                 assertEquals(0x0000ff, frame.ink(2, y).background());
                 assertEquals(0xffffff, frame.ink(0, y).background());
                 assertEquals(0xffffff, frame.ink(23, y).background());
@@ -102,35 +103,34 @@ class ButtonTest {
             root.paint(frame, box);
             assertEquals(0, frame.ink(2, 1).foreground());
             assertEquals(-1, frame.ink(2, 1).background());
-            assertEquals('▖', frame.row(0).charAt(6));
-            assertEquals("  ▀▀▀▀▘", frame.row(1).substring(0, 7));
-            assertEquals(0, frame.ink(6, 0).foreground());
-            assertEquals(-1, frame.ink(6, 0).background());
-            assertEquals(' ', frame.row(0).charAt(7));
-            root.click(6, 0);
-            root.click(7, 0);
+            assertEquals('▖', frame.row(0).charAt(10));
+            assertEquals("  ▀▀▀▀▀▀▀▀▘", frame.row(1).substring(0, 11));
+            assertEquals(0, frame.ink(10, 0).foreground());
+            assertEquals(-1, frame.ink(10, 0).background());
+            assertEquals(' ', frame.row(0).charAt(11));
+            root.click(10, 0);
+            root.click(11, 0);
             assertEquals(0, calls.get());
             root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
             root.update(box, palette);
             frame = new Frame(profile);
             root.paint(frame, box);
-            assertTrue(frame.row(0).contains(">Run<"));
-            assertEquals(' ', frame.row(0).charAt(6));
+            assertTrue(frame.row(0).contains("<  Run  >"));
+            assertEquals(' ', frame.row(0).charAt(10));
             assertTrue(frame.row(1).isBlank());
             assertEquals(-1, frame.ink(2, 1).background());
             assertEquals(0, calls.get());
-            root.handle(new Screen.Input(Screen.Key.DRAG, 9, 0));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 11, 0));
             root.update(box, palette);
             frame = new Frame(profile);
             root.paint(frame, box);
-            assertFalse(frame.row(0).contains(">Run<"));
+            assertFalse(frame.row(0).contains("<  Run  >"));
             assertEquals(0, frame.ink(2, 1).foreground());
             assertEquals(-1, frame.ink(2, 1).background());
-            root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 0));
-            assertEquals(0, calls.get());
-            root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 2, 0));
             root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 0));
             assertEquals(1, calls.get());
+
             root.handle(new Screen.Input(Screen.Key.CLICK, 2, 0));
             root.handle(new Screen.Input(Screen.Key.RELEASE, 2, 1));
             assertEquals(1, calls.get());
@@ -141,6 +141,126 @@ class ButtonTest {
             assertEquals(1, calls.get());
             root.click(2, 0);
             assertEquals(2, calls.get());
+        }
+    }
+
+    @Test
+    void sideCellsSetTheEdgesEvenWhenThereIsNoRoomForAShadow() {
+        Command save = new Command("save", "Save", () -> true, () -> {});
+        assertThrows(IllegalArgumentException.class, () -> new Button(save, 1));
+        assertThrows(IllegalArgumentException.class, () -> Controls.bar(java.util.List.of(save), 129));
+        for (int cells : new int[]{2, 3, 5}) {
+            Button button = Controls.button(save, cells);
+            int width = 4 + 2 * cells;
+            Rect box = new Rect(0, 0, width, 2);
+            try (Root root = new Root(Node.leaf("save", button), "save", 1, 1,
+                    new Theme(".button { shadow: true }"))) {
+                root.update(box, Palette.RGB);
+                Frame frame = new Frame(new Screen.Profile(width, 2, false, Palette.RGB));
+                root.paint(frame, box);
+                String padding = " ".repeat(cells - 1);
+                assertEquals("[" + padding + "Save" + padding + "]", frame.row(0));
+                assertTrue(frame.row(1).isBlank());
+            }
+        }
+    }
+
+    @Test
+    void listenersReceiveOneOutcomeForEachAcceptedPress() {
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var events = new java.util.ArrayList<Button.Event>();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        Button button = new Button(new Command("save", "Save", enabled::get, calls::incrementAndGet));
+        java.util.function.Consumer<Button.Event> listener = events::add;
+        button.addListener(listener);
+        button.addListener(listener);
+        Rect box = new Rect(0, 0, 20, 2);
+        try (Root root = new Root(Node.leaf("save", button), "save", 1, 1, new Theme(""))) {
+            root.update(box, Palette.RGB);
+            root.handle(new Screen.Input(Screen.Key.CLICK, 3, 0));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 24, 0));
+            root.handle(new Screen.Input(Screen.Key.CLICK, 3, 0));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 15, 0));
+            root.handle(new Screen.Input(Screen.Key.DRAG, 3, 0));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 3, 0));
+            root.handle(new Screen.Input(Screen.Key.CLICK, 3, 0));
+            root.handle(new Screen.Input(Screen.Key.NEXT));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 3, 0));
+            assertTrue(button.press(0, 3));
+            enabled.set(false);
+            button.release(0, 3);
+            assertFalse(button.press(0, 3));
+            enabled.set(true);
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertEquals(2, calls.get());
+            assertEquals(10, events.size());
+            assertEquals(Button.Reason.OUTSIDE, events.get(1).reason());
+            assertEquals(Button.Kind.RELEASED_WITH_ACTION, events.get(3).kind());
+            assertEquals(Button.Reason.CANCELLED, events.get(5).reason());
+            assertEquals(Button.Reason.DISABLED, events.get(7).reason());
+            assertEquals(Button.Source.KEYBOARD, events.get(8).source());
+            assertEquals(Button.Kind.RELEASED_WITH_ACTION, events.get(9).kind());
+            for (int i = 0; i < events.size(); i += 2) {
+                assertSame(button, events.get(i).button());
+                assertEquals(Button.Kind.PRESSED, events.get(i).kind());
+            }
+            button.removeListener(listener);
+            root.click(3, 0);
+            assertEquals(10, events.size());
+        }
+    }
+
+    @Test
+    void defaultEnterNotifiesOnlyTheDefaultButtonEvenWhenItsActionClosesTheWindow() {
+        var events = new java.util.ArrayList<Button.Event>();
+        Rect box = new Rect(0, 0, 32, 6);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1, new Theme(""))) {
+            Button save = new Button(new Command("save", "Save", () -> true, root::dismiss));
+            Button other = new Button(new Command("other", "Other", () -> true, () -> fail("other")));
+            save.addListener(events::add);
+            other.addListener(events::add);
+            root.open(Node.rows("dialog", Node.leaf("save", save), Node.leaf("other", other)),
+                    "other", new Rect(0, 0, 24, 4), true).defaultButton(save.command());
+            root.update(box, Palette.RGB);
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertEquals(1, root.windows());
+            assertEquals(2, events.size());
+            assertSame(save, events.getFirst().button());
+            assertEquals(Button.Kind.RELEASED_WITH_ACTION, events.getLast().kind());
+        }
+    }
+
+    @Test
+    void asciiReplacementKeepsTheRightEdgeAndTheHitAreaAligned() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        Button button = new Button(new Command("wide", "界", () -> true, calls::incrementAndGet));
+        Rect box = new Rect(0, 0, 8, 1);
+        try (Root root = new Root(Node.leaf("wide", button), "wide", 1, 1, new Theme(""))) {
+            root.update(box, Palette.RGB);
+            Frame frame = new Frame(new Screen.Profile(8, 1, true, Palette.RGB));
+            root.paint(frame, box);
+            assertEquals("[  ?   ]", frame.row(0));
+            root.click(7, 0);
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void sharedDefaultCommandNotifiesTheFocusedPresentation() {
+        var events = new java.util.ArrayList<Button.Event>();
+        Command action = new Command("save", "Save", () -> true, () -> {});
+        Button first = new Button(action);
+        Button second = new Button(action);
+        first.addListener(events::add);
+        second.addListener(events::add);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1, new Theme(""))) {
+            root.open(Node.rows("dialog", Node.leaf("first", first), Node.leaf("second", second)),
+                    "second", new Rect(0, 0, 24, 4), true).defaultButton(action);
+            root.update(new Rect(0, 0, 32, 6), Palette.RGB);
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertEquals(2, events.size());
+            assertSame(second, events.getFirst().button());
+            assertSame(second, events.getLast().button());
         }
     }
 

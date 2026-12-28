@@ -78,12 +78,12 @@ class SessionTest {
         screen.events.add(new Input(RELEASE, 20, 0));
         screen.events.add(new Input(CLICK, 2, 0));
         screen.events.add(new Input(DRAG, 20, 0));
-        screen.events.add(new Input(RELEASE, 2, 0));
+        screen.events.add(new Input(RELEASE, 20, 0));
         screen.events.add(new Input(QUIT));
         Session.run(screen, root);
         assertEquals(0, calls.get());
-        assertTrue(screen.runs.stream().anyMatch(run -> run.text().contains(">Run<")));
-        assertTrue(screen.runs.getLast().text().contains("[Run]"));
+        assertTrue(screen.runs.stream().anyMatch(run -> run.text().contains("<> Run  >")));
+        assertTrue(screen.runs.getLast().text().contains("[> Run  ]"));
     }
 
     private final Headless screen = new Headless(20, 4);

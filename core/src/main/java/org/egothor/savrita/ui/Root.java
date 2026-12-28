@@ -1578,13 +1578,14 @@ public final class Root implements Session.View {
     }
 
     private void cancelCapture() {
-        if (deferredPress && captured != null) {
-            captured.node.view.cancelPress();
-            dirty = true;
-        }
+        Region pending = deferredPress ? captured : null;
         captured = null;
         thumbGrab = -1;
         deferredPress = false;
+        if (pending != null) {
+            dirty = true;
+            pending.node.view.cancelPress();
+        }
     }
 
     private void release(Scope active, int x, int y) {
@@ -1598,8 +1599,12 @@ public final class Root implements Session.View {
             return;
         }
         if (active.popupView() == null && active.focus == target && active.leaves.contains(target)
-                && target.enabled() && target.hit(x, y) && active.mask.intersects(new Rect(x, y, 1, 1))) {
-            target.node.view.release(y - target.content.y(), x - target.content.x());
+                && target.enabled()) {
+            if (target.hit(x, y) && active.mask.intersects(new Rect(x, y, 1, 1))) {
+                target.node.view.release(y - target.content.y(), x - target.content.x());
+            } else {
+                target.node.view.releaseOutside();
+            }
         } else {
             target.node.view.cancelPress();
         }
@@ -1650,6 +1655,18 @@ public final class Root implements Session.View {
             }
         }
         if (defaultEnter) {
+            if (target != null && target.node.view instanceof Button button
+                    && button.command() == active.defaultButton && target.enabled() && target.visible()) {
+                button.handle(input);
+                return;
+            }
+            for (Region leaf : active.leaves) {
+                if (leaf.node.view instanceof Button button && button.command() == active.defaultButton
+                        && leaf.enabled() && leaf.visible()) {
+                    button.handle(input);
+                    return;
+                }
+            }
             active.defaultButton.invoke();
             return;
         }

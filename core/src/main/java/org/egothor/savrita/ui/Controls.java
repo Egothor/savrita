@@ -304,6 +304,19 @@ public final class Controls {
      * @throws NullPointerException for a null collection or item
      */
     public static View bar(List<Command> commands) {
+        return bar(commands, Button.DEFAULT_SIDE_CELLS);
+    }
+
+    /**
+     * Creates a command bar with a common side width for each face.
+     *
+     * @param commands actions in display order
+     * @param sideCells cells per side including the outer edge, from 2 through 128
+     * @return navigable action bar
+     * @throws IllegalArgumentException for invalid actions or side width
+     */
+    public static View bar(List<Command> commands, int sideCells) {
+        Button.checkedSideCells(sideCells);
         List<Command> items = new Group("Commands", commands).commands();
         HashSet<String> ids = new HashSet<>();
         for (Command item : items) {
@@ -312,10 +325,10 @@ public final class Controls {
             }
         }
         return new ActionBar() {
-            private final int[] widths = items.stream().mapToInt(item -> Editor.cells(item.label()) + 3).toArray();
+            private final int[] widths = items.stream().mapToInt(item -> Button.faceWidth(item, false, sideCells)).toArray();
             private int index;
             private int first;
-            private boolean color;
+            private boolean armed;
             private int pressed = -1;
             private int inset;
             private int gap;
@@ -351,7 +364,10 @@ public final class Controls {
                 }
                 int natural = java.util.Arrays.stream(widths).sum();
                 int separators = items.size() - 1;
-                gap = box.height() >= 2 && box.width() >= natural + separators ? 1 : 0;
+                gap = box.width() >= natural + items.size() ? 1 : 0;
+                if (box.height() >= 2 && box.width() >= natural + 2 * separators + 3) {
+                    gap = 2;
+                }
                 inset = box.width() >= natural + gap * separators + 2 ? 1 : 0;
                 int remaining = box.width() - inset * 2;
                 first = index;
@@ -376,19 +392,12 @@ public final class Controls {
 
             @Override
             public void paint(Canvas canvas) {
-                color = canvas.color();
                 int offset = inset;
                 for (int i = first; i < items.size() && offset < canvas.box().width(); i++) {
                     Command item = items.get(i);
                     boolean selected = i == index && canvas.focused();
-                    boolean down = item.enabled() && pressed == i;
-                    String state = !item.enabled() ? "disabled" : down ? "pressed" : selected ? "focus" : "";
-                    View.Canvas button = canvas.strip(0, offset, size(i) - (canvas.color() ? 1 : 0), "button", state);
-                    if (!down && button.shadowed()) {
-                        canvas.buttonShadow(offset, size(i) - 1);
-                    }
-                    String prefix = !item.enabled() ? "-" : selected ? marker(canvas) : " ";
-                    button.text(0, Button.caption(canvas, item, prefix, down));
+                    Button.paintFace(canvas, item, offset, size(i), sideCells, selected, armed && pressed == i,
+                            gap > 0 || i == items.size() - 1);
                     offset += size(i) + gap;
                 }
             }
@@ -428,7 +437,7 @@ public final class Controls {
                 for (int i = first; i < items.size(); i++) {
                     column -= size(i);
                     if (column < 0) {
-                        return color && column == -1 ? -1 : i;
+                        return i;
                     }
                     if (column < gap) {
                         return -1;
@@ -456,20 +465,19 @@ public final class Controls {
                     return false;
                 }
                 index = pressed;
+                armed = true;
                 return true;
             }
 
             @Override
             public void drag(int row, int column) {
-                if (pressed != target(row, column)) {
-                    pressed = -1;
-                }
+                armed = pressed >= 0 && pressed == target(row, column);
             }
 
             @Override
             public void release(int row, int column) {
                 int target = pressed;
-                pressed = -1;
+                cancelPress();
                 if (target >= 0 && target == target(row, column)) {
                     items.get(target).invoke();
                 }
@@ -478,6 +486,7 @@ public final class Controls {
             @Override
             public void cancelPress() {
                 pressed = -1;
+                armed = false;
             }
 
             @Override
@@ -496,6 +505,19 @@ public final class Controls {
      */
     public static View button(Command command) {
         return new Button(command);
+    }
+
+    /**
+     * Creates a command button with a specified side width.
+     *
+     * @param command shared action
+     * @param sideCells cells per side including the outer edge, from 2 through 128
+     * @return configurable button
+     * @throws IllegalArgumentException for an invalid side width
+     * @throws NullPointerException for a null action
+     */
+    public static Button button(Command command, int sideCells) {
+        return new Button(command, sideCells);
     }
 
     /**

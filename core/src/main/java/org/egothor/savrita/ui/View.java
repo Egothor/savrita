@@ -203,6 +203,14 @@ public interface View extends AutoCloseable {
     default void release(int row, int column) {}
 
     /**
+     * Completes a captured gesture when the pointer is released outside the visible allocation.
+     * Controls that do not distinguish this from loss of capture cancel the gesture.
+     */
+    default void releaseOutside() {
+        cancelPress();
+    }
+
+    /**
      * Cancels a pending gesture on loss of capture without activating it.
      * A subsequent release must not activate the cancelled gesture.
      */
@@ -415,21 +423,26 @@ public interface View extends AutoCloseable {
             frame.text(box.top(1), column, glyph, color);
         }
 
-        void buttonShadow(int offset, int width) {
+        boolean buttonShadow(int offset, int width) {
             if (box.height() >= 2 && offset + width < box.width() && color()) {
                 Theme.Style shadow = theme.resolve(new Theme.Node("surface", "", "shadow buttonShadow", Set.of()), style);
                 Ink edge = new Ink(shadow.fill(), style.fill(), 0);
                 Rect below = box.below(1).top(1);
                 int right = offset + width;
+                if (!visible(0, right, 1) || !visible(1, offset + 1, width)) {
+                    return false;
+                }
                 if (ascii()) {
                     frame.text(box.top(1), right, "|", edge);
                     frame.fill(below.split(offset + 1)[1].split(width)[0], Surface.ink(shadow));
-                    return;
+                    return true;
                 }
                 frame.text(box.top(1), right, "▖", edge);
                 frame.text(below, offset + 1, "▀".repeat(width - 1), edge);
                 frame.text(below, right, "▘", edge);
+                return true;
             }
+            return false;
         }
 
         // Fixed-width views retain the logical origin inside a horizontal scroll region.

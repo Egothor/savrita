@@ -656,10 +656,10 @@ class WorkbenchIT {
             ui.resize(100, 25);
             ui.input(FunctionKey.F2.input());
             ui.input(new Screen.Input(CLICK, 8, 21));
-            assertTrue(ui.row(21).contains(">Save<"), ui.row(21));
+            assertTrue(ui.row(21).contains("<> Save *  >"), ui.row(21));
             assertEquals(2, ui.root.windows());
             ui.input(new Screen.Input(DRAG, 20, 21));
-            assertFalse(ui.row(21).contains(">Save<"));
+            assertFalse(ui.row(21).contains("<> Save *  >"));
             ui.input(new Screen.Input(RELEASE, 20, 21));
             assertEquals(2, ui.root.windows());
             ui.input(new Screen.Input(CLICK, 8, 21));
@@ -683,10 +683,10 @@ class WorkbenchIT {
             Frame frame = new Frame(profile);
             root.paint(frame, box);
             assertEquals(0xfff7e2, frame.ink(20, 4).background());
-            assertEquals(0xfff7e2, frame.ink(14, 21).background());
+            assertEquals(0xfff7e2, frame.ink(18, 21).background());
             assertTrue(frame.row(3).contains("[×]"));
             assertTrue(frame.row(22).contains("◢"));
-            root.click(14, 21);
+            root.click(18, 21);
             assertEquals(2, root.windows());
             root.handle(new Screen.Input(MNEMONIC, "i"));
             root.update(box, Palette.RGB);
@@ -694,13 +694,13 @@ class WorkbenchIT {
             root.paint(frame, box);
             assertEquals(0x243855, frame.ink(20, 4).background());
             assertEquals(0xfff7e2, frame.ink(40, 6).background());
-            for (int x : new int[]{25, 32, 42, 50, 70}) {
+            for (int x : new int[]{25, 36, 50, 66, 70}) {
                 assertEquals(frame.ink(x, 12).background(), frame.ink(x, 13).background());
                 assertFalse(frame.ink(x, 13).reverse());
             }
             assertEquals(0xffcc62, frame.ink(26, 13).background());
-            assertEquals(0x17668a, frame.ink(33, 13).background());
-            assertEquals(0x17668a, frame.ink(43, 13).background());
+            assertEquals(0x17668a, frame.ink(39, 13).background());
+            assertEquals(0x17668a, frame.ink(52, 13).background());
             root.click(25, 5);
             root.update(box, Palette.RGB);
             frame = new Frame(profile);
@@ -977,7 +977,7 @@ class WorkbenchIT {
                     Frame settings = new Frame(new Screen.Profile(100, 25, true, palette));
                     root.paint(settings, box);
                     assertEquals(palette.map(0x17668a), settings.ink(6, 10).background());
-                    assertNotEquals(settings.ink(6, 21).background(), settings.ink(15, 21).background());
+                    assertNotEquals(settings.ink(6, 21).background(), settings.ink(20, 21).background());
                     root.handle(new Screen.Input(ESCAPE));
                 }
             }
@@ -1392,7 +1392,7 @@ class WorkbenchIT {
                     Frame frame = new Frame(new Screen.Profile(100, 25, false, palette));
                     ui.root.paint(frame, ui.box);
                     assertTrue(frame.row(7).contains("Count"), frame.row(7));
-                    for (int x : new int[]{7, 18, 40, 61}) {
+                    for (int x : new int[]{7, 20, 40, 61}) {
                         assertEquals(frame.ink(x, 6).background(), frame.ink(x, 7).background(), theme);
                         assertEquals(frame.ink(x, 6).background(), frame.ink(x, 8).background(), theme);
                     }

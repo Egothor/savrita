@@ -24,9 +24,9 @@ Supply 1–64 commands in display order with distinct IDs. The bar copies the li
 
 Left or Up moves back. Right or Down moves forward. Navigation wraps and skips disabled commands. Home and End select the first and last enabled entries. The bar scrolls horizontally to keep the current entry visible.
 
-Space activates the highlighted entry. Enter does the same unless a window default takes precedence. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside cancels activation.
+Space activates the highlighted entry. Enter does the same unless a window default takes precedence. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside removes the pressed appearance. Returning inside restores it. Release outside cancels activation.
 
-Each caption takes its cell width plus three cells, with two more for a default marker. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow a second row and spare space to the right for optional color shadows. Use `.buttonShadow` to style them.
+Each face adds three cells on each side of the caption, with two more for a default marker. Use `Controls.bar(commands, 2)` for a narrower face. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow a second row and spare space to the right for optional color shadows. Use `.buttonShadow` to style them.
 
 ## Command contract
 

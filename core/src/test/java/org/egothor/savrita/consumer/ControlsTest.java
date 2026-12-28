@@ -279,7 +279,7 @@ class ControlsTest {
             paint(root, 24, 1);
             root.click(0, 0);
             assertEquals(0, count.get());
-            root.click(7, 0);
+            root.click(11, 0);
             press(bar, LEFT, ENTER);
             assertEquals(2, count.get());
         }
@@ -298,9 +298,9 @@ class ControlsTest {
             paint(root, 24, 1);
             root.click(4, 0);
             assertEquals(1, count.get());
-            root.click(6, 0);
+            root.click(9, 0);
             assertEquals(2, count.get());
-            root.click(10, 0);
+            root.click(17, 0);
             assertEquals(3, count.get());
         }
     }
@@ -445,38 +445,38 @@ class ControlsTest {
         Theme theme = new Theme(":root { background-color: white } .button { shadow: true; background-color: blue }"
                 + " .shadow { background-color: black }");
         try (Root root = new Root(Node.leaf("bar", Controls.bar(List.of(first, second))), "bar", 1, 1, theme)) {
-            Rect box = new Rect(0, 0, 15, 2);
+            Rect box = new Rect(0, 0, 23, 2);
             org.egothor.savrita.render.Palette palette = org.egothor.savrita.render.Palette.RGB;
             root.update(box, palette);
-            Frame frame = new Frame(new Screen.Profile(15, 2, false, palette));
+            Frame frame = new Frame(new Screen.Profile(23, 2, false, palette));
             root.paint(frame, box);
-            assertEquals("  Run ▖  End ▖ ", frame.row(0));
-            assertEquals("  ▀▀▀▀▘  ▀▀▀▀▘ ", frame.row(1));
+            assertEquals("    Run   ▖    End   ▖ ", frame.row(0));
+            assertEquals("  ▀▀▀▀▀▀▀▀▘  ▀▀▀▀▀▀▀▀▘ ", frame.row(1));
             assertEquals(0, frame.ink(2, 1).foreground());
             assertEquals(0xffffff, frame.ink(2, 1).background());
-            assertEquals(0, frame.ink(6, 1).foreground());
-            assertEquals(0xffffff, frame.ink(6, 1).background());
-            assertEquals(0, frame.ink(6, 0).foreground());
-            assertEquals(0xffffff, frame.ink(6, 0).background());
-            assertEquals(0xffffff, frame.ink(7, 0).background());
-            assertEquals(0xffffff, frame.ink(7, 1).background());
-            root.click(6, 0);
-            root.click(7, 0);
-            root.click(7, 1);
+            assertEquals(0, frame.ink(10, 1).foreground());
+            assertEquals(0xffffff, frame.ink(10, 1).background());
+            assertEquals(0, frame.ink(10, 0).foreground());
+            assertEquals(0xffffff, frame.ink(10, 0).background());
+            assertEquals(0xffffff, frame.ink(11, 0).background());
+            assertEquals(0xffffff, frame.ink(11, 1).background());
+            root.click(10, 0);
+            root.click(11, 0);
+            root.click(11, 1);
             assertEquals(0, calls.get());
-            root.click(8, 0);
+            root.click(12, 0);
             assertEquals(10, calls.get());
-            Rect narrow = new Rect(0, 0, 12, 2);
+            Rect narrow = new Rect(0, 0, 20, 2);
             root.update(narrow, palette);
-            frame = new Frame(new Screen.Profile(12, 2, false, palette));
+            frame = new Frame(new Screen.Profile(20, 2, false, palette));
             root.paint(frame, narrow);
-            assertEquals(" Run ▖ End ▖", frame.row(0));
-            assertEquals(" ▀▀▀▀▘ ▀▀▀▀▘", frame.row(1));
-            root.click(6, 0);
+            assertEquals("   Run   ▖   End   ▖", frame.row(0));
+            assertEquals(" ▀▀▀▀▀▀▀▀▘ ▀▀▀▀▀▀▀▀▘", frame.row(1));
+            root.click(10, 0);
             assertEquals(20, calls.get());
-            Frame ascii = new Frame(new Screen.Profile(12, 2, true, palette));
+            Frame ascii = new Frame(new Screen.Profile(20, 2, true, palette));
             root.paint(ascii, narrow);
-            assertEquals(" Run | End |", ascii.row(0));
+            assertEquals("   Run   |   End   |", ascii.row(0));
         }
     }
 
