@@ -32,12 +32,6 @@ subprojects {
         options.encoding = 'UTF-8'
     }
 
-    tasks.withType(Javadoc).configureEach {
-        options.encoding = 'UTF-8'
-        options.addBooleanOption('Xdoclint:all', true)
-        options.addBooleanOption('Werror', true)
-    }
-
     tasks.named('check') {
         dependsOn 'javadoc'
     }
@@ -102,12 +96,10 @@ tasks.register('processorSourcesJar', Jar) {
 tasks.register('processorJavadoc', Javadoc) {
     source = fileTree('gradle/processor/src/main/java')
     classpath = files(coreClasses)
-    destinationDir = layout.buildDirectory.dir('docs/processor-javadoc').get().asFile
     javadocTool = project(':core').tasks.named('javadoc', Javadoc).flatMap { it.javadocTool }
-    options.encoding = 'UTF-8'
-    options.addBooleanOption('Xdoclint:all', true)
-    options.addBooleanOption('Werror', true)
 }
+
+apply from: 'gradle/javadoc.gradle'
 
 tasks.register('processorJavadocJar', Jar) {
     archiveBaseName = 'savrita-processor'

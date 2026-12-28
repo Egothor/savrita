@@ -64,13 +64,17 @@ jobs:
         run: |
           mkdocs build --strict
           api=build/mkdocs-site/javadoc
-          mkdir -p "$api"
-          cp -R core/build/docs/javadoc "$api/core"
-          cp -R terminal/build/docs/javadoc "$api/terminal"
-          cp -R build/docs/processor-javadoc "$api/processor"
+          cp -R build/docs/javadoc "$api"
           test -s "$api/core/org/egothor/savrita/ui/Root.html"
           test -s "$api/terminal/org/egothor/savrita/terminal/adapter/JLineBackend.html"
           test -s "$api/processor/org/egothor/savrita/processor/FormProcessor.html"
+          for module in core terminal processor; do
+            grep -q 'class="api-intro"' "$api/$module/index.html"
+            grep -q 'Copyright' "$api/$module/index.html"
+          done
+          if grep -rF --include='*.html' '<summary>invalid reference</summary>' "$api"; then
+            exit 1
+          fi
       - name: Save Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

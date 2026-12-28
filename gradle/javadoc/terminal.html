@@ -1,0 +1,35 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Savrita Terminal API</title></head>
+<body>
+<h1 class="title">Savrita Terminal API</h1>
+<div class="api-intro">
+  <div>
+    <h2>Connect a view tree to a terminal</h2>
+    <p>{@link org.egothor.savrita.terminal.adapter.JLineBackend} opens a Linux terminal
+    for an interactive Savrita application. Use a UTF-8 session with an xterm-compatible
+    profile and a terminal on both standard streams. The adapter reserves the final physical
+    column to prevent wrapping.</p>
+    <h3>Configure the display</h3>
+    <p>Choose the character mode and {@link org.egothor.savrita.render.Palette} supported
+    by the emulator and any intervening multiplexer. Enable mouse reporting only when the
+    entire connection supports xterm SGR mouse events.</p>
+    <h3>Transfer ownership</h3>
+    <p>Pass the open {@link org.egothor.savrita.terminal.Screen.Timed} and the view to
+    {@link org.egothor.savrita.ui.Session}. For asynchronous reads, include the same
+    {@link org.egothor.savrita.data.Resources} controller that owns the requests.
+    The session closes the screen on exit and restores terminal modes.</p>
+  </div>
+  <figure>
+    <img src="images/handover.webp" alt="A shift handover form asks the operator to confirm the team name" width="828" height="468">
+    <figcaption>The operator can review the team name before committing a handover.
+    The session routes keyboard input to the active dialog until it closes.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

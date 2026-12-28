@@ -1,0 +1,34 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Savrita Core API</title></head>
+<body>
+<h1 class="title">Savrita Core API</h1>
+<div class="api-intro">
+  <div>
+    <h2>Build an interface around application state</h2>
+    <p>Start with a {@link org.egothor.savrita.ui.Node} for each control. Arrange the nodes
+    in rows, columns or a grid, then give the tree to a {@link org.egothor.savrita.ui.Root}.
+    The root manages focus, routes input and opens windows. A {@link org.egothor.savrita.style.Theme}
+    controls the appearance of the same tree across terminal profiles.</p>
+    <h3>Choose a data path</h3>
+    <p>For a local value, let a control read the current state when it paints. For a remote
+    read, use {@link org.egothor.savrita.data.Resources} to dispatch work and publish its result
+    on the session thread. A {@link org.egothor.savrita.ui.Virtual} table requests pages as
+    the operator moves through the collection.</p>
+    <p>Run the interface in a {@link org.egothor.savrita.ui.Session} or use
+    {@link org.egothor.savrita.ui.Automation} to send events and inspect an SVG snapshot
+    in a test. Give each run a fresh view tree.</p>
+  </div>
+  <figure>
+    <img src="images/browse.webp" alt="The final seven rows of a virtual table with R9999993 selected" width="720" height="324">
+    <figcaption>An indexed table jumps to offset 9,999,993 in a ten-million-record collection.
+    The header shows the zero-based position and total. The selected key stays independent of the cursor.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

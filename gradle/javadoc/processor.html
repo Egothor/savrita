@@ -1,0 +1,38 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Savrita Annotation Processor API</title></head>
+<body>
+<h1 class="title">Savrita Annotation Processor API</h1>
+<div class="api-intro">
+  <div>
+    <h2>Generate a record editor at compile time</h2>
+    <p>Declare a record with {@link org.egothor.savrita.annotation.Form} and describe
+    its fields with annotations such as {@link org.egothor.savrita.annotation.Input}
+    and {@link org.egothor.savrita.annotation.Range}. The processor checks the declarations
+    and generates a package-local companion. For a record named <code>Budget</code>,
+    the companion is <code>BudgetForm</code>.</p>
+    <h3>Configure the compiler</h3>
+    <p>Put the processor and core libraries on the annotation processor path. Select
+    {@link org.egothor.savrita.processor.FormProcessor} explicitly with
+    <code>-processor org.<wbr>egothor.<wbr>savrita.<wbr>processor.<wbr>FormProcessor</code>.
+    Compile the generated sources with the application and keep the processor off
+    the runtime classpath.</p>
+    <h3>Handle validation and confirmation</h3>
+    <p>Open the generated editor with an initial record and a callback. The
+    {@link org.egothor.savrita.ui.Draft} checks the candidate before asking for
+    confirmation. A {@link org.egothor.savrita.annotation.Validate} method can
+    enforce constraints involving several fields.</p>
+  </div>
+  <figure>
+    <img src="images/budget-validation.webp" alt="Generated Report limit editor with zero rows and the message Choose at least one row" width="756" height="432">
+    <figcaption>When the limit is enabled, a zero row count fails validation.
+    The editor focuses the row count and leaves the original record unchanged.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

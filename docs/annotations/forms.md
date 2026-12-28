@@ -74,6 +74,8 @@ Run `gradle run`. The output is `Budget[name=Daily, limited=true, rows=25]`. The
 
 ## Follow the save path
 
+![The generated Report limit editor displays a validation error when the row limit is zero](../assets/screens/budget-validation.webp)
+
 ```mermaid
 flowchart TD
     Edit["Edit draft controls"] --> Save["Request Save"]

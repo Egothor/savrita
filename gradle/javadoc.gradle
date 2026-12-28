@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+// Keep the three API trees adjacent so offline links also work on GitHub Pages.
+def api = layout.buildDirectory.dir('docs/javadoc')
+def coreDocs = project(':core').tasks.named('javadoc', Javadoc)
+def references = [
+    core: [title: 'Core', image: 'parts/browse.webp'],
+    terminal: [title: 'Terminal', image: 'handover.webp'],
+    processor: [title: 'Annotation Processor', image: 'budget-validation.webp']
+]
+
+references.each { module, reference ->
+    def task = module == 'processor' ? tasks.named('processorJavadoc', Javadoc) :
+            project(":$module").tasks.named('javadoc', Javadoc)
+    def overview = file("gradle/javadoc/${module}.html")
+    def stylesheet = file('gradle/javadoc/savrita.css')
+    def screenshot = file("docs/assets/screens/${reference.image}")
+    def apiTitle = "Savrita ${reference.title} API"
+    task.configure {
+        destinationDir = api.get().dir(module).asFile
+        inputs.files(overview, stylesheet, screenshot)
+        options.encoding = 'UTF-8'
+        options.charSet = 'UTF-8'
+        options.windowTitle = "${apiTitle} ${project.version}"
+        // The overview supplies its own accessible heading for every module.
+        title = ''
+        options.overview = overview.absolutePath
+        options.bottom = "Copyright &copy; 2026 Leo Galambos &middot; ${apiTitle} ${project.version}"
+        options.addStringOption('-add-stylesheet', stylesheet.absolutePath)
+        options.addBooleanOption('Xdoclint:all', true)
+        options.addBooleanOption('Werror', true)
+        if (module != 'core') {
+            dependsOn coreDocs
+            inputs.file(api.map { it.file('core/element-list') })
+            options.linksOffline('../core/', api.get().dir('core').asFile.absolutePath)
+        }
+        doLast {
+            def images = new File(destinationDir, 'images')
+            images.mkdirs()
+            java.nio.file.Files.copy(screenshot.toPath(), new File(images, screenshot.name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}

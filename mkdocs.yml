@@ -5,6 +5,9 @@
 site_name: Savrita
 site_description: Build, test and operate Java 25 terminal applications with Savrita.
 site_url: !ENV [MKDOCS_SITE_URL, '']
+repo_url: https://github.com/Egothor/savrita
+repo_name: Egothor/savrita
+edit_uri: edit/main/docs/
 copyright: Copyright © 2026 Leo Galambos · Egothor project
 docs_dir: docs
 site_dir: build/mkdocs-site
