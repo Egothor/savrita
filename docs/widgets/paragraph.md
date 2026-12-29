@@ -2,7 +2,17 @@
 
 Display a block of text that adapts to a resizable terminal.
 
-![Paragraph in a Savrita terminal](../assets/screens/parts/paragraph.webp)
+=== "Modern Dark"
+
+    ![Paragraph in a Savrita terminal, Modern Dark](../assets/screens/parts/paragraph.webp)
+
+=== "Modern Light"
+
+    ![Paragraph in a Savrita terminal, Modern Light](../assets/screens/parts/paragraph-light.webp)
+
+=== "Retro"
+
+    ![Paragraph in a Savrita terminal, Retro](../assets/screens/parts/paragraph-retro.webp)
 
 ## Create the view
 
@@ -24,3 +34,28 @@ A paragraph with overflow accepts focus. Up and Down scroll by one line. Page Up
 Use `notes.highlight(SyntaxHighlighter.javaLines())` for a source listing or `notes.highlight(null)` for plain text. See [syntax highlighting](syntax.md) for span rules. The same alignment and scrolling rules apply.
 
 [Compare settings and rendered states](states.md).
+
+## Presentation and observation
+
+Use `prefix(Paragraph.Prefix.BULLET)` or `prefix(Paragraph.Prefix.OPEN)` for one marker per logical line. Wrapped continuations indent under the text. The gutter yields to text on narrow allocations. `source()` returns the original string. Observe changes through `observeParagraph` and use `observableModel()` to share a range with linked bars.
+
+## States, listeners and transitions
+
+Text replacement, alignment, prefix and highlight strategy change the revision. The source remains original text. Wrapping can change the range on allocation. Use the observable model for scrolling and the root for effective focus.
+
+**Registration** `Paragraph.observeParagraph`, `ScrollBar.ObservableModel.observeRange`. See the exact signatures, event fields and Java examples in [Paragraph and error disclosure](../listeners-displays.md#paragraph-and-error-disclosure), [Scroll bars and linked models](../listeners-displays.md#scroll-bars-and-linked-models). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Content --> Content : value changes / CONTENT then changed RangeChange
+    Layout --> Layout : align or prefix differs / ALIGNMENT or PREFIX
+    Layout --> Layout : highlight strategy identity changes / HIGHLIGHT
+```
+
+```mermaid
+stateDiagram-v2
+    Top --> Scrolled : position changes / RangeChange
+    Scrolled --> Top : layout clamp or position zero / RangeChange
+```

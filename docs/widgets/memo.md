@@ -2,7 +2,19 @@
 
 Edit a short note across several lines. The gallery shows a five-row allocation with scrolling.
 
-![Multiline text field in the widget gallery](../assets/screens/parts/memo.webp)
+=== "Modern Dark"
+
+    ![Multiline text field in the widget gallery, Modern Dark](../assets/screens/parts/memo.webp)
+
+=== "Modern Light"
+
+    ![Multiline text field in the widget gallery, Modern Light](../assets/screens/parts/memo-light.webp)
+
+=== "Retro"
+
+    ![Multiline text field in the widget gallery, Retro](../assets/screens/parts/memo-retro.webp)
+
+Use `field.textChanges().observeText(listener)` to observe text, caret and viewport changes. The vertical offset counts lines and the horizontal offset counts cells. The modern memo reserves a feedback row when at least four rows are available. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
 
 ## Create the control
 
@@ -21,7 +33,9 @@ The equivalent factory is `Controls.multiline("Notes")`, returning a `Controls.F
 
 ## Edit and navigate
 
-Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. The 128 UTF-16 unit limit includes line feeds. CR is forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.
+The caret inverts the grapheme at the insertion point. At the end it inverts a blank cell. Moving it does not insert a character. A wide grapheme occupies two cells and both invert together. A click on either cell selects the same insertion boundary.
+
+Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. The default limit is 128 UTF-16 units. Use `maxLength(int units)` to set a [smaller capacity](input.md#set-the-editor-capacity). Each LF takes one unit. CR is forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.
 
 Enter inserts LF. Up and Down move between lines. Page Up and Page Down scroll by the visible row count when at least two text rows are available. The wheel scrolls vertically. Click the text to place the caret or use the scroll tracks to move the viewport.
 
@@ -34,7 +48,7 @@ var rules = new InputForm().field("entry", field, InputForm.required(128));
 boolean valid = rules.validate(root);
 ```
 
-Use the attached leaf ID. The rule rejects blank text and measures the stripped value. On failure the first invalid eligible field receives focus. Disabled fields are skipped. The field itself limits the original text to 128 UTF-16 units, including line feeds.
+Use the attached leaf ID. The rule rejects blank text and measures the stripped value. On failure the first invalid eligible field receives focus. Disabled fields are skipped. The editor checks its configured capacity against the original text, including line feeds.
 
 ## Control availability and diagnostics
 
@@ -43,3 +57,40 @@ Use `readOnly(true)` to retain focus and navigation while blocking edits. Use `e
 Set `validation("Required")` with a nonblank message of at most 128 UTF-16 units. Clear it with `validation(null)`. A user edit that changes the text clears the diagnostic. Reserve a final row for the `:error` state. Use the leaf class to style the field and the diagnostic state for the warning. In a one-row allocation the warning takes the place of the editor.
 
 [Compare settings and rendered states](states.md).
+
+## States, listeners and transitions
+
+Line breaks, caret movement, horizontal and vertical reveal update one shared editor snapshot. Enter inserts a line break when allowed. The field reports local enablement and read-only state separately from validation. Use the matching editor capability. A placeholder is passive.
+
+**Registration** `TextChanges.observeText`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`. See the exact signatures, event fields and Java examples in [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Empty --> Filled : insert or set nonempty text / TextChange
+    Filled --> Filled : edit or replace with different text / TextChange
+    Filled --> Empty : delete last grapheme or set empty text / TextChange
+    Filled --> Filled : move caret or viewport / TextChange if position differs
+    Filled --> Filled : unchanged value and position / no event
+```
+
+```mermaid
+stateDiagram-v2
+    Clear --> Invalid : validation sets diagnostic / Validation INVALID
+    Clear --> Invalid : refused input sets warning / Validation REJECTED
+    Invalid --> Invalid : reject another edit / Validation REJECTED
+    Invalid --> Clear : clear last warning or diagnostic / Validation CLEAR
+```
+
+```mermaid
+stateDiagram-v2
+    Editable --> ReadOnly : readOnly true / Access
+    ReadOnly --> Editable : readOnly false / Access
+```
+
+```mermaid
+stateDiagram-v2
+    Enabled --> Disabled : enabled false / Access
+    Disabled --> Enabled : enabled true / Access
+```

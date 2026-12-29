@@ -197,4 +197,52 @@ class ViewTest {
             assertThrows(IllegalStateException.class, () -> target[0].clear(box, "", ""));
         }
     }
+
+    @Test
+    void customViewUsesEffectiveDisabledStyleAndLocalDamage() {
+        class Sample implements View {
+            private Runnable redraw;
+            private Invalidation changes;
+
+            @Override public void attached(Runnable invalidate) {
+                redraw = invalidate;
+            }
+
+            @Override public void attach(Invalidation next) {
+                changes = next;
+                View.super.attach(next);
+            }
+
+            @Override public void paint(Canvas canvas) {
+                if (canvas.visible(0, 0, canvas.box().width())) {
+                    assertTrue(canvas.ascii());
+                    assertFalse(canvas.focused());
+                    assertTrue(canvas.strip(0, 0, 1, "record", "disabled").disabled());
+                    canvas.text(0, canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.COMMITTED));
+                }
+            }
+        }
+        var view = new Sample();
+        assertNotNull(view.measure());
+        assertFalse(view.scroll(1));
+        assertFalse(view.hit(0, 0));
+        view.blur();
+        var tree = new org.egothor.savrita.ui.Tree(java.util.List.of(
+                new org.egothor.savrita.ui.Tree.Item("one", "One", java.util.List.of())));
+        var nodes = Node.rows("nodes", Node.leaf("sample", view), Node.leaf("tree", tree));
+        try (Root root = new Root(nodes, "tree", 1, 1, Theme.modernDark())) {
+            root.enabled("sample", false);
+            root.enabled("tree", false);
+            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+            var profile = new Screen.Profile(20, 4, true);
+            root.updateProfile(profile);
+            var frame = new Frame(profile);
+            root.paint(frame, new Rect(0, 0, 20, 4));
+            assertTrue(frame.row(0).startsWith("*"));
+            assertTrue(frame.row(2).contains("-One"));
+            view.changes.content();
+            view.redraw.run();
+            assertTrue(root.invalidated());
+        }
+    }
 }

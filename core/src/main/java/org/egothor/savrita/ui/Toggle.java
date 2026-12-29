@@ -34,8 +34,7 @@
 
 package org.egothor.savrita.ui;
 
-import org.egothor.savrita.terminal.Screen.Input;
-import org.egothor.savrita.terminal.Screen.Key;
+import org.egothor.savrita.render.GlyphSet.Role;
 
 /**
  * Two-position switch with a visible state in every terminal profile.
@@ -55,40 +54,36 @@ public class Toggle extends Controls.Check {
         super(label, checked);
     }
 
-    /**
-     * Toggles the local value on Enter or Space while enabled.
-     *
-     * @param input focused keyboard or text event
-     * @return true if the value changed
-     */
     @Override
-    public boolean handle(Input input) {
-        if (!focusable() || !(input.key() == Key.ENTER || input.space())) {
-            return false;
-        }
-        checked(!checked());
-        return true;
+    public boolean handle(org.egothor.savrita.terminal.Screen.Input input) {
+        return super.handle(input);
     }
 
-    /**
-     * Draws the switch and its label, using a compact state marker in narrow allocations.
-     *
-     * @param canvas drawing target valid for this paint call only
-     */
     @Override
     public void paint(Canvas canvas) {
-        String marker = !focusable() ? "-" : canvas.focused() && !canvas.color() ? ">" : " ";
-        String knob = canvas.ascii() ? "*" : "█";
+        String marker = !focusable() ? "-" : canvas.focused() && (!canvas.color() || !canvas.legacy())
+                ? canvas.glyph(Role.FOCUS) : " ";
+        String knob = canvas.glyph(canvas.legacy() ? Role.TOGGLE_KNOB : Role.SWITCH_KNOB);
         String switchText = checked() ? "[ ON " + knob + "]" : "[" + knob + " OFF]";
         String state = !focusable() ? "disabled" : canvas.focused() ? "focus" : checked() ? "selected" : "";
         int width = canvas.box().width();
         if (width < 8) {
             String compact = width < 3 ? checked() ? "1" : "0" : checked() ? "ON" : "OFF";
+            if (!canvas.legacy() && width >= 3) {
+                String track = canvas.glyph(Role.SLIDER_TRACK).repeat(2);
+                compact = checked() ? track + knob : knob + track;
+            }
             canvas.strip(0, 0, width, "toggle", state).text(0, compact);
             return;
         }
+        if (!canvas.legacy()) {
+            switchText = checked() ? "  ON " + knob + " " : " " + knob + " OFF ";
+        }
         canvas.text(0, marker);
-        canvas.strip(0, 1, 7, "toggle", state).text(0, switchText);
+        canvas.strip(0, 1, 7, canvas.legacy() ? "toggle" : "toggle toggleTrack", state).text(0, switchText);
+        if (!canvas.legacy()) {
+            canvas.strip(0, checked() ? 6 : 2, 1, "toggleKnob", state).text(0, knob);
+        }
         canvas.text(0, 8, " " + label());
     }
 }

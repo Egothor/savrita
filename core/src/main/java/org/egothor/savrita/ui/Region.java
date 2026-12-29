@@ -52,9 +52,118 @@ import org.egothor.savrita.terminal.Screen.Key;
 final class Region {
     static final Rect HIDDEN = new Rect(0, 0, 0, 0);
     final Node node;
+    Observation.Target identity;
+    Observation.NodeState observed;
+    boolean bindingChanged;
     final Region parent;
     final List<Region> children = new ArrayList<>();
     Region active;
+    boolean modern;
+    Delivery delivery;
+    private Delivery.Signal<Observation.TabChange> tabs;
+    private Delivery.Signal<Observation.StackChange> stacks;
+    private Delivery.Signal<Observation.DividerChange> dividers;
+    private int allocatedDivider = -1;
+    private Observation.Cause dividerCause;
+    private Delivery.Signal<Observation.ScrollChange> scrolls;
+    private Observation.Viewport lastRange;
+    private int extent;
+    private int span;
+
+    Observation.Subscription observeTabs(java.util.function.Consumer<Observation.TabChange> listener) {
+        if (tabs == null) {
+            tabs = new Delivery.Signal<>(delivery);
+        }
+        return tabs.subscribe(listener);
+    }
+
+    Observation.Subscription observeScroll(java.util.function.Consumer<Observation.ScrollChange> listener) {
+        if (scrolls == null || !scrolls.active()) {
+            scrolls = new Delivery.Signal<>(delivery);
+            lastRange = range();
+        }
+        return scrolls.subscribe(listener);
+    }
+
+    Observation.Subscription observeStack(java.util.function.Consumer<Observation.StackChange> listener) {
+        if (stacks == null) {
+            stacks = new Delivery.Signal<>(delivery);
+        }
+        return stacks.subscribe(listener);
+    }
+
+    Observation.Subscription observeDivider(java.util.function.Consumer<Observation.DividerChange> listener) {
+        if (dividers == null) {
+            dividers = new Delivery.Signal<>(delivery);
+        }
+        return dividers.subscribe(listener);
+    }
+
+    void retireNavigation() {
+        if (stacks != null) {
+            stacks.retire();
+        }
+        if (dividers != null) {
+            dividers.retire();
+        }
+        if (tabs != null) {
+            tabs.retire();
+        }
+        if (scrolls != null) {
+            scrolls.retire();
+        }
+    }
+
+    Observation.Target activeId() {
+        return active == null ? null : active.identity;
+    }
+
+    void selectPage(Region next) {
+        if (next != active) {
+            Observation.Target before = activeId();
+            active = next;
+            if (tabs != null && tabs.active()) {
+                tabs.emit(new Observation.TabSelection(identity, before, activeId(), delivery.cause()));
+            }
+            if (stacks != null && stacks.active()) {
+                stacks.emit(new Observation.StackChange(identity, before, activeId(), delivery.cause()));
+            }
+        }
+    }
+
+    void availability(boolean before, boolean shownBefore, Observation.Cause cause) {
+        if (parent != null && parent.tabs != null && parent.tabs.active()) {
+            parent.tabs.emit(new Observation.TabAvailability(parent.identity, identity, before, shownBefore,
+                    enabled, shown, cause));
+        }
+    }
+
+    Observation.Viewport range() {
+        return new Observation.Viewport(extent, span, Math.min(offset, maximum), maximum);
+    }
+
+    void reportScroll() {
+        if (scrolls != null && scrolls.active()) {
+            Observation.Viewport next = range();
+            if (!next.equals(lastRange)) {
+                Observation.Viewport before = lastRange;
+                lastRange = next;
+                gesture(ScrollBar.Kind.RANGE, before, next);
+            }
+        }
+    }
+
+    void gesture(ScrollBar.Kind kind) {
+        if (scrolls != null && scrolls.active()) {
+            gesture(kind, lastRange, lastRange);
+        }
+    }
+
+    private void gesture(ScrollBar.Kind kind, Observation.Viewport before, Observation.Viewport after) {
+        ScrollBar.Axis axis = node.horizontal ? ScrollBar.Axis.HORIZONTAL : ScrollBar.Axis.VERTICAL;
+        scrolls.emit(new Observation.ScrollChange(identity, axis, kind, before, after, delivery.cause()));
+    }
+    boolean asciiLayout;
     boolean shown = true;
     boolean enabled = true;
     int index = -1;
@@ -84,9 +193,28 @@ final class Region {
         this.parent = parent;
     }
 
+    // Only opted-in foreground surfaces compare their fill with the owning surface.
+    Theme.Style backdrop;
+    private boolean fallbackBoundary;
+    boolean compactBoundary;
+    boolean titled;
+    boolean frameless;
+    private boolean monoBand;
+
     private Theme.Style style(Theme theme, Set<String> states) {
-        return theme.resolve(new Theme.Node(node.type, node.id, node.cssClass, states),
+        String classes = titled && node.cssClass.length() <= 121 && !node.cssClass.equals("window")
+                && !node.cssClass.equals("dialog") ? node.cssClass + " window" : node.cssClass;
+        Theme.Style resolved = theme.resolve(new Theme.Node(node.type, node.id, classes, states),
                 parent == null ? null : parent.style);
+        boolean border = !frameless && !compactBoundary && (fallbackBoundary || resolved.border());
+        if (border == resolved.border() && !compactBoundary && !monoBand) {
+            return resolved;
+        }
+        // A clipped popup can have just one available line. Keep its selectable row.
+        int attributes = compactBoundary || monoBand ? resolved.attributes() | 4 : resolved.attributes();
+        return new Theme.Style(resolved.foreground(), resolved.background(), resolved.fill(), attributes,
+                resolved.padding(), resolved.separation(), resolved.gap(), border, resolved.borderColor(),
+                resolved.shadow(), resolved.disabled(), resolved.textBackground());
     }
 
     boolean visible() {
@@ -131,7 +259,7 @@ final class Region {
             if (owner.active != child && (owner.pages() || !owner.node.variants.isEmpty())) {
                 changed = true;
             }
-            owner.active = child;
+            owner.selectPage(child);
         }
         return changed;
     }
@@ -145,7 +273,7 @@ final class Region {
     }
 
     boolean foreground(boolean active) {
-        if (foregroundWindow == active || !"window".equals(node.cssClass)) {
+        if (foregroundWindow == active || !titled && !"window".equals(node.cssClass)) {
             return false;
         }
         foregroundWindow = active;
@@ -153,14 +281,25 @@ final class Region {
     }
 
     void measure(Theme theme, Palette palette) {
-        style = style(theme, parent == null && "window".equals(node.cssClass)
-                ? Set.of(foregroundWindow ? "selected" : "disabled") : Set.of());
+        fallbackBoundary = false;
+        monoBand = modern && (palette == Palette.MONO || palette == Palette.UNKNOWN)
+                && ("menubar".equals(node.cssClass) || "footer".equals(node.cssClass));
+        Set<String> states = parent == null && (titled || "window".equals(node.cssClass))
+                ? Set.of(foregroundWindow ? "selected" : "disabled") : Set.of();
+        style = style(theme, states);
+        if (!frameless && !style.border() && (titled || backdrop != null && (backdrop.textBackground() || style.textBackground()
+                || !Surface.distinct(palette, backdrop, style)))) {
+            fallbackBoundary = true;
+            style = style(theme, states);
+        }
         if (node.view != null) {
             minimum = node.view.measure();
             return;
         }
         for (Region child : children) {
             if (child.shown) {
+                child.modern = modern;
+                child.asciiLayout = asciiLayout;
                 child.measure(theme, palette);
             }
         }
@@ -248,7 +387,7 @@ final class Region {
     private List<Region> choose(Palette palette) {
         if (pages()) {
             if (active == null || !active.shown || !active.enabled) {
-                active = children.stream().filter(child -> child.shown && child.enabled).findFirst().orElse(null);
+                selectPage(children.stream().filter(child -> child.shown && child.enabled).findFirst().orElse(null));
             }
             return active == null ? List.of() : List.of(active);
         }
@@ -273,6 +412,8 @@ final class Region {
         selected = List.of();
         logicalTrack = HIDDEN;
         maximum = 0;
+        extent = 0;
+        span = 0;
         if (!shown || !usable(inner)) {
             return;
         }
@@ -309,6 +450,13 @@ final class Region {
             int available = Math.max(0, length - 1);
             int position = Math.clamp(divider < 0 ? available / 2 : divider,
                     available >= 2 ? 1 : 0, available >= 2 ? available - 1 : available);
+            if (allocatedDivider >= 0 && position != allocatedDivider && dividers != null && dividers.active()) {
+                var axis = node.horizontal ? ScrollBar.Axis.HORIZONTAL : ScrollBar.Axis.VERTICAL;
+                dividers.emit(new Observation.DividerChange(identity, axis, allocatedDivider, position,
+                        dividerCause == null ? delivery.cause() : dividerCause));
+            }
+            allocatedDivider = position;
+            dividerCause = null;
             Rect[] pair = node.horizontal ? body.split(position) : new Rect[]{body.top(position), body.below(position)};
             logicalTrack = node.horizontal ? pair[1].split(1)[0] : pair[1].top(1);
             if (enabled()) {
@@ -430,10 +578,12 @@ final class Region {
     }
 
     private Rect viewport(Rect body, int extent) {
+        this.extent = extent;
         int length = node.horizontal ? body.width() : body.height();
         maximum = Math.max(0, extent - length);
         offset = Math.min(maximum, offset);
         if (maximum == 0) {
+            span = length;
             return body;
         }
         if (node.overflow == Node.Overflow.PAGES) {
@@ -441,10 +591,12 @@ final class Region {
             if (body.height() > 1) {
                 logicalTrack = body.below(height);
             }
+            span = height;
             maximum = (extent - 1) / height * height;
             offset = Math.min(maximum, offset / height * height);
             return new Rect(body.x(), body.y(), body.width(), extent);
         }
+        span = length;
         if (node.horizontal) {
             int height = body.height() > 1 ? body.height() - 1 : body.height();
             logicalTrack = body.below(height);
@@ -508,6 +660,9 @@ final class Region {
             int start = owner.node.horizontal ? x - owner.inner.x() : y - owner.inner.y();
             int size = owner.node.horizontal ? inner.width() : inner.height();
             int length = owner.length();
+            if (length == 0) {
+                continue;
+            }
             int next = owner.node.overflow == Node.Overflow.PAGES
                     ? start / length * length : Math.clamp(owner.offset, start + Math.min(size, length) - length, start);
             changed |= owner.scroll(next);
@@ -521,6 +676,9 @@ final class Region {
     }
 
     private int length() {
+        if (modern) {
+            return span;
+        }
         return node.horizontal ? inner.width() : node.overflow == Node.Overflow.PAGES && maximum > 0
                 ? Math.max(1, inner.height() - 1) : inner.height();
     }
@@ -551,15 +709,20 @@ final class Region {
         };
     }
 
+    private int inset() {
+        return modern && length() >= 4 ? 1 : 0;
+    }
+
     private int thumbSize() {
-        return Math.max(1, (int) ((long) length() * length() / (maximum + length())));
+        return ScrollBar.thumbSize(length() - 2 * inset(), length(), maximum + length());
     }
 
     private int thumbStart() {
-        return (int) ((long) offset * (length() - thumbSize()) / maximum);
+        return inset() + (int) ((long) offset * (length() - 2 * inset() - thumbSize()) / maximum);
     }
 
     void divide(int x, int y) {
+        dividerCause = delivery.cause();
         divider = node.horizontal ? x - content.x() : y - content.y();
         divider = Math.max(0, divider);
     }
@@ -574,6 +737,7 @@ final class Region {
         if (delta == 0) {
             return false;
         }
+        dividerCause = delivery.cause();
         divider = Math.max(0, position + delta);
         return true;
     }
@@ -606,11 +770,11 @@ final class Region {
      * @return true if the scroll offset changed
      */
     boolean dragThumb(int x, int y, int grab) {
-        int travel = length() - thumbSize();
+        int travel = length() - 2 * inset() - thumbSize();
         if (travel <= 0) {
             return false;
         }
-        int position = Math.clamp(trackPosition(x, y) - grab, 0, travel);
+        int position = Math.clamp(trackPosition(x, y) - grab - inset(), 0, travel);
         return scroll((int) (((long) position * maximum + travel / 2) / travel));
     }
 
@@ -619,6 +783,9 @@ final class Region {
             return scroll(offset + (x < track.x() + track.width() / 2 ? -length() : length()));
         }
         int position = trackPosition(x, y);
+        if (inset() > 0 && (position == 0 || position == length() - 1)) {
+            return scroll(offset + (position == 0 ? -1 : 1));
+        }
         int start = thumbStart();
         if (position < start) {
             return scroll(offset - length());
@@ -635,7 +802,7 @@ final class Region {
         for (int i = index + step; i >= 0 && i < children.size(); i += step) {
             Region child = children.get(i);
             if (child.shown && child.enabled) {
-                active = child;
+                selectPage(child);
                 return true;
             }
         }
@@ -652,11 +819,11 @@ final class Region {
         if (index < 0) {
             return 0;
         }
-        remaining -= Editor.cells(tabLabel(active));
+        remaining -= Editor.cells(tabLabel(active), asciiLayout);
         while (index > 0) {
             Region before = children.get(index - 1);
             if (before.shown) {
-                int width = Editor.cells(tabLabel(before));
+                int width = Editor.cells(tabLabel(before), asciiLayout);
                 if (width > remaining) {
                     break;
                 }
@@ -672,12 +839,12 @@ final class Region {
         for (int i = firstTab(); i < children.size() && column < content.x() + content.width(); i++) {
             Region page = children.get(i);
             if (page.shown) {
-                column += Editor.cells(tabLabel(page));
+                column += Editor.cells(tabLabel(page), asciiLayout);
                 if (x < column) {
                     if (!page.enabled) {
                         return false;
                     }
-                    active = page;
+                    selectPage(page);
                     return true;
                 }
             }
@@ -690,15 +857,14 @@ final class Region {
             frame.text(content, 0, node.label, Surface.ink(style));
         } else if (node.kind == Node.Kind.TABS) {
             Rect strip = content.top(1);
-            String baseline = frame.profile().ascii() ? "_" : "─";
-            for (int x = 0; x < strip.width(); x += 4096) {
-                frame.text(strip, x, baseline.repeat(Math.min(4096, strip.width() - x)), Surface.ink(style));
-            }
+            String baseline = frame.glyphs().legacy() && frame.profile().ascii() ? "_" : frame.glyph(org.egothor.savrita.render.GlyphSet.Role.HORIZONTAL);
+            frame.repeat(strip, baseline, Surface.ink(style));
             int column = 0;
-            for (int i = firstTab(); i < children.size() && column < content.width(); i++) {
+            int first = firstTab();
+            for (int i = first; i < children.size() && column < content.width(); i++) {
                 Region page = children.get(i);
                 if (page.shown) {
-                    int width = Editor.cells(tabLabel(page));
+                    int width = Editor.cells(tabLabel(page), asciiLayout);
                     Rect area = strip.split(column)[1].split(width)[0];
                     if (frame.visible(area)) {
                         paintTab(frame, theme, focus, page, area, i);
@@ -706,18 +872,25 @@ final class Region {
                     column += width;
                 }
             }
+            if (modern && node.tabStyle != Node.TabStyle.ANGLED && first > 0) {
+                frame.text(strip, 0, frame.glyph(org.egothor.savrita.render.GlyphSet.Role.LEFT), Surface.ink(style));
+            }
         }
     }
 
     private void paintTab(Frame frame, Theme theme, Region focus, Region page, Rect area, int index) {
+        if (modern && node.tabStyle != Node.TabStyle.ANGLED) {
+            paintModernTab(frame, theme, focus, page, area);
+            return;
+        }
         String state = !page.enabled ? "disabled" : page == active ? focus == this ? "focus" : "selected" : "";
         String role = "tab tab" + (index % 4);
         Theme.Style tab = theme.resolve(new Theme.Node("surface", "", role,
                 state.isEmpty() ? Set.of() : Set.of(state)), style);
         String caption = page.node.tabCaption;
-        int cells = Editor.cells(caption);
+        int cells = Editor.cells(caption, asciiLayout);
         boolean color = frame.profile().palette() != Palette.MONO && frame.profile().palette() != Palette.UNKNOWN;
-        boolean angled = color && !frame.profile().ascii() && tab.fill() >= 0 && style.fill() >= 0
+        boolean angled = color && !frame.glyphs().ascii(frame.profile()) && !frame.glyphs().basic() && tab.fill() >= 0 && style.fill() >= 0
                 && Palette.contrast(frame.profile().palette().map(tab.fill()), frame.profile().palette().map(style.fill())) >= 2;
         if (page == active && !color) {
             frame.text(area, 0, ">", Surface.ink(tab));
@@ -731,7 +904,33 @@ final class Region {
         frame.text(area, cells + 2, angled ? "◣" : "\\", edge);
     }
 
-    private void paintTrack(Frame frame) {
+    private void paintModernTab(Frame frame, Theme theme, Region focus, Region page, Rect area) {
+        boolean disabled = !page.enabled();
+        boolean selected = page == active;
+        boolean focused = selected && focus == this;
+        Set<String> states = disabled ? Set.of("disabled") : focused ? Set.of("focus", "selected")
+                : selected ? Set.of("selected") : Set.of();
+        Theme.Style tab = theme.resolve(new Theme.Node("surface", "", "tab", states), style);
+        boolean mono = frame.profile().palette() == Palette.MONO || frame.profile().palette() == Palette.UNKNOWN;
+        int attributes = tab.attributes();
+        if (selected && mono) {
+            attributes |= node.tabStyle == Node.TabStyle.UNDERLINE && !disabled ? 2 : 4;
+        }
+        var ink = new org.egothor.savrita.render.Ink(tab.foreground(), tab.fill(), attributes);
+        frame.fill(area, ink);
+        boolean boxed = node.tabStyle == Node.TabStyle.BOXED;
+        String marker = disabled ? "-" : focused ? ">" : selected ? "*" : " ";
+        frame.text(area, 0, marker, ink);
+        frame.text(area, 1, boxed ? "[" : " ", ink);
+        int cells = Editor.cells(page.node.tabCaption, asciiLayout);
+        frame.text(area.split(2)[1].split(cells)[0], 0, page.node.tabCaption, ink);
+        frame.text(area, cells + 2, boxed ? "]" : " ", ink);
+        if (area.width() < cells + 3 && area.width() > 1) {
+            frame.text(area, area.width() - 1, frame.glyph(org.egothor.savrita.render.GlyphSet.Role.RIGHT), ink);
+        }
+    }
+
+    private void paintTrack(Frame frame, Theme theme, Region focus) {
         if (node.overflow == Node.Overflow.PAGES) {
             String label = "< " + (offset / length() + 1) + "/" + (maximum / length() + 1) + " >";
             frame.text(track, Math.max(0, (track.width() - label.length()) / 2), label, Surface.ink(style));
@@ -742,11 +941,22 @@ final class Region {
         int count = node.horizontal ? track.width() : track.height();
         int origin = node.horizontal ? track.x() - logicalTrack.x() - shiftX
                 : track.y() - logicalTrack.y() - shiftY;
+        // Legacy scroll panels draw both marks on the owning surface.
+        ScrollBar.TrackInk inks;
+        if (modern) {
+            inks = ScrollBar.inks(theme, style, false, !enabled(), focus == this);
+        } else {
+            var surface = Surface.ink(style);
+            inks = new ScrollBar.TrackInk(surface, surface);
+        }
         for (int i = 0; i < count; i++) {
             Rect cell = node.horizontal ? track.split(i)[1].split(1)[0] : track.below(i).top(1);
             if (frame.visible(cell)) {
-                String glyph = ScrollBar.glyph(frame.profile().ascii(), i + origin, start, end);
-                frame.text(cell, 0, glyph, Surface.ink(style));
+                int position = i + origin;
+                String glyph = inset() > 0 && (position == 0 || position == length() - 1)
+                        ? ScrollBar.endpoint(frame.glyphs(), frame.profile(), node.horizontal, position != 0)
+                        : ScrollBar.glyph(frame.glyphs(), frame.profile(), node.horizontal, position, start, end);
+                frame.text(cell, 0, glyph, inks.cell(position >= start && position < end));
             }
         }
     }
@@ -761,6 +971,10 @@ final class Region {
 
     private Theme.Style paintStyle(Theme theme, Region focus) {
         // An action draws its focus on the face, not on its layout allocation.
+        if (!enabled() && node.view != null && (node.view instanceof ScrollBar || node.view instanceof Tree
+                || node.view instanceof TextTable || node.view instanceof Virtual || node.view instanceof FilePicker)) {
+            return style(theme, Set.of("disabled"));
+        }
         if (focus != this || node.action()) {
             return style;
         }
@@ -830,7 +1044,7 @@ final class Region {
         if (usable(track) && node.kind == Node.Kind.DIVIDER) {
             Surface.divider(frame, track, current, node.horizontal);
         } else if (usable(track)) {
-            paintTrack(frame);
+            paintTrack(frame, theme, focus);
         }
     }
 }

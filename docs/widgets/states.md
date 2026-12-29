@@ -79,3 +79,27 @@ root.invalidate();
 ```
 
 The Owner column starts eight cells earlier. The centered caption uses the available row width. A full invalidation lets the layout recompute the affected geometry. See [tables](table.md) and [paragraphs](paragraph.md) for additional options.
+
+## States, listeners and transitions
+
+Focus names the current input destination. Effective availability follows the local flag and ancestors. Exposure requires a visible content cell in the current mask. A disabled control may still be exposed. A read-only field can stay focused. An application can observe the control and the root separately. These independent dimensions can change during the same update.
+
+**Registration** `Root.observeFocus`, `Root.observeNodes`, `Root.observeScope`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Other --> Focused : focus eligible target or traverse / FocusChange if target differs
+    Focused --> Other : move or restore focus / FocusChange if target differs
+```
+
+```mermaid
+stateDiagram-v2
+    Eligible --> Unavailable : reconcile disabled ancestor / NodeChange if effective state differs
+    Unavailable --> Eligible : reconcile enabled ancestor / NodeChange if effective state differs
+```
+
+```mermaid
+stateDiagram-v2
+    Exposed --> Covered : layout loses last visible cell / NodeChange
+    Covered --> Exposed : layout restores visible cells / NodeChange
+```

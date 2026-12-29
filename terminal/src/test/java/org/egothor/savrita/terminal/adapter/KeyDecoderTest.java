@@ -52,6 +52,66 @@ class KeyDecoderTest {
     }
 
     @Test
+    void bracketedPasteRespectsTheEditorCapacityAsOneMutation() {
+        var ordinary = org.egothor.savrita.ui.Controls.input("Name");
+        ordinary.maxLength(16);
+        ordinary.handle(feed("\033[200~" + "a".repeat(15) + "\033[201~"));
+        ordinary.handle(feed("\033[200~🙂\033[201~"));
+        assertEquals("a".repeat(15), ordinary.value());
+        ordinary.handle(feed("\033[200~中\033[201~"));
+        assertEquals("a".repeat(15) + "中", ordinary.value());
+
+        var field = org.egothor.savrita.ui.Controls.password("Key");
+        field.maxLength(16);
+        decoder.confidential(true);
+        var node = org.egothor.savrita.ui.Node.leaf("key", field);
+        try (var root = new org.egothor.savrita.ui.Root(node, "key", 1, 1, new org.egothor.savrita.style.Theme(""))) {
+            root.update(new org.egothor.savrita.layout.Rect(0, 0, 36, 2), org.egothor.savrita.render.Palette.RGB);
+            for (String paste : java.util.List.of("a".repeat(15), "🙂", "中")) {
+                assertEquals(new Input(TEXT), feed("\033[200~" + paste + "\033[201~"));
+                char[] units = decoder.takeSecret();
+                try {
+                    root.inputSecret(units);
+                } finally {
+                    java.util.Arrays.fill(units, '\0');
+                }
+            }
+            char[] copy = field.copySecret();
+            try {
+                assertArrayEquals(("a".repeat(15) + "中").toCharArray(), copy);
+            } finally {
+                java.util.Arrays.fill(copy, '\0');
+            }
+        }
+    }
+
+    @Test
+    void confidentialKeystrokesAndPastesTransferOnceWithoutStringPayloads() {
+        decoder.confidential(true);
+        assertEquals(new Input(TEXT), feed("🙂"));
+        assertArrayEquals("🙂".toCharArray(), decoder.takeSecret());
+        assertNull(decoder.takeSecret());
+        assertNull(feed("\033[200~a中"));
+        assertEquals(new Input(TEXT), feed("b\033[201~"));
+        assertArrayEquals(new char[]{'a', '中', 'b'}, decoder.takeSecret());
+        assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "中".repeat(342) + "\033[201~"));
+        assertNull(decoder.takeSecret());
+        assertNull(feed("\033[200~partial"));
+        decoder.confidential(false);
+        assertEquals(new Input(PASTE_LIMIT), feed("text\033[201~"));
+        assertEquals(new Input(TEXT, "x"), feed("x"));
+        decoder.confidential(true);
+        assertNull(feed("\033[200~partial\033[20"));
+        decoder.confidential(false);
+        assertEquals(new Input(PASTE_LIMIT), feed("1~"));
+        assertEquals(new Input(QUIT), feed("\021"));
+        decoder.confidential(true);
+        assertEquals(new Input(TEXT), feed("a"));
+        decoder.clear();
+        assertNull(decoder.takeSecret());
+    }
+
+    @Test
     void fragmentedKeysAndData() {
         assertNull(feed("\033["));
         assertEquals(new Input(PREVIOUS), feed("Z"));

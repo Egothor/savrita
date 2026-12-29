@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.example;
 
+import java.time.Clock;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import org.egothor.savrita.ui.View;
@@ -46,14 +47,17 @@ import conflux.shared.SharedContext;
 final class StatusClock implements View {
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private final SharedContext context;
-    private String text = LocalTime.now().format(FORMAT);
+    private final Clock clock;
+    private String text;
 
-    StatusClock(SharedContext context) {
+    StatusClock(SharedContext context, Clock clock) {
+        this.clock = clock;
+        tick();
         this.context = context;
     }
 
     void tick() {
-        text = LocalTime.now().format(FORMAT);
+        text = LocalTime.now(clock).format(FORMAT);
     }
 
     @Override public boolean focusable() {

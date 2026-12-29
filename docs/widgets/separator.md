@@ -17,3 +17,18 @@ The factory has no arguments. The rule fills the full allocation on its first ro
 ## Appearance and updates
 
 This is a noninteractive view. It takes no keyboard focus and consumes no pointer input. Allocate one row. The line is clipped to the available width. Use the leaf class to set the foreground and background, for example `.reading { color: #71edcd; background-color: #10243b }`. The default class is the node ID. Set a different class with `.style("surface", "reading")`.
+
+## Presentation and observation
+
+Use `Controls.separator(Controls.Rule.HEAVY, "Transfer monitor")` for a labeled rule. THIN, HEAVY and DASHED follow the active glyph catalogue. Pass an empty caption for a plain rule.
+
+## States, listeners and transitions
+
+The rule and optional title decorate the allocation. Their appearance follows the surface style. This view has no independent state-change listener. Repainting never creates a notification.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Model --> Display : render supplied or fixed content / no view event
+```

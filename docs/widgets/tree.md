@@ -1,6 +1,16 @@
 # Local tree
 
-![Local tree in the widget gallery](../assets/screens/parts/tree.webp)
+=== "Modern Dark"
+
+    ![Local tree in the widget gallery, Modern Dark](../assets/screens/parts/tree.webp)
+
+=== "Modern Light"
+
+    ![Local tree in the widget gallery, Modern Light](../assets/screens/parts/tree-light.webp)
+
+=== "Retro"
+
+    ![Local tree in the widget gallery, Retro](../assets/screens/parts/tree-retro.webp)
 
 ```java
 import java.util.*;
@@ -29,9 +39,47 @@ A `Tree.Item` has a unique ID, a single-line caption and an ordered, immutable c
 | Left | Collapse a branch or move to its parent |
 | Click | Select the row. Clicking its marker also toggles expansion. |
 
-The outline shows ancestors and indents descendants by two cells per level, capped to leave room for the marker. Style rows with `.record`, the current focused row with `.record:focus` and the retained selection with `.record:selected`. Use distinct nonblank IDs and nonblank captions of at most 128 UTF-16 units each. A plus marks a collapsed branch, a minus an expanded branch and a dot a leaf. The scroll bar is a separate view sharing the tree's `ScrollBar.Model`. A `Paragraph` or `ErrorDisplay` also supplies this model.
+The outline shows ancestors and indents descendants by two cells per level, capped to leave room for the marker. Style rows with `.record`, the current focused row with `.record:focus` and the retained selection with `.record:selected`. Use distinct nonblank IDs and nonblank captions of at most 128 UTF-16 units each. Modern outlines use ▸ and ▾ for branches, a dot for leaves and connected lines for visible ancestry. The selected row is green and the focused row adds a marker. ASCII uses > and v for expansion. Legacy uses plus, minus and dot markers. The scroll bar is a separate view sharing the tree's `ScrollBar.Model`. A `Paragraph` or `ErrorDisplay` also supplies this model.
 
 The example expands Reports before presentation. Press Right once to select Daily. Starting with a collapsed branch, press Right once to expand it and again to select Daily. Press Left twice from Daily to return to Reports and collapse it. The child rows disappear. For a remote hierarchy, use a [virtual tree](virtual-tree.md).
 
 
 Use `reports.range()` for the total visible rows, page size and first visible index. `reports.position(index)` changes the viewport without selecting a new branch. The separate track uses these operations.
+
+## Observe the outline
+
+```java
+reports.observe(change -> {
+    if (change.kind() == Tree.Kind.SELECTED) {
+        System.out.println(change.after().id());
+    }
+});
+ScrollBar.ObservableModel model = reports.scrollModel();
+model.observeRange(change -> System.out.println(change.after().position()));
+```
+
+`state()` reports the selected ID, expansion and range. Selection and active node move together. Expanding or collapsing a branch reports the affected ID and the visible row count before and after the change. The tree delivers the selection or expansion milestone first, then any resulting viewport change. The shared model delivers one range change to each observer, even with multiple linked bars. It also reports changes from layout and clamping. The existing `ScrollBar.Model` interface remains available.
+
+Subscriptions run on the UI owner thread, without replay or duplicate registration. Close the returned subscription to stop delivery. Detachment retires it. Changes carry the attachment when available and distinguish keyboard, pointer, application and layout causes. Nested changes follow the current notification in FIFO order. Repeated requests that leave state unchanged and repainting produce no events.
+
+## States, listeners and transitions
+
+The active node is the selected node. Opening a branch changes the visible outline. A linked scroll bar observes the same range model. Changes contain stable IDs, not branches or labels.
+
+**Registration** `Tree.observe`, `ScrollBar.ObservableModel.observeRange`. See the exact signatures, event fields and Java examples in [Local tree](../listeners-collections.md#local-tree), [Scroll bars and linked models](../listeners-displays.md#scroll-bars-and-linked-models). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Closed --> Open : expand true on branch / EXPANDED
+    Open --> Closed : expand false on branch / COLLAPSED
+    Current --> Other : move to different item / SELECTED
+    Closed --> Closed : expand leaf / no event
+```
+
+```mermaid
+stateDiagram-v2
+    Top --> Scrolled : position or reveal changes range / VIEWPORT then RangeChange
+    Scrolled --> Top : position zero changes range / VIEWPORT then RangeChange
+```

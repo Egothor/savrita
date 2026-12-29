@@ -53,12 +53,12 @@ public final class Editor {
         Root root = new Root(Compose.build(editor), "workspaceName", 20, 4, new Theme(""));
         try (Automation session = new Automation(new Screen.Profile(60, 12, true), root)) {
             editor.title.value("  Operations  ");
-            editor.token.value("invalid");
+            editor.token.setSecret(new char[]{'x'});
             session.tick();
             if (rules.validate(root)) {
                 throw new AssertionError("Expected the token rule to reject invalid input");
             }
-            editor.token.value("");
+            editor.token.clearSecret();
             session.tick();
             if (!rules.validate(root)) {
                 throw new AssertionError("Expected an empty optional token to pass");
@@ -96,6 +96,21 @@ A text rule can require a nonblank value with a maximum stripped length, match a
 
 With `optional = true`, an empty value skips the template. Do not combine this option with a positive `required` limit. A required rule checks the stripped value. The `trim` binding option separately controls whether the text is stripped when constructing the record.
 
-The `@Secret` marker requires a masked `TextField` part and excludes it from both record bindings and live value bindings. The generated loader checks the mask. The application remains responsible for the lifetime of the input and any data it copies. Avoid logging sensitive contents.
+The `@Secret` marker requires a masked `TextField` part and excludes it from both record bindings and live value bindings. The generated loader checks the mask. The processor rejects a secret on a record component, a bound model field, a live binding or a non-text part. The generated validation uses mutable input and the saved record excludes the token. The application remains responsible for the lifetime of the input and any data it copies. Avoid logging sensitive contents.
 
 For a real window that validates before requesting confirmation, see [Settings](../examples.md#settings). For automatic draft creation and record-level validation, see [Generate a record editor](forms.md).
+
+Call `rules.markClean()` once after loading a record when the validation rules were constructed before the load. `rules.observeForm` reports dirty transitions and validation results. Bind observers to the actual controls through `BooleanValue`, `IntValue`, `SelectionChanges` and the validated text capabilities. A temporary secret exposes only redacted edit notifications.
+
+## States, listeners and transitions
+
+The generated load uses ordinary setters on the declared controls. Read constructs a record and emits no extra widget event. Validation returns an InputForm. Observe String edits, boolean values, integers and selection on the corresponding capability. A masked field uses SecretChanges only. Binding a value does not turn a caption or supplier into a writable control.
+
+**Registration** `FormChanges.observeForm`, `TextChanges.observeText`, `SecretChanges.observeSecret`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`, `BooleanValue.observeBoolean`, `IntValue.observeInt`, `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `Controls.Choice.observeValidation`. See the exact signatures, event fields and Java examples in [Standalone form and validated drafts](../listeners-fields.md#standalone-form-and-validated-drafts), [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Boolean and three-state controls](../listeners-fields.md#boolean-and-three-state-controls), [Integer values and slider capture](../listeners-fields.md#integer-values-and-slider-capture), [Choice highlights, membership and viewports](../listeners-fields.md#choice-highlights-membership-and-viewports), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Original --> Modified : load changes a tracked value / control event then DIRTY if aggregate flips
+    Modified --> Original : restore last baseline value / control event then DIRTY
+    Modified --> Modified : read record / no binding event
+```

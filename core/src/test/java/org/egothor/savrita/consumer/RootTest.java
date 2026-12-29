@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.egothor.savrita.terminal.FunctionKey;
@@ -253,7 +254,7 @@ class RootTest {
             assertFalse(frame.row(2).contains("[M]"));
             assertFalse(frame.row(2).contains("[+]"));
             assertFalse(frame.row(2).contains("[Z]"));
-            for (String key : java.util.List.of("m", "r", "z")) {
+            for (String key : List.of("m", "r", "z")) {
                 root.handle(new Screen.Input(Screen.Key.MNEMONIC, key));
                 root.handle(new Screen.Input(Screen.Key.RIGHT));
                 assertEquals(original, window.bounds());
@@ -340,7 +341,7 @@ class RootTest {
             root.update(box, org.egothor.savrita.render.Palette.MONO);
             root.click(7, 2);
             assertFalse(window.open());
-            assertEquals(java.util.List.of(Root.FrameAction.RESIZE, Root.FrameAction.TITLE_DOUBLE_CLICK,
+            assertEquals(List.of(Root.FrameAction.RESIZE, Root.FrameAction.TITLE_DOUBLE_CLICK,
                     Root.FrameAction.ZOOM, Root.FrameAction.CLOSE), actions);
             assertEquals(4, geometry.size());
         }
@@ -363,7 +364,7 @@ class RootTest {
             root.update(box, org.egothor.savrita.render.Palette.MONO);
             root.click(8, 1);
             root.handle(new Screen.Input(Screen.Key.DRAG, 9, 1));
-            assertEquals(java.util.List.of(Root.FrameAction.MOVE), actions);
+            assertEquals(List.of(Root.FrameAction.MOVE), actions);
             assertEquals(1, geometry.size());
             window.removeFrameListener(frame);
             window.removeGeometryListener(change);
@@ -400,7 +401,7 @@ class RootTest {
             root.click(14, 1);
             assertTrue(actions.isEmpty());
             root.click(14, 1);
-            assertEquals(java.util.List.of(Root.FrameAction.TITLE_DOUBLE_CLICK), actions);
+            assertEquals(List.of(Root.FrameAction.TITLE_DOUBLE_CLICK), actions);
             assertFalse(window.zoomed());
             assertTrue(geometry.isEmpty());
             window.zoomable(true);
@@ -482,6 +483,83 @@ class RootTest {
             root.handle(new Screen.Input(
                     Screen.Key.MNEMONIC, "z"));
             assertEquals(original, window.bounds());
+        }
+    }
+
+    @Test
+    void localNavigationSubscriptionsSurviveScopeChangesAndRetireWithTheirNodes() {
+        var pages = Node.tabs("tabs", Node.leaf("first", Controls.input("A")), Node.leaf("second", Controls.input("B")));
+        var scroll = Node.scroll("scroll", true, Node.leaf("wide", Controls.label("Content")).size(50, 50, 0));
+        var content = Node.rows("pages", pages, scroll);
+        try (Root root = new Root(content, "tabs", 1, 1, Theme.modernDark())) {
+            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+            root.theme(Theme.modernLight());
+            assertEquals("Modern Light", root.theme().name());
+            root.updateProfile(new Screen.Profile(24, 8, false));
+            var changes = new AtomicInteger();
+            root.observeTabs("tabs", event -> changes.incrementAndGet());
+            root.observeScroll("scroll", event -> changes.incrementAndGet());
+            root.observeFocus(event -> {});
+            root.observeScope(event -> {});
+            root.observeNodes(event -> {});
+            root.observeWindows(event -> {});
+            root.observeDialogs(event -> {});
+            root.observeCommands(event -> {});
+            assertEquals(root.activeScope(), root.focusTarget().scope());
+            assertEquals("first", root.selectedTab("tabs").id());
+            root.select("tabs", 1);
+            root.focus("second");
+            root.enabled("first", false);
+            root.visible("first", false);
+            root.scroll("scroll", 5);
+            assertEquals(5, root.offset("scroll"));
+            assertEquals(5, root.viewport("scroll").offset());
+            assertEquals(4, changes.get());
+            root.replace("second", Node.leaf("second", Controls.input("C")));
+            assertEquals(5, changes.get());
+            root.remove("first");
+            root.invalidate("second", new Rect(0, 0, 1, 1));
+            root.invalidate();
+            assertTrue(root.invalidated());
+            assertTrue(root.intervals() >= 0);
+            assertThrows(IllegalArgumentException.class, () -> root.observeScroll("tabs", event -> {}));
+            assertThrows(IllegalArgumentException.class, () -> root.observeTabs("scroll", event -> {}));
+            assertTrue(root.activeWindow().isEmpty());
+            root.requestExit();
+        }
+    }
+
+    @Test
+    void localWindowCommandsAndDialogOverridesKeepTheBaseScope() {
+        var command = new Command("do", "Run", () -> true, () -> {});
+        var menu = Controls.menu("Menu", List.of(new Controls.Group("Actions", List.of(command))));
+        var system = new org.egothor.savrita.ui.SystemMenu(() -> null).menu(List.of(command));
+        var status = new org.egothor.savrita.ui.StatusBar(new org.egothor.savrita.ui.StatusBar.Layout(List.of(), List.of()));
+        var content = Node.rows("base", Node.leaf("menu", menu), Node.leaf("system", system),
+                Node.leaf("input", Controls.input("A")), Node.leaf("status", status));
+        try (Root root = new Root(content, "input", 1, 1, Theme.modernDark())) {
+            root.context("base", Controls.menu("Context", List.of(new Controls.Group("Actions", List.of(command)))));
+            root.updateProfile(new Screen.Profile(48, 12, false));
+            root.openMenu("menu");
+            root.handle(new Screen.Input(Screen.Key.ESCAPE));
+            root.openSystemMenu("system");
+            root.handle(new Screen.Input(Screen.Key.ESCAPE));
+            root.popup();
+            root.handle(new Screen.Input(Screen.Key.ESCAPE));
+            Rect bounds = new Rect(2, 2, 32, 7);
+            var window = root.open(Node.leaf("actions", Controls.bar(List.of(command))), "actions", bounds, false);
+            window.statusBar(new org.egothor.savrita.ui.StatusBar.Layout(List.of(), List.of())).frameless(true);
+            assertNotNull(window.actionBar("actions"));
+            assertTrue(window.canClose());
+            assertTrue(window.canZoom());
+            window.raise();
+            assertEquals(2, root.windows());
+            window.close();
+            root.show(Node.leaf("entry", Controls.input("Entry")));
+            root.dismiss();
+            root.confirm(bounds, "Continue?", () -> {}).close();
+            root.error(bounds, "Error", new org.egothor.savrita.ui.ErrorDisplay("Problem", "Details")).close();
+            assertEquals(1, root.windows());
         }
     }
 }

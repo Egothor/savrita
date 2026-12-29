@@ -47,6 +47,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -66,7 +67,7 @@ public final class Controls {
     }
 
     private static String marker(View.Canvas canvas) {
-        return canvas.focused() && !canvas.color() ? ">" : " ";
+        return canvas.focused() && (!canvas.color() || !canvas.legacy()) ? canvas.glyph(Role.FOCUS) : " ";
     }
 
     /**
@@ -79,7 +80,55 @@ public final class Controls {
      */
     public static View label(String label) {
         caption(label);
-        return text(() -> label);
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (canvas.visible(0, 0, width)) {
+                    if (canvas.legacy() || canvas.clippedLeft() > 0) {
+                        canvas.label(label);
+                    } else {
+                        canvas.display(0, 0, width, "displayLabel").text(0, label);
+                    }
+                }
+            }
+        };
+    }
+
+    /**
+     * Displays a single line with optional grapheme-safe truncation.
+     *
+     * @param value current text
+     * @param ellipsis reserve the last cell for a truncation marker
+     * @return passive text
+     */
+    public static View text(Supplier<String> value, boolean ellipsis) {
+        Objects.requireNonNull(value);
+        if (!ellipsis) {
+            return text(value);
+        }
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (canvas.visible(0, 0, width)) {
+                    String source = value.get();
+                    int offset = canvas.clippedLeft();
+                    if (Editor.cells(source, canvas.ascii()) > width + offset) {
+                        canvas.prefixText(source, width - 1);
+                        canvas.text(0, width - 1, canvas.glyph(Role.DIALOG));
+                    } else {
+                        canvas.label(source);
+                    }
+                }
+            }
+        };
     }
 
     /**
@@ -107,6 +156,77 @@ public final class Controls {
     }
 
     /**
+     * Describes the meaning of a status reading. A stale reading and an unknown reading represent different
+     * degrees of certainty.
+     */
+    public enum Status {
+        /**
+         * Completed. The operation reached a successful outcome.
+         */
+        OK,
+        /**
+         * Attention required. The reading warrants attention while remaining available.
+         */
+        WARNING,
+        /**
+         * Failed. The source reports an unsuccessful operation.
+         */
+        ERROR,
+        /**
+         * Informational. The message supplies context without signaling a failure.
+         */
+        INFO,
+        /**
+         * Inactive. The operation is inactive and can resume later.
+         */
+        IDLE,
+        /**
+         * Out of date. The last known reading is still available but may be outdated.
+         */
+        STALE,
+        /**
+         * No authoritative reading. The source cannot supply a reliable reading.
+         */
+        UNKNOWN
+    }
+
+    /**
+     * Displays a status symbol and readable state.
+     *
+     * @param state current state
+     * @param message current description
+     * @return passive status
+     */
+    public static View status(Status state, Supplier<String> message) {
+        Objects.requireNonNull(message);
+        Role role = switch (state) {
+            case OK -> Role.STATUS_OK;
+            case WARNING, STALE -> Role.STATUS_WARNING;
+            case ERROR -> Role.STATUS_ERROR;
+            case INFO -> Role.STATUS_INFO;
+            case IDLE, UNKNOWN -> Role.STATUS_IDLE;
+        };
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (canvas.visible(0, 0, width)) {
+                    String text = canvas.glyph(role) + " " + state + " " + message.get();
+                    String style = switch (state) {
+                        case ERROR -> "displayError";
+                        case WARNING, STALE -> "secondaryBar";
+                        default -> "bar";
+                    };
+                    canvas.display(0, 0, width, style).text(0, text);
+                }
+            }
+        };
+    }
+
+    /**
      * Displays a current status with a textual status cue.
      *
      * @param value non-null status supplier, up to 4088 UTF-16 units
@@ -115,7 +235,23 @@ public final class Controls {
      */
     public static View status(Supplier<String> value) {
         Objects.requireNonNull(value);
-        return text(() -> "Status: " + value.get());
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (canvas.visible(0, 0, width)) {
+                    String message = "Status: " + value.get();
+                    if (canvas.legacy() || canvas.clippedLeft() > 0) {
+                        canvas.label(message);
+                    } else {
+                        canvas.display(0, 0, width, "bar").text(0, message);
+                    }
+                }
+            }
+        };
     }
 
     /**
@@ -167,7 +303,51 @@ public final class Controls {
     public static View value(String label, Supplier<String> value) {
         caption(label);
         Objects.requireNonNull(value);
-        return text(() -> label + ": " + value.get());
+        return value(label, value, "");
+    }
+
+    /**
+     * Displays a labelled reading with optional units.
+     *
+     * @param label caption
+     * @param value current reading
+     * @param units unit suffix or empty string
+     * @return passive reading
+     */
+    public static View value(String label, Supplier<String> value, String units) {
+        caption(label);
+        Objects.requireNonNull(value);
+        if (!units.isEmpty()) {
+            caption(units);
+        }
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (!canvas.visible(0, 0, width)) {
+                    return;
+                }
+                String reading = String.valueOf(value.get());
+                String suffix = units.isEmpty() ? "" : " " + units;
+                String prefix = label + ": ";
+                if (canvas.legacy() || canvas.clippedLeft() > 0) {
+                    canvas.label(prefix + reading + suffix);
+                    return;
+                }
+                int left = Editor.cells(prefix, canvas.ascii());
+                int size = Editor.cells(reading, canvas.ascii());
+                canvas.display(0, 0, width, "displayLabel").text(0, prefix);
+                if (left < width) {
+                    canvas.display(0, left, size, "bar").text(0, reading);
+                    if (size < width - left) {
+                        canvas.display(0, left + size, width - left - size, "displayLabel").text(0, suffix);
+                    }
+                }
+            }
+        };
     }
 
     /**
@@ -180,7 +360,7 @@ public final class Controls {
      */
     public static View busy(String label) {
         caption(label);
-        return text(() -> "[...] " + label);
+        return busy(label, () -> true, label);
     }
 
     /**
@@ -197,7 +377,25 @@ public final class Controls {
         caption(label);
         caption(ready);
         Objects.requireNonNull(active);
-        return text(() -> active.getAsBoolean() ? "[...] " + label : ready);
+        return new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                int width = canvas.box().width();
+                if (canvas.visible(0, 0, width)) {
+                    if (!active.getAsBoolean()) {
+                        canvas.label(ready);
+                    } else if (canvas.legacy()) {
+                        canvas.label("[...] " + label);
+                    } else {
+                        canvas.display(0, 0, width, "bar")
+                                .text(0, "[...] " + label);
+                    }
+                }
+            }
+        };
     }
 
     /**
@@ -206,17 +404,56 @@ public final class Controls {
      * @return noninteractive horizontal separator
      */
     public static View separator() {
+        return separator(Rule.THIN, "");
+    }
+
+    /**
+     * Selects the weight or pattern of a separator. The glyph catalogue determines the available stroke
+     * shapes.
+     */
+    public enum Rule {
+        /**
+         * Single rule. A single stroke separates the adjacent regions.
+         */
+        THIN,
+        /**
+         * Heavy rule. The heavier stroke emphasizes the division between regions.
+         */
+        HEAVY,
+        /**
+         * Broken rule. The interrupted stroke provides a lighter boundary where supported.
+         */
+        DASHED
+    }
+
+    /**
+     * Creates a decorative rule with an optional caption.
+     *
+     * @param rule style
+     * @param title caption or empty string
+     * @return passive separator
+     */
+    public static View separator(Rule rule, String title) {
+        Role role = switch (rule) {
+            case THIN -> Role.SEPARATOR;
+            case HEAVY -> Role.HEAVY_SEPARATOR;
+            case DASHED -> Role.DASHED_SEPARATOR;
+        };
+        if (!title.isEmpty()) {
+            caption(title);
+        }
         return new View() {
-            @Override
-            public boolean focusable() {
+            @Override public boolean focusable() {
                 return false;
             }
 
-            @Override
-            public void paint(Canvas canvas) {
+            @Override public void paint(Canvas canvas) {
                 int width = canvas.box().width();
-                for (int offset = 0; offset < width; offset += 4096) {
-                    canvas.text(0, offset, canvas.rule().repeat(Math.min(4096, width - offset)));
+                Canvas line = canvas.legacy() ? canvas : canvas.display(0, 0, width, "displayLabel");
+                line.repeat(0, 0, width, canvas.glyph(role));
+                if (!title.isEmpty()) {
+                    int length = Editor.cells(title, canvas.ascii());
+                    line.text(0, Math.max(0, (width - length - 2) / 2), " " + title + " ");
                 }
             }
         };
@@ -237,8 +474,18 @@ public final class Controls {
             throw new IllegalArgumentException("Expected 1–64 status commands");
         }
         items.values().forEach(Controls::caption);
-        return new View() {
+        return new ProfiledView() {
+            private final Invocation invocation = new Invocation();
+
+            @Override public Invocation invocation() {
+                return invocation;
+            }
             private int width;
+            private boolean ascii;
+
+            @Override public void asciiLayout(boolean ascii) {
+                this.ascii = ascii;
+            }
 
             @Override
             public boolean focusable() {
@@ -251,7 +498,7 @@ public final class Controls {
             }
 
             private int size(Command command) {
-                return Editor.cells(items.get(command)) + Editor.cells(command.label()) + 3;
+                return Editor.cells(items.get(command), ascii) + Editor.cells(command.label(), ascii) + 3;
             }
 
             @Override
@@ -278,7 +525,7 @@ public final class Controls {
                         break;
                     }
                     if (column < offset) {
-                        return item.invoke();
+                        return invocation.invoke(Observation.Surface.STATUS, item, Observation.Cause.POINTER);
                     }
                 }
                 return false;
@@ -297,11 +544,18 @@ public final class Controls {
         return new StatusBar(layout);
     }
 
-    /** Direction in which a command bar arranges its faces. */
+    /**
+     * Specifies the axis along which a command bar lays out its faces. The orientation also determines the
+     * order of the visible positions.
+     */
     public enum Orientation {
-        /** One row, from left to right. */
+        /**
+         * One row, from left to right. The next face occupies the position to the right.
+         */
         HORIZONTAL,
-        /** One column, from top to bottom. */
+        /**
+         * One column, from top to bottom. The next face occupies the position below.
+         */
         VERTICAL
     }
 
@@ -314,7 +568,10 @@ public final class Controls {
      */
     public record SelectionChange(Optional<Command> previous, Optional<Command> current) {}
 
-    /** A command bar with observable selection, owned by the UI thread. */
+    /**
+     * Groups commands in a single UI-owned view. Observers can follow selection independently of command
+     * execution.
+     */
     public interface ActionBar extends View {
         /**
          * Returns the current command even when the bar is out of focus.
@@ -338,9 +595,24 @@ public final class Controls {
          * @param listener previously registered observer
          */
         void removeSelectionListener(Consumer<SelectionChange> listener);
+
+        /**
+         * Observes completed, denied, failed and cancelled attempts on a built-in bar.
+         * The action bar reports routed outcomes, including cancellation of an outstanding press. Selection
+         * is independent. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener owner-thread observer, with no initial replay
+         * @return scoped removal handle
+         * @throws UnsupportedOperationException for an external bar without observation support
+         */
+        default Observation.Subscription observeActivation(Consumer<Observation.Activation> listener) {
+            throw new UnsupportedOperationException("Activation observation unavailable");
+        }
     }
 
-    interface ManagedBar extends ActionBar {
+    private interface ProfiledView extends View, Profiled, Invocation.Source {}
+
+    interface ManagedBar extends ActionBar, Profiled, Invocation.Source {
         void defaultCommand(Command command);
 
         @Override
@@ -434,6 +706,19 @@ public final class Controls {
             }
         }
         return new ManagedBar() {
+            private final Invocation invocation = new Invocation();
+
+            @Override public Invocation invocation() {
+                return invocation;
+            }
+
+            @Override public Observation.Subscription observeActivation(Consumer<Observation.Activation> listener) {
+                return invocation.observe(listener);
+            }
+
+            private boolean invoke(Command item, Observation.Cause origin) {
+                return invocation.invoke(Observation.Surface.ACTION_BAR, item, origin);
+            }
             private Command primary;
             private int index = -1;
             private boolean initialized;
@@ -444,6 +729,11 @@ public final class Controls {
             private int inset;
             private int gap;
             private int faceWidth;
+            private boolean ascii;
+
+            @Override public void asciiLayout(boolean ascii) {
+                this.ascii = ascii;
+            }
 
             // The model may only be available after the bar has been constructed.
             private void initializeSelection() {
@@ -473,6 +763,7 @@ public final class Controls {
             }
 
             private void select(int target) {
+                invocation.mutation();
                 if (index == target) {
                     return;
                 }
@@ -506,7 +797,7 @@ public final class Controls {
                     return;
                 }
                 faceWidth = items.stream().mapToInt(item ->
-                        Button.faceWidth(item, item == primary, sideCells)).max().orElseThrow();
+                        Button.faceWidth(item, item == primary, sideCells, ascii)).max().orElseThrow();
                 int current = Math.max(0, index);
                 if (vertical) {
                     inset = box.width() >= faceWidth + 2 ? 1 : 0;
@@ -550,7 +841,7 @@ public final class Controls {
                     int row = vertical ? offset : 0;
                     int column = vertical ? inset : offset;
                     Button.paintFace(canvas, item, row, column, faceWidth, selected, armed && pressed == i,
-                            gap > 0 || i == items.size() - 1);
+                            gap > 0 || i == items.size() - 1, i == index, Button.Variant.SECONDARY, Button.Chrome.BRACKET);
                     offset += (vertical ? 1 : faceWidth) + gap;
                 }
             }
@@ -563,12 +854,12 @@ public final class Controls {
                     case RIGHT, DOWN -> select(nextEnabled(index, 1));
                     case HOME -> select(nextEnabled(-1, 1));
                     case END -> select(nextEnabled(0, -1));
-                    case ENTER -> selected().ifPresent(Command::invoke);
+                    case ENTER -> selected().ifPresent(item -> invoke(item, Observation.Cause.KEYBOARD));
                     case TEXT -> {
                         if (!input.space()) {
                             return false;
                         }
-                        selected().ifPresent(Command::invoke);
+                        selected().ifPresent(item -> invoke(item, Observation.Cause.KEYBOARD));
                     }
                     default -> {
                         return false;
@@ -607,11 +898,12 @@ public final class Controls {
                     return false;
                 }
                 select(target);
-                return items.get(target).invoke();
+                return invoke(items.get(target), Observation.Cause.POINTER);
             }
 
             @Override
             public boolean press(int row, int column) {
+                invocation.mutation();
                 pressed = target(row, column);
                 if (pressed < 0 || !items.get(pressed).enabled()) {
                     pressed = -1;
@@ -629,17 +921,26 @@ public final class Controls {
 
             @Override
             public void release(int row, int column) {
+                invocation.mutation();
                 int target = pressed;
-                cancelPress();
+                pressed = -1;
+                armed = false;
                 if (target >= 0 && target == target(row, column)) {
-                    items.get(target).invoke();
+                    invoke(items.get(target), Observation.Cause.POINTER);
+                } else if (target >= 0) {
+                    invocation.cancelled(Observation.Surface.ACTION_BAR, items.get(target), Observation.Cause.POINTER);
                 }
             }
 
             @Override
             public void cancelPress() {
+                invocation.mutation();
+                int prior = pressed;
                 pressed = -1;
                 armed = false;
+                if (prior >= 0) {
+                    invocation.cancelled(Observation.Surface.ACTION_BAR, items.get(prior), Observation.Cause.POINTER);
+                }
             }
 
             @Override
@@ -690,7 +991,17 @@ public final class Controls {
      * Retained checkbox with a readable value.
      * Enter and Space toggle the value while the control is enabled.
      */
-    public static class Check implements View {
+    public static class Check implements View, BooleanValue {
+        final ControlEvents events = new ControlEvents();
+        private Delivery.Signal<Observation.BooleanChange> changes;
+
+        @Override public Observation.Subscription observeBoolean(Consumer<Observation.BooleanChange> listener) {
+            if (changes == null) {
+                changes = events.signal();
+            }
+            return changes.subscribe(listener);
+        }
+
         private final String label;
         private boolean checked;
         private boolean enabled = true;
@@ -730,13 +1041,34 @@ public final class Controls {
         }
 
         /**
+         * Observes local enablement independently of the checked value and ancestor state.
+         * The event describes local enabled and read-only flags. Observe the root for effective ancestor
+         * availability. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener owner-thread observer without replay
+         * @return scoped removal handle
+         */
+        public Observation.Subscription observeAccess(Consumer<Observation.Access> listener) {
+            return events.observeAccess(listener);
+        }
+
+        /**
          * Sets whether the checkbox can receive focus and toggle.
          *
          * @param enabled current availability
          */
         public void enabled(boolean enabled) {
-            this.enabled = enabled;
-            invalidate.run();
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                boolean changed = this.enabled != enabled;
+                this.enabled = enabled;
+                invalidate.run();
+                if (changed) {
+                    events.access(enabled, false);
+                }
+            } finally {
+                events.end(prior);
+            }
         }
 
         /**
@@ -745,8 +1077,20 @@ public final class Controls {
          * @param checked new value
          */
         public void checked(boolean checked) {
-            this.checked = checked;
-            invalidate.run();
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                boolean previous = this.checked;
+                this.checked = checked;
+                invalidate.run();
+                if (previous != checked) {
+                    if (changes != null && changes.active()) {
+                        changes.emit(new Observation.BooleanChange(this, events.target(), previous, checked, events.cause()));
+                    }
+                    events.changed();
+                }
+            } finally {
+                events.end(prior);
+            }
         }
 
         /**
@@ -763,6 +1107,7 @@ public final class Controls {
          *
          * @return current checked state
          */
+        @Override
         public boolean checked() {
             return checked;
         }
@@ -774,7 +1119,15 @@ public final class Controls {
          */
         @Override
         public void paint(Canvas canvas) {
-            canvas.text(0, marker(canvas) + (enabled ? "" : "-") + (checked ? "[x] " : "[ ] ") + label);
+            if (canvas.legacy()) {
+                canvas.text(0, marker(canvas) + (enabled ? "" : "-") + (checked ? "[x] " : "[ ] ") + label);
+                return;
+            }
+            String state = !enabled ? "disabled" : canvas.focused() ? checked ? "focus selected" : "focus"
+                    : checked ? "selected" : "";
+            canvas.text(0, enabled ? marker(canvas) : "-");
+            canvas.strip(0, 1, 1, "checkMark", state).text(0, canvas.glyph(checked ? Role.CHECKED : Role.CHECK_EMPTY));
+            canvas.text(0, 2, " " + label);
         }
 
         /**
@@ -788,8 +1141,26 @@ public final class Controls {
             if (!enabled || input.key() != Key.ENTER && !input.space()) {
                 return false;
             }
-            checked = !checked;
-            return true;
+            return toggle(Observation.Cause.KEYBOARD);
+        }
+
+        @Override public boolean hit(int row, int column) {
+            var prior = events.begin(Observation.Cause.POINTER);
+            try {
+                return handle(new Input(Key.ENTER));
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private boolean toggle(Observation.Cause cause) {
+            var prior = events.begin(cause);
+            try {
+                checked(!checked());
+                return true;
+            } finally {
+                events.end(prior);
+            }
         }
 
         /**
@@ -816,7 +1187,8 @@ public final class Controls {
     }
 
     /**
-     * Creates a masked field. Only explicit value access reveals entered text.
+     * Creates a confidential field with mutable storage and masked display.
+     * Use the secret operations for all access. The ordinary String methods reject it.
      *
      * @param label nonblank caption of at most 128 UTF-16 units
      * @return masked single-line input limited to 128 UTF-16 units
@@ -844,13 +1216,127 @@ public final class Controls {
      * Retained input with grapheme navigation and bounded editing on the UI thread.
      * A field holds at most 128 UTF-16 units, including line breaks in multiline mode.
      */
-    public static class Field implements View {
+    public static class Field implements View, Profiled {
+        final ControlEvents events = new ControlEvents();
+        private final EditEvents edits;
+        private String placeholder = "";
+        private int alignment;
+        private boolean modern;
+        private int valueRow;
+        private int markerOffset;
+        private int lineWidth;
+        private boolean focused;
+
+        /**
+         * Reads ordinary text capability, rejecting confidential fields.
+         *
+         * @return ordinary text capability, rejecting confidential fields
+         */
+        public TextChanges textChanges() {
+            return edits.ordinary();
+        }
+
+        /**
+         * Exposes a confidential field's redacted channel. The callback
+         * cannot retrieve contents, caret coordinates or input length.
+         * Ordinary editors use textChanges instead.
+         *
+         * @return the existing redacted capability
+         * @throws IllegalStateException for an ordinary field
+         */
+        public SecretChanges secretChanges() {
+            return edits.redacted();
+        }
+
+        /**
+         * Observes validation and rejected edits without input data.
+         * The event carries safe validity and rejection flags. It excludes the rejected input and error
+         * text. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener observer
+         * @return scoped registration
+         */
+        public Observation.Subscription observeValidation(Consumer<Observation.Validation> listener) {
+            return edits.validation(listener);
+        }
+
+        /**
+         * Observes local availability and read-only transitions.
+         * The event describes local enabled and read-only flags. Observe the root for effective ancestor
+         * availability. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener observer
+         * @return scoped registration
+         */
+        public Observation.Subscription observeAccess(Consumer<Observation.Access> listener) {
+            return events.observeAccess(listener);
+        }
+
+        /**
+         * Changes the prompt displayed in an empty, unfocused modern field.
+         * The prompt is public display text and never becomes the value.
+         *
+         * @param hint empty-field prompt
+         */
+        public void placeholder(String hint) {
+            placeholder = caption(hint);
+            invalidate.run();
+        }
+
+        /**
+         * Overrides shared prompt alignment in terminal cells. Zero restores
+         * automatic sizing. The actual allocation may clip the prompt.
+         *
+         * @param cells requested label width, zero for automatic sizing
+         */
+        public void labelWidth(int cells) {
+            if (cells < 0 || cells > 4096) {
+                throw new IllegalArgumentException("Invalid label width");
+            }
+            alignment = cells;
+            invalidate.run();
+        }
+
+        private int cachedLabel;
+        private boolean narrowLabel;
+
+        int promptWidth(boolean narrow) {
+            if (alignment > 0) {
+                return alignment;
+            }
+            if (cachedLabel == 0 || narrow != narrowLabel) {
+                cachedLabel = Editor.cells(label, narrow) + 3;
+                narrowLabel = narrow;
+            }
+            return cachedLabel;
+        }
+
+        void presentation(boolean modern, int shared) {
+            this.modern = modern;
+            sharedWidth = shared;
+        }
+
+        private int sharedWidth;
+
+        private int requestedLabelWidth() {
+            return alignment > 0 ? alignment : sharedWidth > 0 ? sharedWidth : promptWidth(ascii);
+        }
+
+        private int aligned(int width) {
+            return Math.min(requestedLabelWidth(), width / 2);
+        }
+
         private final String label;
         private final boolean masked;
         private final Editor editor;
         private boolean enabled = true;
         private boolean readOnly;
         private int labelWidth;
+        private boolean ascii;
+
+        @Override public void asciiLayout(boolean ascii) {
+            this.ascii = ascii;
+        }
         final boolean scrollbars;
         private int top;
         private int left;
@@ -875,7 +1361,11 @@ public final class Controls {
         protected Field(String label, boolean masked, boolean multiline) {
             this.label = caption(label);
             this.masked = masked;
-            editor = new Editor(multiline);
+            if (masked && multiline) {
+                throw new IllegalArgumentException("Confidential fields are single-line");
+            }
+            editor = new Editor(multiline, masked);
+            edits = new EditEvents(events, editor, masked);
             scrollbars = multiline;
         }
 
@@ -905,10 +1395,7 @@ public final class Controls {
          * @param enabled whether this field accepts focus and input
          */
         public void enabled(boolean enabled) {
-            if (this.enabled != enabled) {
-                this.enabled = enabled;
-                invalidate.run();
-            }
+            access(enabled, readOnly);
         }
 
         /**
@@ -917,8 +1404,22 @@ public final class Controls {
          * @param readOnly true to prevent user edits
          */
         public void readOnly(boolean readOnly) {
-            this.readOnly = readOnly;
-            invalidate.run();
+            access(enabled, readOnly);
+        }
+
+        private void access(boolean enabled, boolean readOnly) {
+            if (this.enabled == enabled && this.readOnly == readOnly) {
+                return;
+            }
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                this.enabled = enabled;
+                this.readOnly = readOnly;
+                invalidate.run();
+                events.access(enabled, readOnly);
+            } finally {
+                events.end(prior);
+            }
         }
 
         /**
@@ -929,11 +1430,34 @@ public final class Controls {
          * @throws IllegalArgumentException for a blank or overlong message
          */
         public void validation(String message) {
-            validation = message == null ? null : caption(message);
-            if (masked && validation != null) {
-                validation = "Invalid input";
+            String next = message == null ? null : masked ? "Invalid input" : caption(message);
+            if (!Objects.equals(next, validation)) {
+                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                try {
+                    validation = next;
+                    invalidate.run();
+                    edits.validate(next != null, false);
+                } finally {
+                    events.end(prior);
+                }
             }
-            invalidate.run();
+        }
+
+        /**
+         * Sets the hard capacity on the owner thread. The default is 128 UTF-16
+         * units. A supplementary character takes two units and a line feed in
+         * a multiline editor takes one. The limit applies to the complete
+         * replacement or insertion, including paste and confidential input.
+         * Changing capacity never truncates text or emits a value change.
+         * Configure it before capturing form baselines so every saved value fits.
+         *
+         * @param units maximum accepted length from 1 through 128
+         * @throws IllegalArgumentException outside that range or below the occupied length
+         * @throws IllegalStateException outside the owning thread or at the observer mutation limit
+         */
+        public final void maxLength(int units) {
+            events.delivery().mutation();
+            editor.maxLength(units);
         }
 
         /**
@@ -945,28 +1469,130 @@ public final class Controls {
             return masked;
         }
 
+        private void confidential() {
+            events.delivery().check();
+            if (!masked) {
+                throw new IllegalStateException("Expected a confidential field");
+            }
+        }
+
         /**
-         * Reads the current value.
+         * Replaces a confidential value on the owner thread. The field copies
+         * the supplied units and destroys the old contents. The caller retains
+         * ownership of the input and should erase it in a finally block.
+         * A changed value emits one redacted change. Equal input only resets
+         * the caret and any rejected-edit warning.
          *
-         * @return original text, including any secret, for explicit application use
-         * @throws NullPointerException for null text
+         * @param units single-line input within the configured UTF-16 limit
+         * @throws IllegalStateException for an ordinary field or wrong thread
+         * @throws IllegalArgumentException for line breaks or excessive length
+         * @throws NullPointerException for null input
+         */
+        public final void setSecret(char[] units) {
+            confidential();
+            edit(Observation.Cause.PROGRAMMATIC, () -> {
+                editor.setSecret(units);
+                invalidate.run();
+                return true;
+            });
+        }
+
+        /**
+         * Copies the confidential value on the owner thread. The returned array
+         * belongs to the caller, including after field replacement or disposal.
+         * Erase it with Arrays.fill in a finally block after the last use.
+         *
+         * @return an independent array of exactly the occupied UTF-16 units
+         * @throws IllegalStateException for an ordinary field or wrong thread
+         */
+        public final char[] copySecret() {
+            confidential();
+            return editor.copySecret();
+        }
+
+        /**
+         * Erases the current confidential value. Repeated clearing does not
+         * emit a second value change. Registered forms keep their own baseline
+         * until reset or disposal.
+         *
+         * @throws IllegalStateException for an ordinary field or wrong thread
+         */
+        public final void clearSecret() {
+            setSecret(new char[0]);
+        }
+
+        boolean matchesSecret(char[] snapshot) {
+            confidential();
+            return editor.matches(snapshot);
+        }
+
+        void insertSecret(char[] units) {
+            confidential();
+            if (enabled && !readOnly) {
+                edit(Observation.Cause.KEYBOARD, () -> {
+                    long previous = editor.revision();
+                    editor.insertSecret(units);
+                    clearDiagnostic(previous);
+                    return true;
+                });
+            }
+        }
+
+        /**
+         * Destroys the editor's owned confidential storage on disposal.
+         * Root retires subscriptions and form baselines during detachment.
+         * Disposal does not publish an editing event.
+         */
+        @Override public void close() {
+            if (masked) {
+                confidential();
+                events.detach();
+                editor.destroy();
+            }
+        }
+
+        /**
+         * Reads the ordinary field value. Confidential values require explicit
+         * copying into a mutable array with caller-managed lifetime.
+         *
+         * @return ordinary text
+         * @throws IllegalStateException for a confidential field
          */
         public String value() {
+            if (masked) {
+                throw new IllegalStateException("Use copySecret");
+            }
             return editor.value;
         }
 
         /**
          * Replaces the text and moves the insertion mark to the end.
          *
-         * @param value non-null text of at most 128 UTF-16 units, with LF permitted for multiline fields
-         * @throws IllegalArgumentException for invalid line breaks or over 128 UTF-16 units
+         * @param value non-null text within the configured limit, with LF permitted for multiline fields
+         * @throws IllegalArgumentException for invalid line breaks or excessive length
+         * @throws IllegalStateException for a confidential field
          */
         public void value(String value) {
-            editor.set(value);
-            top = 0;
-            left = 0;
-            reveal = false;
-            invalidate.run();
+            if (masked) {
+                throw new IllegalStateException("Use setSecret");
+            }
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                var before = edits.before(top, left);
+                String previous = editor.value;
+                boolean warned = editor.warning != null;
+                editor.set(value);
+                top = 0;
+                left = modern && !scrollbars && !masked ? editor.viewport(lineWidth, ascii, focused) : 0;
+                reveal = false;
+                invalidate.run();
+                edits.after(before, !previous.equals(editor.value), top, left);
+                if (warned) {
+                    edits.validate(validation != null, false);
+                }
+            } finally {
+                events.end(prior);
+            }
         }
 
         /**
@@ -976,18 +1602,37 @@ public final class Controls {
          */
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
-            if (!scrollbars) {
+            if (!scrollbars && (!modern || masked)) {
                 return;
             }
-            int height = box.height() - (validation != null || editor.warning != null ? 1 : 0);
-            labelWidth = Math.min(label.length() + 3, box.width() / 2);
+            var prior = events.begin(Observation.Cause.LAYOUT);
+            try {
+                var before = edits.before(top, left);
+                if (scrollbars) {
+                    updateMemo(box);
+                } else {
+                    int width = box.width();
+                    boolean compact = box.height() > 1 && width < requestedLabelWidth() + 4;
+                    lineWidth = compact ? width : width - aligned(width);
+                    left = editor.viewport(lineWidth, ascii, focused);
+                }
+                edits.after(before, false, top, left);
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private void updateMemo(org.egothor.savrita.layout.Rect box) {
+            int height = box.height() - (modern && box.height() >= 4 || validation != null || editor.warning != null ? 1 : 0);
+            labelWidth = modern ? aligned(box.width()) : Math.min(Editor.cells(label, ascii) + 3, box.width() / 2);
             rows = Math.max(0, height - 1);
             columns = Math.max(0, box.width() - labelWidth - 1);
             verticalMax = Math.max(0, editor.lineCount() - rows);
-            horizontalMax = Math.max(0, editor.longestLine() + 1 - columns);
+            horizontalMax = Math.max(0, Math.max(editor.longestLine(ascii),
+                    editor.cursorColumn(ascii) + editor.caretWidth(ascii)) - columns);
             if (reveal && rows > 0 && columns > 0) {
                 top = Math.clamp(top, Math.max(0, editor.cursorRow() - rows + 1), editor.cursorRow());
-                left = Math.clamp(left, Math.max(0, editor.cursorColumn() - columns + 1), editor.cursorColumn());
+                left = Math.clamp(left, Math.max(0, editor.cursorColumn(ascii) - columns + editor.caretWidth(ascii)), editor.cursorColumn(ascii));
             }
             top = Math.min(verticalMax, top);
             left = Math.min(horizontalMax, left);
@@ -1004,9 +1649,22 @@ public final class Controls {
             int width = canvas.box().width();
             int height = canvas.box().height();
             String prompt = marker(canvas) + (enabled ? readOnly ? "=" : "" : "-") + label + ": ";
-            String message = editor.warning == null ? validation : editor.warning;
+            modern = !canvas.legacy();
+            focused = canvas.focused();
+            valueRow = 0;
+            markerOffset = 0;
+            String message = editor.warning == null ? validation : masked ? "Invalid input" : editor.warning;
+            if (modern && height >= (scrollbars ? 4 : 2) && message == null
+                    && (scrollbars || width >= requestedLabelWidth() + 4 || height > 2)) {
+                height--;
+            }
             if (message != null) {
-                canvas.state(height - 1, (height == 1 ? prompt : "") + "! " + message, "error");
+                String error = (height == 1 ? prompt : "") + "! " + message;
+                if (canvas.legacy()) {
+                    canvas.state(height - 1, error, "error");
+                } else {
+                    canvas.strip(height - 1, 0, width, "fieldError", "error").text(0, error);
+                }
                 height--;
             }
             if (height == 0) {
@@ -1016,39 +1674,82 @@ public final class Controls {
                 paintMemo(canvas, prompt);
                 return;
             }
-            labelWidth = Math.min(prompt.length(), width / 2);
-            canvas.text(0, 0, labelWidth, prompt);
-            String[] lines = editor.lines(height, width - labelWidth, canvas.ascii() || masked,
-                    masked, canvas.focused());
+            labelWidth = modern ? aligned(width) : Math.min(Editor.cells(prompt, canvas.ascii()), width / 2);
+            if (modern && height > 1 && width < requestedLabelWidth() + 4) {
+                canvas.strip(0, 0, width, "fieldLabel", "").text(0, prompt);
+                valueRow = 1;
+                height--;
+                labelWidth = 0;
+            }
+            if (canvas.legacy()) {
+                canvas.text(0, 0, labelWidth, prompt);
+            } else {
+                String state = !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "";
+                canvas.strip(0, 0, labelWidth, "fieldLabel", state).text(0, prompt);
+            }
+            boolean hint = modern && editor.empty() && !placeholder.isEmpty() && !canvas.focused();
+            String[] lines;
+            if (hint) {
+                lines = new String[] {placeholder};
+            } else if (modern && !scrollbars && width > labelWidth) {
+                lines = new String[] {editor.line(canvas, width - labelWidth, masked)};
+                markerOffset = editor.leftMarker();
+            } else {
+                lines = editor.lines(height, width - labelWidth, canvas.ascii() || masked, masked, canvas.focused());
+            }
             for (int row = 0; row < lines.length && lines[row] != null; row++) {
-                canvas.text(row, labelWidth, lines[row]);
+                String line = masked && !hint ? lines[row].replace("*", canvas.glyph(Role.PASSWORD)) : lines[row];
+                if (canvas.legacy()) {
+                    canvas.text(row, labelWidth, line);
+                    if (canvas.focused() && editor.caretRow(row)) {
+                        canvas.caret(row, labelWidth + editor.caretColumn());
+                    }
+                } else {
+                    String state = !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "";
+                    View.Canvas target = canvas.strip(row + valueRow, labelWidth, width - labelWidth,
+                            hint ? "fieldPlaceholder" : "fieldValue", state);
+                    target.text(0, line);
+                    if (!hint && editor.caretRow(row)) {
+                        target.caret(0, markerOffset + editor.caretColumn());
+                    }
+                }
             }
         }
 
         private void paintMemo(Canvas canvas, String prompt) {
-            canvas.text(0, 0, labelWidth, prompt);
+            ScrollBar.TrackInk inks = canvas.scrollInk();
+            if (modern) {
+                canvas.strip(0, 0, labelWidth, "fieldLabel", "").text(0, prompt);
+            } else {
+                canvas.text(0, 0, labelWidth, prompt);
+            }
             for (int row = 0; row < rows; row++) {
-                if (top + row < editor.lineCount() && canvas.visible(row, labelWidth, columns)) {
-                    View.Canvas line = canvas.strip(row, labelWidth, columns, "memo", "");
-                    line.text(0, -left, editor.memoLine(top + row, canvas.focused()));
+                if ((modern || top + row < editor.lineCount()) && canvas.visible(row, labelWidth, columns)) {
+                    View.Canvas line = canvas.strip(row, labelWidth, columns, "memo",
+                            !modern ? "" : !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "");
+                    if (top + row < editor.lineCount()) {
+                        line.text(0, -left, editor.memoLine(top + row));
+                        if (top + row == editor.cursorRow()) {
+                            line.caret(0, editor.cursorColumn(canvas.ascii()) - left);
+                        }
+                    }
                 }
-                track(canvas, row, labelWidth + columns, row, rows, top, verticalMax);
+                track(canvas, inks, false, row, labelWidth + columns, row, rows, top, verticalMax);
             }
             for (int column = 0; column < columns; column++) {
-                track(canvas, rows, labelWidth + column, column, columns, left, horizontalMax);
+                track(canvas, inks, true, rows, labelWidth + column, column, columns, left, horizontalMax);
             }
         }
 
-        private static void track(Canvas canvas, int y, int x, int cell, int length, int offset,
-                                  int maximum) {
+        private static void track(Canvas canvas, ScrollBar.TrackInk inks, boolean horizontal, int y, int x,
+                                  int cell, int length, int offset, int maximum) {
             if (!canvas.visible(y, x, 1)) {
                 return;
             }
             int thumb = ScrollBar.thumbSize(length, length, length + maximum);
             int start = ScrollBar.thumbStart(length - thumb, offset, maximum);
             boolean selected = cell >= start && cell < start + thumb;
-            View.Canvas target = canvas.strip(y, x, 1, selected ? "thumb" : "track", "");
-            target.text(0, ScrollBar.glyph(canvas.ascii(), cell, start, start + thumb));
+            canvas.scrollCell(y, x, canvas.track(horizontal, cell, start, start + thumb), inks.cell(selected));
         }
 
         private static int position(int cell, int length, int maximum) {
@@ -1069,10 +1770,12 @@ public final class Controls {
             if (!scrollbars || rows < 2) {
                 return View.super.scroll(direction);
             }
-            int next = Math.clamp(top + Integer.signum(direction), 0, verticalMax);
-            boolean moved = next != top;
-            top = next;
-            return moved;
+            return edit(Observation.Cause.POINTER, () -> {
+                int next = Math.clamp(top + Integer.signum(direction), 0, verticalMax);
+                boolean moved = next != top;
+                top = next;
+                return moved;
+            });
         }
 
         /**
@@ -1083,6 +1786,13 @@ public final class Controls {
          */
         @Override
         public void drag(int row, int column) {
+            edit(Observation.Cause.POINTER, () -> {
+                dragTrack(row, column);
+                return true;
+            });
+        }
+
+        private void dragTrack(int row, int column) {
             if (dragging == 'v') {
                 top = position(row, rows, verticalMax);
             } else if (dragging == 'h') {
@@ -1098,9 +1808,34 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
-            if (!enabled) {
-                return false;
+            if (masked && input.key() == Key.TEXT) {
+                throw new IllegalArgumentException("Use confidential input");
             }
+            return enabled && edit(Observation.Cause.KEYBOARD, () -> handleEdit(input));
+        }
+
+        private boolean edit(Observation.Cause cause, BooleanSupplier action) {
+            var prior = events.begin(cause);
+            try {
+                var before = edits.before(top, left);
+                long previous = editor.revision();
+                String warning = editor.warning;
+                boolean handled = action.getAsBoolean();
+                if (modern && !scrollbars && !masked) {
+                    left = editor.viewport(lineWidth, ascii, focused);
+                }
+                edits.after(before, previous != editor.revision(), top, left);
+                if (!Objects.equals(warning, editor.warning) || cause == Observation.Cause.KEYBOARD && editor.rejected()) {
+                    edits.validate(validation != null || editor.warning != null, editor.rejected());
+                }
+                return handled;
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private boolean handleEdit(Input input) {
+            editor.resetRejection();
             if (scrollbars && rows >= 2 && (input.key() == Key.PAGE_UP || input.key() == Key.PAGE_DOWN)) {
                 top = Math.clamp(top + (input.key() == Key.PAGE_UP ? -rows : rows), 0, verticalMax);
                 return true;
@@ -1113,12 +1848,20 @@ public final class Controls {
                     default -> false;
                 };
             }
-            String before = editor.value;
+            long before = editor.revision();
             boolean handled = editor.edit(input);
-            if (validation != null && !before.equals(editor.value)) {
-                validation(null);
-            }
+            clearDiagnostic(before);
             return handled;
+        }
+
+        private void clearDiagnostic(long before) {
+            if (validation != null && before != editor.revision()) {
+                validation = null;
+                invalidate.run();
+                if (editor.warning == null) {
+                    edits.validate(false, false);
+                }
+            }
         }
 
         /**
@@ -1130,21 +1873,22 @@ public final class Controls {
          */
         @Override
         public boolean hit(int row, int column) {
+            return enabled && edit(Observation.Cause.POINTER, () -> place(row, column));
+        }
+
+        private boolean place(int row, int column) {
             dragging = 0;
-            if (!enabled) {
-                return false;
-            }
             if (scrollbars && rows >= 2 && columns > 1) {
                 if (column == labelWidth + columns && row < rows) {
                     dragging = 'v';
                 } else if (row == rows && column >= labelWidth) {
                     dragging = 'h';
                 } else if (row < rows) {
-                    editor.memoPlace(top + row, left + Math.max(0, column - labelWidth));
+                    editor.memoPlace(top + row, left + Math.max(0, column - labelWidth), ascii);
                 }
-                drag(row, column);
+                dragTrack(row, column);
             } else {
-                editor.place(row, column - labelWidth);
+                editor.place(row - valueRow, column - labelWidth - markerOffset);
             }
             return true;
         }
@@ -1198,7 +1942,262 @@ public final class Controls {
      * Local selection state with one focus stop, bounded options and visible rows.
      * A popup can preview an option independently of the committed selection.
      */
-    public static class Choice implements View {
+    public static class Choice implements View, SelectionChanges {
+        final ControlEvents events = new ControlEvents();
+        private final EditEvents edits;
+        private Delivery.Signal<Observation.ChoiceChange> changes;
+        private boolean modern;
+        private int fieldWidth;
+        private int fieldOffset;
+        private int textLeft;
+        private boolean ascii;
+        private boolean fieldFocused;
+        private int requestedWidth;
+
+        /**
+         * Sets a local label width for a combo field.
+         *
+         * @param cells requested cells or zero for shared alignment
+         */
+        public void labelWidth(int cells) {
+            if (!combo() || cells < 0 || cells > 4096) {
+                throw new IllegalArgumentException("Invalid combo label width");
+            }
+            requestedWidth = cells;
+            invalidate.run();
+        }
+        private int markerOffset;
+        private int sharedWidth;
+        private boolean enabled = true;
+        private String validation;
+        private long popupSerial;
+
+        @Override public String highlight() {
+            return options.get(index);
+        }
+
+        @Override public Set<String> committedOptions() {
+            return Set.copyOf(ids());
+        }
+
+        @Override public Observation.Subscription observeSelection(Consumer<Observation.ChoiceChange> listener) {
+            if (changes == null) {
+                changes = events.signal();
+            }
+            return changes.subscribe(listener);
+        }
+
+        /**
+         * Reads editable combo text capability.
+         *
+         * @return editable combo text capability
+         */
+        public TextChanges textChanges() {
+            return edits.ordinary();
+        }
+
+        /**
+         * Observes editable validation and rejected input.
+         * The event carries safe validity and rejection flags. It excludes the rejected input and error
+         * text. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener observer
+         * @return scoped registration
+         */
+        public Observation.Subscription observeValidation(Consumer<Observation.Validation> listener) {
+            edits.ordinary();
+            return edits.validation(listener);
+        }
+
+        /**
+         * Sets message.
+         *
+         * @param message editable error or null to clear
+         */
+        public void validation(String message) {
+            edits.ordinary();
+            String next = message == null ? null : caption(message);
+            if (!Objects.equals(next, validation)) {
+                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                try {
+                    validation = next;
+                    invalidate.run();
+                    edits.validate(next != null, false);
+                } finally {
+                    events.end(prior);
+                }
+            }
+        }
+
+        /**
+         * Observes local enablement after any open preview has been dismissed.
+         * The event describes local enabled and read-only flags. Observe the root for effective ancestor
+         * availability. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener owner-thread observer without replay
+         * @return scoped removal handle
+         */
+        public Observation.Subscription observeAccess(Consumer<Observation.Access> listener) {
+            return events.observeAccess(listener);
+        }
+
+        /**
+         * Observes changes to the option range without reading or refreshing the option source.
+         * A closed combo has zero visible rows.
+         *
+         * @param listener owner-thread observer without replay
+         * @return scoped removal handle
+         */
+        public Observation.Subscription observeViewport(Consumer<Observation.ListViewportChange> listener) {
+            int capacity = optionCapacity();
+            return events.observeViewport(listener, firstOption(capacity), capacity, options.size());
+        }
+
+        private int optionCapacity() {
+            return mode == Mode.INLINE ? 1 : combo() && !open ? 0 : height;
+        }
+
+        private int firstOption(int capacity) {
+            return capacity == 0 ? 0 : mode == Mode.INLINE ? index : first;
+        }
+
+        private void reportViewport() {
+            int capacity = optionCapacity();
+            events.viewport(firstOption(capacity), capacity, options.size(), null);
+        }
+
+        /**
+         * Changes local input eligibility. Disabling an open choice rolls
+         * back its preview and closes the popup before reporting access.
+         *
+         * @param enabled whether this choice can receive focus and input
+         */
+        public void enabled(boolean enabled) {
+            if (enabled != this.enabled) {
+                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                try {
+                    this.enabled = enabled;
+                    if (!enabled) {
+                        blur();
+                    }
+                    invalidate.run();
+                    events.access(enabled, false);
+                } finally {
+                    events.end(prior);
+                }
+            }
+        }
+
+        @Override public boolean focusable() {
+            return enabled;
+        }
+
+        private record Snapshot(String highlight, Set<String> selected, List<String> options, boolean open) {}
+
+        private Set<String> ids() {
+            Set<String> ids = new LinkedHashSet<>();
+            for (int item : selected) {
+                ids.add(options.get(item));
+            }
+            return ids;
+        }
+
+        private void notifyChange(Observation.ChoiceKind kind, String before, String after,
+                                  Set<String> added, Set<String> removed, Observation.Dismissal reason) {
+            changes.emit(new Observation.ChoiceChange(this, events.target(), popupSerial, kind, before, after, added, removed,
+                    reason,
+                    events.cause()));
+        }
+
+        private void notifyChange(Observation.ChoiceKind kind, String before, String after) {
+            notifyChange(kind, before, after, Set.of(), Set.of(), null);
+        }
+
+        private void publish(Snapshot before, Observation.Dismissal reason, boolean rollback) {
+            if (!before.options.equals(options)) {
+                notifyChange(Observation.ChoiceKind.OPTIONS, null, null);
+            }
+            if (!before.open && open) {
+                notifyChange(Observation.ChoiceKind.OPENED, null, null);
+            }
+            if (!before.highlight.equals(highlight())) {
+                notifyChange(Observation.ChoiceKind.HIGHLIGHT, before.highlight, highlight());
+            }
+            Set<String> current = ids();
+            String previous = maximum == 1 ? before.selected.stream().findFirst().orElse(null) : null;
+            String next = maximum == 1 ? current.stream().findFirst().orElse(null) : null;
+            if (!current.equals(before.selected)) {
+                Set<String> added = new LinkedHashSet<>(current);
+                added.removeAll(before.selected);
+                Set<String> removed = new LinkedHashSet<>(before.selected);
+                removed.removeAll(current);
+                notifyChange(Observation.ChoiceKind.SELECTION, previous, next, added, removed, null);
+            }
+            if (before.open && !open) {
+                if (reason == Observation.Dismissal.ACTIVATION) {
+                    notifyChange(Observation.ChoiceKind.COMMITTED, previous, next);
+                } else if (rollback && reason != Observation.Dismissal.PROGRAMMATIC) {
+                    notifyChange(Observation.ChoiceKind.PREVIEW_CANCELLED, before.highlight, highlight(),
+                            Set.of(), Set.of(), reason);
+                }
+                notifyChange(Observation.ChoiceKind.CLOSED, null, null, Set.of(), Set.of(), reason);
+            }
+        }
+
+        private boolean transition(Observation.Cause cause, Observation.Dismissal reason, BooleanSupplier action) {
+            var prior = events.begin(cause);
+            try {
+                List<String> priorOptions = options;
+                Snapshot before = changes != null && changes.active()
+                        ? new Snapshot(highlight(), ids(), options, open) : null;
+                var text = edits.before(0, textLeft);
+                String oldValue = editor == null ? null : editor.value;
+                String warning = editor == null ? null : editor.warning;
+                boolean rollback = open && index != previewStart;
+                if (editor != null) {
+                    editor.resetRejection();
+                }
+                int priorIndex = index;
+                boolean priorOpen = open;
+                boolean result = action.getAsBoolean();
+                if (editor != null) {
+                    boolean changed = !oldValue.equals(editor.value);
+                    boolean cleared = changed && validation != null;
+                    if (cleared) {
+                        validation = null;
+                    }
+                    if (modern) {
+                        textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
+                    }
+                    edits.after(text, changed, 0, textLeft);
+                    if (cleared || !Objects.equals(warning, editor.warning) || editor.rejected()) {
+                        edits.validate(validation != null || editor.warning != null, editor.rejected());
+                    }
+                }
+                if (before != null) {
+                    publish(before, reason, rollback);
+                }
+                reportViewport();
+                if (editor == null) {
+                    events.changed();
+                }
+                if (priorIndex != index || priorOpen != open || cause == Observation.Cause.PROGRAMMATIC
+                        || priorOptions != options) {
+                    invalidate.run();
+                }
+                return result;
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private void transition(Observation.Cause cause, Runnable action) {
+            transition(cause, Observation.Dismissal.PROGRAMMATIC, () -> {
+                action.run();
+                return true;
+            });
+        }
+
         private final String label;
         private List<String> options;
         private Supplier<List<?>> inputs;
@@ -1224,8 +2223,9 @@ public final class Controls {
             this.maximum = maximum;
             this.mode = mode;
             editor = mode == Mode.EDITABLE ? new Editor() : null;
+            edits = new EditEvents(events, editor, false);
             if (mode != Mode.LIST) {
-                select(0);
+                selectOption(0);
             }
         }
 
@@ -1267,6 +2267,15 @@ public final class Controls {
             if (inputs == null) {
                 return;
             }
+            var prior = events.begin(Observation.Cause.BINDING);
+            try {
+                refreshChoice();
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private void refreshChoice() {
             List<?> current = List.copyOf(inputs.get());
             if (current.equals(lastInputs)) {
                 return;
@@ -1277,7 +2286,15 @@ public final class Controls {
             if (options.equals(next)) {
                 return;
             }
+            transition(Observation.Cause.BINDING, Observation.Dismissal.REPLACED, () -> {
+                replaceOptions(next);
+                return true;
+            });
+        }
+
+        private void replaceOptions(List<String> next) {
             String previous = value();
+            cancel();
             options = next;
             selected.clear();
             int match = options.indexOf(previous);
@@ -1288,7 +2305,10 @@ public final class Controls {
             index = Math.max(0, match);
             first = 0;
             open = false;
-            invalidate.run();
+        }
+
+        Object draftValue() {
+            return maximum == 1 ? value() : ids();
         }
 
         boolean missingChoice() {
@@ -1353,6 +2373,10 @@ public final class Controls {
          * @throws NullPointerException for a null set or index
          */
         public void selected(Set<Integer> indices) {
+            transition(Observation.Cause.PROGRAMMATIC, () -> selectedChoice(indices));
+        }
+
+        private void selectedChoice(Set<Integer> indices) {
             if (mode != Mode.LIST || indices.size() > maximum
                     || indices.stream().anyMatch(i -> i < 0 || i >= options.size())) {
                 throw new IllegalArgumentException("Invalid list selection");
@@ -1360,7 +2384,6 @@ public final class Controls {
             selected.clear();
             selected.addAll(indices);
             retained = null;
-            invalidate.run();
         }
 
         /**
@@ -1383,18 +2406,21 @@ public final class Controls {
          * @throws IllegalStateException for a fixed choice
          */
         public void value(String value) {
+            transition(Observation.Cause.PROGRAMMATIC, () -> valueChoice(value));
+        }
+
+        private void valueChoice(String value) {
             if (editor == null) {
                 throw new IllegalStateException("Expected editable combo");
             }
             editor.set(value);
-            open = false;
+            cancel();
             selected.clear();
             int match = options.indexOf(value);
             if (match >= 0) {
                 selected.add(match);
                 move(match);
             }
-            invalidate.run();
         }
 
         /**
@@ -1438,6 +2464,10 @@ public final class Controls {
          * @throws IndexOutOfBoundsException for an invalid index
          */
         public void select(int index) {
+            transition(Observation.Cause.PROGRAMMATIC, () -> selectOption(index));
+        }
+
+        private void selectOption(int index) {
             Objects.checkIndex(index, options.size());
             selected.clear();
             selected.add(index);
@@ -1447,7 +2477,6 @@ public final class Controls {
             }
             open = false;
             move(index);
-            invalidate.run();
         }
 
         int rows() {
@@ -1461,6 +2490,7 @@ public final class Controls {
         private void preview() {
             previewStart = index;
             open = true;
+            popupSerial++;
         }
 
         /**
@@ -1470,13 +2500,93 @@ public final class Controls {
          */
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
+            var prior = events.begin(Observation.Cause.LAYOUT);
+            try {
+                allocate(box);
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private void allocate(org.egothor.savrita.layout.Rect box) {
+            fieldWidth = box.width();
+            if (modern && editor != null) {
+                var before = edits.before(0, textLeft);
+                fieldOffset = aligned(fieldWidth);
+                textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
+                edits.after(before, false, 0, textLeft);
+            }
+            if (!modern || !combo() || !open) {
+                popupSize(box);
+            }
+        }
+
+        private View overlay;
+
+        View overlay() {
+            if (overlay == null) {
+                overlay = new View() {
+                    @Override public void update(org.egothor.savrita.layout.Rect box) {
+                        popupSize(box);
+                    }
+
+                    @Override public void paint(Canvas canvas) {
+                        paintOptions(canvas);
+                    }
+
+                    @Override public boolean hit(int row, int column) {
+                        return Choice.this.hit(row, column);
+                    }
+
+                    @Override public boolean scroll(int direction) {
+                        return Choice.this.scroll(direction);
+                    }
+                };
+            }
+            return overlay;
+        }
+
+        private void popupSize(org.egothor.savrita.layout.Rect box) {
             height = Math.max(1, box.height());
             width = box.width();
             reveal();
+            reportViewport();
+        }
+
+        void presentation(boolean modern, int shared, boolean ascii) {
+            this.modern = modern;
+            this.ascii = ascii;
+            sharedWidth = shared;
+        }
+
+        private int cachedLabel;
+        private boolean narrowLabel;
+
+        int promptWidth(boolean narrow) {
+            if (requestedWidth > 0) {
+                return requestedWidth;
+            }
+            if (cachedLabel == 0 || narrow != narrowLabel) {
+                cachedLabel = Editor.cells(label, narrow) + 3;
+                narrowLabel = narrow;
+            }
+            return cachedLabel;
+        }
+
+        int valueOffset() {
+            return aligned(fieldWidth);
+        }
+
+        private int aligned(int cells) {
+            int requested = requestedWidth > 0 ? requestedWidth : sharedWidth;
+            return Math.min(requested, cells / 2);
         }
 
         private void reveal() {
             first = Math.clamp(first, Math.max(0, index - height + 1), index);
+            if (modern) {
+                first = Math.min(first, Math.max(0, options.size() - height));
+            }
         }
 
         private void move(int target) {
@@ -1506,7 +2616,7 @@ public final class Controls {
                     selected.add(index);
                 }
             } else {
-                select(index);
+                selectOption(index);
             }
         }
 
@@ -1516,6 +2626,19 @@ public final class Controls {
          */
         @Override
         public void blur() {
+            if (open) {
+                transition(Observation.Cause.LIFECYCLE, Observation.Dismissal.BLUR, () -> {
+                    cancel();
+                    return true;
+                });
+            }
+        }
+
+        void detachPopup() {
+            cancel();
+        }
+
+        private void cancel() {
             if (open) {
                 open = false;
                 move(previewStart);
@@ -1530,15 +2653,29 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
+            Observation.Dismissal reason = switch (input.key()) {
+                case ESCAPE -> Observation.Dismissal.ESCAPE;
+                case NEXT, PREVIOUS -> Observation.Dismissal.TRAVERSAL;
+                default -> Observation.Dismissal.ACTIVATION;
+            };
+            return enabled && transition(Observation.Cause.KEYBOARD, reason, () -> handleChoice(input));
+        }
+
+        private boolean handleChoice(Input input) {
             if (input.space() && (editor == null || open)) {
                 activate();
                 return true;
             }
+            String previous = editor == null ? null : editor.value;
             if (editor != null && !open && editor.edit(input)) {
-                if (!options.get(index).equals(editor.value)) {
-                    selected.clear();
-                } else {
-                    selected.add(index);
+                if (previous.equals(editor.value)) {
+                    return true;
+                }
+                selected.clear();
+                int match = options.indexOf(editor.value);
+                if (match >= 0) {
+                    move(match);
+                    selected.add(match);
                 }
                 return true;
             }
@@ -1548,10 +2685,10 @@ public final class Controls {
                     if (!open) {
                         return false;
                     }
-                    blur();
+                    cancel();
                 }
                 case NEXT, PREVIOUS -> {
-                    blur();
+                    cancel();
                     return false;
                 }
                 case UP, LEFT, DOWN, RIGHT, HOME, END, PAGE_UP, PAGE_DOWN -> {
@@ -1583,15 +2720,26 @@ public final class Controls {
          */
         @Override
         public boolean hit(int row, int column) {
+            return enabled && transition(Observation.Cause.POINTER, Observation.Dismissal.ACTIVATION, () -> hitChoice(row, column));
+        }
+
+        private boolean hitChoice(int row, int column) {
             if (mode == Mode.INLINE) {
                 if (row != 0 || column < 0 || column >= width) {
                     return false;
                 }
-                return scroll(column == 0 && width > 1 ? -1 : 1);
+                if (modern && column > 0 && column < width - 1) {
+                    return false;
+                }
+                return scrollChoice(column == 0 && width > 1 ? -1 : 1);
             }
             if (combo() && !open) {
-                preview();
-            } else if (row < options.size() - first) {
+                if (editor != null && column < fieldWidth - 1) {
+                    editor.place(0, column - fieldOffset - markerOffset);
+                } else {
+                    preview();
+                }
+            } else if (row >= 0 && row < height && row < options.size() - first) {
                 move(first + row);
                 activate();
             }
@@ -1606,6 +2754,10 @@ public final class Controls {
          */
         @Override
         public boolean scroll(int direction) {
+            return enabled && transition(Observation.Cause.POINTER, Observation.Dismissal.ACTIVATION, () -> scrollChoice(direction));
+        }
+
+        private boolean scrollChoice(int direction) {
             int target = index + Integer.signum(direction);
             if (target < 0 || target >= options.size() || target == index) {
                 return false;
@@ -1634,31 +2786,76 @@ public final class Controls {
                     return;
                 }
                 String prompt = " " + label + ": " + current;
-                line.text(0, index > 0 ? "<" : " ");
-                line.text(0, 1, cells - 2, Editor.cells(prompt) <= cells - 2 ? prompt : current);
+                line.text(0, index > 0 ? canvas.glyph(Role.PREVIOUS) : " ");
+                line.text(0, 1, cells - 2, Editor.cells(prompt, canvas.ascii()) <= cells - 2 ? prompt : current);
                 if (index + 1 < options.size()) {
-                    line.text(0, cells - 1, ">");
+                    line.text(0, cells - 1, canvas.glyph(Role.NEXT));
+                }
+                if (!canvas.legacy()) {
+                    if (index == 0) {
+                        canvas.strip(0, 0, 1, "option", "disabled").text(0, canvas.glyph(Role.PREVIOUS));
+                    }
+                    if (index + 1 == options.size()) {
+                        canvas.strip(0, cells - 1, 1, "option", "disabled").text(0, canvas.glyph(Role.NEXT));
+                    }
                 }
                 return;
             }
-            if (combo() && (!open || !canvas.focused())) {
+            modern = !canvas.legacy();
+            fieldFocused = canvas.focused();
+            ascii = canvas.ascii();
+            if (combo() && (!open || !canvas.focused() || modern)) {
                 String prompt = marker(canvas) + label + ": ";
                 int width = canvas.box().width();
-                int offset = Math.min(prompt.length(), width / 2);
-                canvas.text(0, 0, offset, prompt);
+                int offset = modern ? aligned(width) : Math.min(Editor.cells(prompt, canvas.ascii()), width / 2);
+                fieldOffset = offset;
+                if (modern) {
+                    canvas.strip(0, 0, offset, "fieldLabel", "").text(0, prompt);
+                } else {
+                    canvas.text(0, 0, offset, prompt);
+                }
                 String text = value();
-                if (editor != null) {
+                int available = Math.max(0, width - offset - 2);
+                if (!modern && editor != null) {
+                    markerOffset = 0;
                     text = editor.warning == null
-                            ? editor.lines(1, width - offset, canvas.ascii(), false, canvas.focused())[0]
+                            ? editor.lines(1, available, canvas.ascii(), false, canvas.focused())[0]
                             : editor.warning;
                 }
-                canvas.text(0, offset, Math.max(0, width - offset - 2), text);
-                if (width > 2) {
-                    canvas.strip(0, width - 1, 1, "comboArrow", canvas.focused() ? "focus" : "")
-                            .text(0, canvas.ascii() ? "v" : "▼");
+                if (modern && editor != null && available > 0) {
+                    text = editor.line(canvas, available, false);
+                    markerOffset = editor.leftMarker();
+                    String error = editor.warning == null ? validation : editor.warning;
+                    if (error != null && canvas.box().height() > 1) {
+                        canvas.strip(1, 0, width, "fieldError", "error").text(0, "! " + error);
+                    } else if (error != null) {
+                        text = "! " + error;
+                    }
+                }
+                if (modern) {
+                    View.Canvas target = canvas.strip(0, offset, available, "fieldValue",
+                            !enabled ? "disabled" : canvas.focused() ? "focus" : "");
+                    target.text(0, text);
+                    if (editor != null && available > 0 && (canvas.box().height() > 1
+                            || editor.warning == null && validation == null)) {
+                        target.caret(0, markerOffset + editor.caretColumn());
+                    }
+                } else {
+                    canvas.text(0, offset, available, text);
+                    if (editor != null && editor.warning == null && editor.caretColumn() < available) {
+                        canvas.caret(0, offset + editor.caretColumn());
+                    }
+                }
+                if (width > 2 || modern && width > 0) {
+                    canvas.strip(0, width - 1, 1, "comboArrow", !enabled ? "disabled" : canvas.focused() ? "focus" : "")
+                            .text(0, canvas.glyph(modern && open ? Role.DROPUP : Role.DROPDOWN));
                 }
                 return;
             }
+            paintOptions(canvas);
+        }
+
+        void paintOptions(Canvas canvas) {
             for (int row = 0; row < Math.min(height, options.size() - first); row++) {
                 if (!canvas.visible(row, 0, canvas.box().width())) {
                     continue;
@@ -1667,9 +2864,20 @@ public final class Controls {
                 String prefix = item == index ? marker(canvas) : " ";
                 boolean chosen = selected.contains(item);
                 String mark = mode == Mode.RADIO ? (chosen ? "(*) " : "( ) ") : (chosen ? "*" : " ");
-                String text = prefix + mark + label + ": " + options.get(item);
-                String state = item == index && canvas.focused() ? "focus" : chosen ? "selected" : "";
-                canvas.strip(row, 0, canvas.box().width(), "option", state).text(0, text);
+                if (!canvas.legacy()) {
+                    mark = mode == Mode.RADIO ? canvas.glyph(chosen ? Role.RADIO_SELECTED : Role.RADIO_EMPTY) + " "
+                            : chosen ? canvas.glyph(Role.SELECTION) : " ";
+                }
+                String group = canvas.legacy() || !combo() && row == 0 ? label + ": " : "";
+                String text = prefix + mark + group + options.get(item);
+                String state = !enabled ? "disabled" : item == index && canvas.focused()
+                        ? chosen && !canvas.legacy() ? "focus selected" : "focus" : chosen ? "selected" : "";
+                String role = !canvas.legacy() && canvas.monochrome() ? "option monoFocus" : "option";
+                View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
+                line.text(0, text);
+                if (!canvas.legacy() && mode == Mode.RADIO) {
+                    line.strip(0, 1, 1, "radioMark", state).text(0, mark);
+                }
             }
         }
     }
@@ -1707,12 +2915,23 @@ public final class Controls {
      * Local numeric range. Arrow keys step, Home and End select the bounds.
      * Page Up and Page Down step by ten, clamping the result to the inclusive bounds.
      */
-    public static final class NumberField implements View {
+    public static final class NumberField implements View, IntValue, Profiled {
+        final ControlEvents events = new ControlEvents();
+        private Delivery.Signal<Observation.IntChange> changes;
+
+        @Override public Observation.Subscription observeInt(Consumer<Observation.IntChange> listener) {
+            if (changes == null) {
+                changes = events.signal();
+            }
+            return changes.subscribe(listener);
+        }
+
         private final String label;
         private final int minimum;
         private final int maximum;
         private final boolean slider;
-        private final int promptWidth;
+        private int promptWidth;
+        private boolean ascii;
         private int value;
         private int width;
         private Runnable invalidate = () -> {};
@@ -1741,6 +2960,7 @@ public final class Controls {
          *
          * @return current value within the inclusive range
          */
+        @Override
         public int value() {
             return value;
         }
@@ -1755,8 +2975,103 @@ public final class Controls {
             if (value < minimum || value > maximum) {
                 throw new IllegalArgumentException("Value outside numeric range");
             }
-            this.value = value;
+            change(value, Observation.Cause.PROGRAMMATIC);
             invalidate.run();
+        }
+
+        private void change(int next, Observation.Cause cause) {
+            if (next == value) {
+                return;
+            }
+            var prior = events.begin(cause);
+            try {
+                int previous = value;
+                value = next;
+                if (changes != null && changes.active()) {
+                    changes.emit(new Observation.IntChange(this, events.target(), previous, next, events.cause()));
+                }
+                events.changed();
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        private boolean captured;
+        private Role handle = Role.SLIDER_HANDLE;
+        private Delivery.Signal<Observation.Gesture> gestures;
+
+        /**
+         * Selects the slider handle from the active glyph catalogue.
+         *
+         * @param role handle, diamond, block or bar
+         */
+        public void sliderHandle(Role role) {
+            if (!slider || !Set.of(Role.SLIDER_HANDLE, Role.SLIDER_DIAMOND, Role.SLIDER_BLOCK, Role.SLIDER_BAR).contains(role)) {
+                throw new IllegalArgumentException("Expected a slider handle");
+            }
+            handle = role;
+            invalidate.run();
+        }
+
+        /**
+         * Observes capture on a slider.
+         * The slider reports capture and termination independently of numeric changes. An ordinary number
+         * field rejects this channel. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener gesture observer
+         * @return scoped registration
+         */
+        public Observation.Subscription observeGestures(Consumer<Observation.Gesture> listener) {
+            if (!slider) {
+                throw new IllegalStateException("Expected slider");
+            }
+            if (gestures == null) {
+                gestures = events.signal();
+            }
+            return gestures.subscribe(listener);
+        }
+
+        private void gesture(Observation.GestureKind kind) {
+            if (gestures != null && gestures.active()) {
+                gestures.emit(new Observation.Gesture(this, events.target(), kind, events.cause()));
+            }
+        }
+
+        @Override public boolean press(int row, int column) {
+            if (!slider || column < trackStart() || width - trackStart() <= 1 || column >= width) {
+                return View.super.press(row, column);
+            }
+            var prior = events.begin(Observation.Cause.POINTER);
+            try {
+                if (!captured) {
+                    captured = true;
+                    gesture(Observation.GestureKind.STARTED);
+                }
+                hit(row, column);
+                return true;
+            } finally {
+                events.end(prior);
+            }
+        }
+
+        @Override public void release(int row, int column) {
+            finish(Observation.GestureKind.FINISHED);
+        }
+
+        @Override public void cancelPress() {
+            finish(Observation.GestureKind.CANCELLED);
+        }
+
+        private void finish(Observation.GestureKind kind) {
+            if (captured) {
+                var prior = events.begin(Observation.Cause.POINTER);
+                try {
+                    captured = false;
+                    gesture(kind);
+                } finally {
+                    events.end(prior);
+                }
+            }
         }
 
         /**
@@ -1767,6 +3082,13 @@ public final class Controls {
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
             width = box.width();
+        }
+
+        @Override public void asciiLayout(boolean ascii) {
+            if (this.ascii != ascii) {
+                this.ascii = ascii;
+                promptWidth = Editor.cells(label, ascii) + 15;
+            }
         }
 
         private int trackStart() {
@@ -1783,8 +3105,22 @@ public final class Controls {
             String prompt = marker(canvas) + label + ": " + value;
             if (!slider) {
                 int start = Math.max(0, width - 2);
-                canvas.text(0, 0, start, prompt);
-                canvas.strip(0, start, 2, "button", "").text(0, "-+");
+                if (canvas.legacy()) {
+                    canvas.text(0, 0, start, prompt);
+                } else {
+                    String digits = Integer.toString(value);
+                    int offset = Math.max(0, start - digits.length());
+                    canvas.text(0, 0, offset, marker(canvas) + label + ": ");
+                    canvas.strip(0, offset, start - offset, "fieldValue", canvas.focused() ? "focus" : "")
+                            .text(0, digits);
+                }
+                if (canvas.legacy()) {
+                    canvas.strip(0, start, 2, "button", "").text(0, "-+");
+                } else {
+                    canvas.strip(0, start, 1, "button", value == minimum ? "disabled" : "")
+                            .text(0, canvas.glyph(Role.DECREMENT));
+                    canvas.strip(0, start + 1, 1, "button", value == maximum ? "disabled" : "").text(0, "+");
+                }
                 return;
             }
             int start = trackStart();
@@ -1793,10 +3129,13 @@ public final class Controls {
             if (length > 0) {
                 long range = (long) maximum - minimum;
                 int thumb = range == 0 ? 0 : (int) (((long) value - minimum) * (length - 1) / range);
-                canvas.text(0, start, thumb, canvas.rule().repeat(Math.min(thumb, 4096)));
-                canvas.strip(0, start + thumb, 1, "thumb", "").text(0, "#");
+                canvas.strip(0, start, thumb, canvas.legacy() ? "" : "sliderFill", "")
+                        .repeat(0, 0, thumb, canvas.glyph(Role.SLIDER_FILL));
+                canvas.strip(0, start + thumb, 1, canvas.legacy() ? "thumb" : "thumb sliderHandle", "")
+                        .text(0, canvas.glyph(handle));
                 int remaining = length - thumb - 1;
-                canvas.text(0, start + thumb + 1, canvas.rule().repeat(Math.min(remaining, 4096)));
+                canvas.strip(0, start + thumb + 1, remaining, canvas.legacy() ? "" : "sliderTrack", "")
+                        .repeat(0, 0, remaining, canvas.glyph(Role.SLIDER_TRACK));
             }
         }
 
@@ -1820,7 +3159,7 @@ public final class Controls {
                     return false;
                 }
             }
-            value = Math.clamp(next, minimum, maximum);
+            change(Math.clamp(next, minimum, maximum), Observation.Cause.KEYBOARD);
             return true;
         }
 
@@ -1836,12 +3175,12 @@ public final class Controls {
             if (!slider) {
                 int start = Math.max(0, width - 2);
                 if (column >= start) {
-                    value = Math.clamp((long) value + (column == start ? -1 : 1), minimum, maximum);
+                    change(Math.clamp((long) value + (column == start ? -1 : 1), minimum, maximum), Observation.Cause.POINTER);
                 }
             } else if (column >= trackStart() && width - trackStart() > 1) {
                 int travel = width - trackStart() - 1;
                 long range = (long) maximum - minimum;
-                value = (int) (minimum + (range * (column - trackStart()) + travel / 2) / travel);
+                change((int) (minimum + (range * (column - trackStart()) + travel / 2) / travel), Observation.Cause.POINTER);
             }
             return true;
         }
@@ -1867,7 +3206,7 @@ public final class Controls {
          */
         @Override
         public boolean scroll(int direction) {
-            value = Math.clamp((long) value - Integer.signum(direction), minimum, maximum);
+            change(Math.clamp((long) value - Integer.signum(direction), minimum, maximum), Observation.Cause.POINTER);
             return true;
         }
     }
@@ -1913,29 +3252,58 @@ public final class Controls {
      * Open it with Enter and use the arrow keys to select a command.
      */
     public static final class Menu implements View {
-        /** Current state of an independent menu check. */
+        /**
+         * Represents the current state of a menu check. A three-state supplier can report partial
+         * selection.
+         */
         public enum CheckState {
-            /** No selection. */
+            /**
+             * No selection. The supplier reports a clear check.
+             */
             UNCHECKED,
-            /** Full selection. */
+            /**
+             * Full selection. The supplier reports a set check.
+             */
             CHECKED,
-            /** Partial selection, available through the three-state supplier. */
+            /**
+             * Partial selection, available through the three-state supplier. A binary supplier cannot
+             * represent this state.
+             */
             MIXED
         }
 
-        /** Single-cell Unicode marks in unchecked, checked and mixed order. */
+        /**
+         * Selects single-cell Unicode marks for unchecked, checked and mixed states. Restricted profiles
+         * use the available fallback repertoire.
+         */
         public enum CheckStyle {
-            /** Ballot boxes with a text check mark, the default. */
+            /**
+             * Ballot boxes with a text check mark, the default. The marks for clear, set and mixed are
+             * {@code ☐}, {@code ☑︎}, {@code ⊟}.
+             */
             BALLOT("☐", "☑\uFE0E", "⊟"),
-            /** Ballot boxes with a cross. */
+            /**
+             * Ballot boxes with a cross. The marks for clear, set and mixed are {@code ☐}, {@code ☒},
+             * {@code ⊟}.
+             */
             CROSS("☐", "☒", "⊟"),
-            /** Large squares. */
+            /**
+             * Large squares. The marks for clear, set and mixed are {@code □}, {@code ■}, {@code ▣}.
+             */
             SQUARE("□", "■", "▣"),
-            /** Nested and shaded squares. */
+            /**
+             * Nested and shaded squares. The marks for clear, set and mixed are {@code □}, {@code ▣},
+             * {@code ▨}.
+             */
             SHADED("□", "▣", "▨"),
-            /** Medium squares. */
+            /**
+             * Medium squares. The marks for clear, set and mixed are {@code ◻}, {@code ◼}, {@code ▣}.
+             */
             MEDIUM("◻", "◼", "▣"),
-            /** Mathematical box symbols. */
+            /**
+             * Mathematical box symbols. The marks for clear, set and mixed are {@code ⊡}, {@code ⊠}, {@code
+             * ⊟}.
+             */
             BOX("⊡", "⊠", "⊟");
 
             private final String unchecked;
@@ -1957,11 +3325,19 @@ public final class Controls {
             }
         }
 
-        /** Single-cell Unicode marks for radio groups. */
+        /**
+         * Selects a pair of Unicode marks for a radio group. Each option occupies the same marker width
+         * whether selected or clear.
+         */
         public enum RadioStyle {
-            /** Large circles with a central dot, the default. */
+            /**
+             * Large circles with a central dot, the default. The marks for clear and selected are {@code
+             * ◯}, {@code ◉}.
+             */
             CIRCLES("◯", "◉"),
-            /** Empty and filled circles. */
+            /**
+             * Empty and filled circles. The marks for clear and selected are {@code ○}, {@code ●}.
+             */
             DOTS("○", "●");
 
             private final String empty;
@@ -1973,19 +3349,34 @@ public final class Controls {
             }
         }
 
-        /** Single-cell Unicode indicators for items that open submenus. */
+        /**
+         * Marks entries that open another menu level. The indicator occupies one cell and does not change
+         * the command binding.
+         */
         public enum SubmenuIndicator {
-            /** Filled right-pointing triangle, the default. */
+            /**
+             * Filled right-pointing triangle, the default. The submenu marker is {@code ▶}.
+             */
             TRIANGLE("▶"),
-            /** Three centered dots. */
+            /**
+             * Three centered dots. The submenu marker is {@code ⋯}.
+             */
             MIDLINE_ELLIPSIS("⋯"),
-            /** Three dots on the baseline. */
+            /**
+             * Three dots on the baseline. The submenu marker is {@code …}.
+             */
             ELLIPSIS("…"),
-            /** Three vertical dots. */
+            /**
+             * Three vertical dots. The submenu marker is {@code ⋮}.
+             */
             VERTICAL_ELLIPSIS("⋮"),
-            /** Heavy right-pointing chevron. */
+            /**
+             * Heavy right-pointing chevron. The submenu marker is {@code ❯}.
+             */
             CHEVRON("❯"),
-            /** Right angle bracket. */
+            /**
+             * Right angle bracket. The submenu marker is {@code ⟩}.
+             */
             ANGLE("⟩");
 
             private final String glyph;
@@ -1995,15 +3386,27 @@ public final class Controls {
             }
         }
 
-        /** Events delivered by a menu level and its ancestors. */
+        /**
+         * Identifies transitions at a menu level. Ancestor observers can also receive changes from nested
+         * menus.
+         */
         public enum Kind {
-            /** A menu level opened with an initial highlight. */
+            /**
+             * A menu level opened with an initial highlight. The level is now available for navigation.
+             */
             OPENED,
-            /** The highlighted item changed before activation. */
+            /**
+             * The highlighted item changed before activation. Moving the highlight alone does not run the
+             * command.
+             */
             HIGHLIGHTED,
-            /** A menu level closed. */
+            /**
+             * A menu level closed. The dismissal reason identifies the route that ended the interaction.
+             */
             CLOSED,
-            /** A leaf command completed successfully. */
+            /**
+             * A leaf command completed successfully. The outcome follows the command handler.
+             */
             ACTIVATED
         }
 
@@ -2033,7 +3436,7 @@ public final class Controls {
 
         private final List<Subscription> listeners = new ArrayList<>();
         private final Set<String> disabled = new HashSet<>();
-        private boolean bordered;
+        private Boolean bordered;
         private boolean showGroups = true;
         private SubmenuIndicator indicator = SubmenuIndicator.TRIANGLE;
         private int inset;
@@ -2105,7 +3508,155 @@ public final class Controls {
             }
         }
 
-        private void notifyListeners(Kind kind, Command command) {
+        private Delivery.Signal<Observation.MenuChange> interactions;
+        private Delivery.Signal<Observation.ItemChange> itemChanges;
+        private java.util.Map<String, Observation.ItemState> sampled;
+        private String menuId;
+        private final Set<String> dialogs = new HashSet<>();
+
+        /**
+         * Observes this level and descendants, with qualified IDs and dismissal reasons.
+         * A menu reports opening, highlight, dismissal and successful activation. Submenus retain their
+         * originating level. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener owner-thread observer without initial replay
+         * @return scoped removal handle
+         */
+        public Observation.Subscription observeInteractions(Consumer<Observation.MenuChange> listener) {
+            if (interactions == null) {
+                interactions = new Delivery.Signal<>(invocation.delivery());
+            }
+            return interactions.subscribe(listener);
+        }
+
+        /**
+         * Observes changes between actual samples of actionable item state.
+         * The first sample establishes a baseline without a callback.
+         *
+         * @param listener owner-thread observer for this level and descendants
+         * @return scoped removal handle
+         */
+        public Observation.Subscription observeItems(Consumer<Observation.ItemChange> listener) {
+            if (itemChanges == null) {
+                itemChanges = new Delivery.Signal<>(invocation.delivery());
+            }
+            return itemChanges.subscribe(listener);
+        }
+
+        /**
+         * Marks an action that opens a dialog. This only changes its presentation.
+         *
+         * @param id local command ID
+         * @return this menu
+         * @throws IllegalArgumentException for an unknown command or submenu
+         */
+        public Menu dialog(String id) {
+            invocation.mutation();
+            if (submenus.containsKey(id) || items.stream().noneMatch(item -> !item.separator()
+                    && item.command.id().equals(id))) {
+                throw new IllegalArgumentException("Expected a dialog action");
+            }
+            if (dialogs.add(id)) {
+                invalidate.run();
+            }
+            return this;
+        }
+
+        void bindObservers(Delivery delivery) {
+            if (interactions != null) {
+                interactions.bind(delivery);
+            }
+            if (itemChanges != null) {
+                itemChanges.bind(delivery);
+            }
+            for (Menu child : submenus.values()) {
+                child.invocation.attach(invocation.root(), delivery, invocation.target());
+                child.bindObservers(delivery);
+            }
+        }
+
+        void detachObservers() {
+            if (interactions != null) {
+                interactions.retire();
+            }
+            if (itemChanges != null) {
+                itemChanges.retire();
+            }
+            sampled = null;
+            for (Menu child : submenus.values()) {
+                child.detachObservers();
+                child.invocation.detach();
+            }
+        }
+
+        private boolean observingItems() {
+            for (Menu level = this; level != null; level = level.parent) {
+                if (level.itemChanges != null && level.itemChanges.active()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void sample(String id, boolean enabled, CheckState check, Boolean radio) {
+            if (!observingItems()) {
+                return;
+            }
+            if (sampled == null) {
+                sampled = new java.util.HashMap<>();
+            }
+            Observation.ItemState state = new Observation.ItemState(enabled, check, radio);
+            Observation.ItemState before = sampled.put(id, state);
+            if (before != null && !state.equals(before)) {
+                var event = new Observation.ItemChange(invocation.target(), menuId, id, before, state,
+                        invocation.cause(Observation.Cause.BINDING));
+                for (Menu level = this; level != null; level = level.parent) {
+                    if (level.itemChanges != null) {
+                        level.itemChanges.emit(event);
+                    }
+                }
+            }
+        }
+
+        private boolean observingInteractions() {
+            for (Menu level = this; level != null; level = level.parent) {
+                if (level.interactions != null && level.interactions.active()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void observe(Kind kind, Command command, String previous, Observation.Dismissal reason) {
+            Observation.MenuChange event = null;
+            for (Menu level = this; level != null; level = level.parent) {
+                if (level.interactions != null && level.interactions.active()) {
+                    if (event == null) {
+                        event = new Observation.MenuChange(invocation.target(), depth - 1, menuId, kind, previous,
+                                kind == Kind.CLOSED ? null : command.id(), reason,
+                                invocation.cause(Observation.Cause.PROGRAMMATIC));
+                    }
+                    level.interactions.emit(event);
+                }
+            }
+        }
+
+        private void notifyListeners(Kind kind, Command command, String previous, Observation.Dismissal reason) {
+            if (!observingInteractions()) {
+                notifyLegacy(kind, command);
+                return;
+            }
+            Delivery owner = invocation.delivery();
+            Observation.Cause prior = owner.batch(owner.cause());
+            try {
+                observe(kind, command, previous, reason);
+                notifyLegacy(kind, command);
+            } finally {
+                owner.end(prior);
+            }
+        }
+
+        private void notifyLegacy(Kind kind, Command command) {
             Event event = null;
             for (Menu level = this; level != null; level = level.parent) {
                 if (!level.listeners.isEmpty()) {
@@ -2140,6 +3691,7 @@ public final class Controls {
          * @throws IllegalArgumentException for an unknown ID
          */
         public Menu enabled(String id, boolean enabled) {
+            invocation.mutation();
             if (items.stream().noneMatch(item -> !item.separator() && item.command.id().equals(id))) {
                 throw new IllegalArgumentException("Unknown command " + id);
             }
@@ -2149,6 +3701,10 @@ public final class Controls {
                     dismissChild();
                 }
                 invalidate.run();
+                if (!enabled && sampled != null && sampled.containsKey(id)) {
+                    var before = sampled.get(id);
+                    sample(id, false, before.check(), before.radio());
+                }
             }
             return this;
         }
@@ -2160,7 +3716,7 @@ public final class Controls {
         /**
          * Draws a single-line frame around the open menu when space permits.
          *
-         * @param bordered whether to reserve a one-cell outline
+         * @param bordered true to request the outline, false to suppress the automatic outline
          * @return this menu
          * @throws IllegalStateException if this level is open
          */
@@ -2194,6 +3750,7 @@ public final class Controls {
          */
         public Menu submenuIndicator(SubmenuIndicator indicator) {
             this.indicator = Objects.requireNonNull(indicator);
+            explicitIndicator = true;
             invalidate.run();
             return this;
         }
@@ -2203,9 +3760,28 @@ public final class Controls {
                 return command == null;
             }
         }
+        private final Invocation invocation = new Invocation();
+
+        Invocation invocation() {
+            return invocation;
+        }
+
         private final String label;
         private final List<Item> items = new ArrayList<>();
+        private boolean system;
+
+        Menu systemHeading() {
+            system = true;
+            return this;
+        }
+
+        boolean system() {
+            return system;
+        }
         private final java.util.Map<String, Menu> submenus = new java.util.HashMap<>();
+        private boolean explicitCheck;
+        private boolean explicitRadio;
+        private boolean explicitIndicator;
         private CheckStyle checkStyle = CheckStyle.BALLOT;
         private RadioStyle radioStyle = RadioStyle.CIRCLES;
         private final java.util.Map<String, Supplier<CheckState>> checks = new java.util.HashMap<>();
@@ -2261,6 +3837,7 @@ public final class Controls {
          */
         public Menu checkStyle(CheckStyle style) {
             checkStyle = Objects.requireNonNull(style);
+            explicitCheck = true;
             return this;
         }
 
@@ -2272,6 +3849,7 @@ public final class Controls {
          */
         public Menu radioStyle(RadioStyle style) {
             radioStyle = Objects.requireNonNull(style);
+            explicitRadio = true;
             return this;
         }
 
@@ -2310,29 +3888,42 @@ public final class Controls {
             }
         }
 
-        private String mark(String id, boolean ascii, java.util.Map<Supplier<String>, String> selected) {
+        private String mark(String id, boolean enabled, View.Canvas canvas, java.util.Map<Supplier<String>, String> selected) {
             Supplier<CheckState> check = checks.get(id);
             if (check != null) {
                 CheckState state = check.get();
-                if (ascii) {
+                sample(id, enabled, state, null);
+                if (canvas.asciiGlyphs()) {
                     return switch (state) {
                         case UNCHECKED -> "[ ] ";
                         case CHECKED -> "[x] ";
                         case MIXED -> "[-] ";
                     };
                 }
+                if (!canvas.legacy() && (!explicitCheck || canvas.basicGlyphs())) {
+                    return canvas.glyph(switch (state) {
+                        case UNCHECKED -> Role.CHECK_EMPTY;
+                        case CHECKED -> Role.CHECKED;
+                        case MIXED -> Role.MIXED;
+                    }) + " ";
+                }
                 return checkStyle.glyph(state) + " ";
             }
             Supplier<String> radio = radios.get(id);
             if (radio == null) {
+                sample(id, enabled, null, null);
                 return "";
             }
             if (!selected.containsKey(radio)) {
                 selected.put(radio, radio.get());
             }
             boolean active = id.equals(selected.get(radio));
-            if (ascii) {
+            sample(id, enabled, null, active);
+            if (canvas.asciiGlyphs()) {
                 return active ? "(*) " : "( ) ";
+            }
+            if (!canvas.legacy() && (!explicitRadio || canvas.basicGlyphs())) {
+                return canvas.glyph(active ? Role.RADIO_SELECTED : Role.RADIO_EMPTY) + " ";
             }
             return (active ? radioStyle.selected : radioStyle.empty) + " ";
         }
@@ -2360,9 +3951,14 @@ public final class Controls {
             }
             next.attached(invalidate);
             next.parent = this;
+            next.menuId = id;
+            next.invocation.attach(invocation.root(), invocation.delivery(), invocation.target());
             next.bordered = bordered;
             next.showGroups = showGroups;
             next.indicator = indicator;
+            next.explicitCheck = explicitCheck;
+            next.explicitRadio = explicitRadio;
+            next.explicitIndicator = explicitIndicator;
             next.checkStyle = checkStyle;
             next.radioStyle = radioStyle;
             next.depth = depth + 1;
@@ -2470,12 +4066,17 @@ public final class Controls {
         }
         private Runnable invalidate = () -> {};
 
-        int rows() {
-            return items.size() + (bordered ? 2 : 0);
+        int rows(boolean outline) {
+            return items.size() + (outlined(outline) ? 2 : 0);
+        }
+
+        boolean outlined(boolean automatic) {
+            return bordered == null ? automatic : bordered;
         }
 
         private Menu(String label, List<Group> groups) {
             this.label = label;
+            menuId = label;
             if (groups.isEmpty() || groups.size() > 16) {
                 throw new IllegalArgumentException("Expected 1–16 menu groups");
             }
@@ -2510,12 +4111,12 @@ public final class Controls {
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
             if (!open) {
-                resize(box);
+                resize(box, false);
             }
         }
 
-        void resize(org.egothor.savrita.layout.Rect box) {
-            inset = bordered && box.height() >= 3 && box.width() >= 3 ? 1 : 0;
+        void resize(org.egothor.savrita.layout.Rect box, boolean outline) {
+            inset = outlined(outline) && box.height() >= 3 && box.width() >= 3 ? 1 : 0;
             width = box.width();
             height = Math.max(1, box.height() - 2 * inset);
             reveal();
@@ -2566,6 +4167,7 @@ public final class Controls {
          * Focus the menu before opening.
          */
         public void open() {
+            invocation.mutation();
             int previous = index;
             if (!rotating) {
                 index = 0;
@@ -2578,7 +4180,7 @@ public final class Controls {
             open = true;
             invalidate.run();
             if (opening) {
-                notifyListeners(Kind.OPENED, items.get(index).command);
+                notifyListeners(Kind.OPENED, items.get(index).command, null, null);
             } else {
                 highlight(previous);
             }
@@ -2601,7 +4203,21 @@ public final class Controls {
         @Override
         public void paint(Canvas canvas) {
             if (!open || !canvas.focused()) {
-                canvas.text(0, marker(canvas) + label);
+                if (system && !canvas.legacy()) {
+                    int width = canvas.box().width();
+                    if (open || canvas.focused()) {
+                        canvas = canvas.clear(new org.egothor.savrita.layout.Rect(0, 0, width, 1),
+                                canvas.monochrome() ? "menuItem monoFocus" : "menuItem", "focus");
+                    }
+                    canvas.text(0, Math.max(0, (width - 1) / 2), canvas.glyph(Role.SYSTEM_MENU));
+                } else {
+                    String heading = marker(canvas) + (system ? canvas.glyph(Role.SYSTEM_MENU) : label);
+                    if (!canvas.legacy() && canvas.focused()) {
+                        canvas.strip(0, 0, canvas.box().width(), "menuItem", "focus").text(0, heading);
+                    } else {
+                        canvas.text(0, heading);
+                    }
+                }
                 return;
             }
             if (inset > 0) {
@@ -2616,29 +4232,38 @@ public final class Controls {
                 Menu.Item item = items.get(itemAt(row));
                 if (item.separator()) {
                     canvas.strip(row, 0, canvas.box().width(), "menuSeparator", "")
-                            .text(0, canvas.rule().repeat(canvas.box().width()));
+                            .repeat(0, 0, canvas.box().width(), canvas.rule());
                     continue;
                 }
                 boolean enabled = enabled(item.command);
                 String state = !enabled ? "disabled" : row + inset == selectedRow() ? "focus" : "";
-                View.Canvas line = canvas.strip(row, 0, canvas.box().width(), "menuItem", state);
+                String role = !canvas.legacy() && canvas.monochrome() ? "menuItem monoFocus" : "menuItem";
+                View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
                 String prefix = !enabled ? "-" : row + inset == selectedRow() ? marker(canvas) : " ";
-                String text = prefix + mark(item.command.id(), canvas.ascii(), selected)
+                String text = prefix + mark(item.command.id(), enabled, canvas, selected)
                         + (showGroups ? item.group + ": " : "") + item.command.label();
+                if (!canvas.legacy() && dialogs.contains(item.command.id())) {
+                    text += canvas.glyph(Role.DIALOG);
+                }
                 String hint = shortcuts.get(item.command.id());
                 if (submenus.containsKey(item.command.id())) {
-                    String arrow = canvas.ascii() ? ">" : indicator.glyph;
+                    String arrow = explicitIndicator && !canvas.asciiGlyphs() && !canvas.basicGlyphs()
+                            ? indicator.glyph : canvas.glyph(Role.SUBMENU);
                     hint = hint == null ? arrow : hint + " " + arrow;
                 }
                 if (hint == null) {
                     line.text(0, text);
                 } else {
-                    if (canvas.ascii()) {
+                    if (canvas.asciiGlyphs() || canvas.basicGlyphs()) {
                         hint = hint.replace('⌘', '@');
                     }
                     int column = Math.max(0, line.box().width() - Editor.cells(hint, canvas.ascii()) - 1);
                     line.text(0, 0, Math.max(0, column - 2), text);
-                    line.text(0, column, hint);
+                    if (canvas.legacy()) {
+                        line.text(0, column, hint);
+                    } else {
+                        line.strip(0, column, Math.max(0, line.box().width() - column), "menuHint", state).text(0, hint);
+                    }
                 }
             }
         }
@@ -2651,6 +4276,7 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
+            invocation.mutation();
             if (!open) {
                 if (input.key() == Key.ENTER) {
                     open();
@@ -2660,7 +4286,7 @@ public final class Controls {
             }
             if (child != null) {
                 if (input.key() == Key.NEXT || input.key() == Key.PREVIOUS) {
-                    dismiss();
+                    dismiss(Observation.Dismissal.TRAVERSAL);
                     return false;
                 }
                 child.handle(input);
@@ -2689,16 +4315,17 @@ public final class Controls {
                             while (top.parent != null) {
                                 top = top.parent;
                             }
-                            top.dismiss();
-                            if (item.command.invoke()) {
-                                notifyListeners(Kind.ACTIVATED, item.command);
+                            top.dismiss(Observation.Dismissal.ACTIVATION);
+                            if (invocation.invoke(Observation.Surface.MENU, item.command, invocation.cause(Observation.Cause.KEYBOARD))) {
+                                notifyListeners(Kind.ACTIVATED, item.command, null, null);
                             }
                         }
                     }
                 }
-                case LEFT, ESCAPE -> dismiss();
+                case LEFT -> dismiss(Observation.Dismissal.BACK);
+                case ESCAPE -> dismiss(Observation.Dismissal.ESCAPE);
                 case NEXT, PREVIOUS -> {
-                    dismiss();
+                    dismiss(Observation.Dismissal.TRAVERSAL);
                     return false;
                 }
                 default -> { }
@@ -2710,7 +4337,7 @@ public final class Controls {
         private void highlight(int previous) {
             reveal();
             if (previous != index) {
-                notifyListeners(Kind.HIGHLIGHTED, items.get(index).command);
+                notifyListeners(Kind.HIGHLIGHTED, items.get(index).command, items.get(previous).command.id(), null);
             }
         }
 
@@ -2729,7 +4356,7 @@ public final class Controls {
 
         private void dismissChild() {
             if (child != null) {
-                child.dismiss();
+                child.dismiss(Observation.Dismissal.REPLACED);
                 child = null;
             }
         }
@@ -2743,6 +4370,7 @@ public final class Controls {
          */
         @Override
         public boolean hit(int row, int column) {
+            invocation.mutation();
             if (!open) {
                 return handle(new Input(Key.ENTER));
             }
@@ -2780,6 +4408,7 @@ public final class Controls {
          */
         @Override
         public boolean press(int row, int column) {
+            invocation.mutation();
             cancelPress();
             if (!open) {
                 open();
@@ -2809,7 +4438,10 @@ public final class Controls {
             }
         }
 
-        /** Discards a pending pointer activation and retains the highlight. */
+        /**
+         * Discards a pending pointer activation and retains the highlight. With no pending press this
+         * operation has no effect.
+         */
         @Override
         public void cancelPress() {
             if (pressed >= 0) {
@@ -2826,6 +4458,7 @@ public final class Controls {
          */
         @Override
         public boolean scroll(int direction) {
+            invocation.mutation();
             if (!open) {
                 return false;
             }
@@ -2844,15 +4477,23 @@ public final class Controls {
          */
         @Override
         public void blur() {
-            dismiss();
+            dismiss(Observation.Dismissal.BLUR);
         }
 
         void dismiss() {
-            dismissChild();
+            dismiss(Observation.Dismissal.PROGRAMMATIC);
+        }
+
+        private void dismiss(Observation.Dismissal reason) {
+            invocation.mutation();
+            if (child != null) {
+                child.dismiss(reason);
+                child = null;
+            }
             cancelPress();
             if (open) {
                 open = false;
-                notifyListeners(Kind.CLOSED, items.get(index).command);
+                notifyListeners(Kind.CLOSED, items.get(index).command, items.get(index).command.id(), reason);
             }
         }
     }

@@ -4,6 +4,8 @@ Use a dropdown for a single choice when the form has only one row available. The
 
 ![Fixed combo box in the widget gallery](../assets/screens/parts/combo.webp)
 
+The modern field retains its committed text and changes its arrow while the root positions the popup above or below the anchor. The outline starts at the value column when space permits. Green marks the committed option and amber marks a separate preview. In monochrome the highlight uses reverse video and the selection retains its mark. A one-row field is sufficient. The popup follows movement and resizing. Escape reports a cancellation only when the highlight actually rolls back. The legacy example below reserves rows for preview. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
+
 ## Create the control
 
 Use the following code on the session owner thread.
@@ -44,3 +46,27 @@ Use `period.index()` for the zero-based highlight, `period.selected()` for an im
 Register `period.refreshOn(inputs, source)` with a supplier of immutable input snapshots and a supplier of replacement captions. The constructor supplies the initial options. Call `period.refresh()` after changing dependencies. Equal snapshots skip the source. Replacement options must satisfy the original constructor constraints. Changed captions close the preview and reset the highlight to the matching caption or the first row. If the previous caption disappears, the text remains available through `value()` with no committed index. Check the index before submitting.
 
 Only lists accept the set setter `selected(indices)`. Here it raises `IllegalArgumentException`. The text setter `value(text)` raises `IllegalStateException` for a fixed choice. Use `loadText(text)` instead.
+
+## States, listeners and transitions
+
+The popup holds a provisional highlight. Accepting a choice closes it. Escape restores the prior highlight. A missing fixed option after refresh can leave no selection. Use observeSelection for highlight and commitment, observeViewport for option rows and observeAccess for local enablement. Refresh uses the existing binding inputs. An unchanged option set is silent.
+
+**Registration** `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`. See the exact signatures, event fields and Java examples in [Choice highlights, membership and viewports](../listeners-fields.md#choice-highlights-membership-and-viewports), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Closed --> Preview : open popup / OPENED then changed HIGHLIGHT
+    Preview --> Preview : move to different option / HIGHLIGHT
+    Preview --> Closed : accept / changed SELECTION then COMMITTED and CLOSED
+    Preview --> Closed : Escape or blur after movement / changed HIGHLIGHT then PREVIEW_CANCELLED and CLOSED
+    Preview --> Closed : Escape without movement / CLOSED
+    Preview --> Closed : select or replace options / changed states then CLOSED
+```
+
+```mermaid
+stateDiagram-v2
+    Enabled --> Disabled : enabled false / Access
+    Disabled --> Enabled : enabled true / Access
+```

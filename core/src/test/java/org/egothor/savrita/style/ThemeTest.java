@@ -159,4 +159,16 @@ class ThemeTest {
         assertThrows(IllegalArgumentException.class, () -> new Node("row", "", "", Set.of("hover")));
         assertThrows(IllegalArgumentException.class, () -> new Node("row", "a".repeat(129), "", Set.of()));
     }
+
+    @Test
+    void collectionRolesKeepPreviewAndCommitDistinct() {
+        for (var theme : java.util.List.of(Theme.modernDark(), Theme.modernLight())) {
+            assertFalse(theme.name().isBlank());
+            var parent = theme.resolve(ROOT, null);
+            var active = theme.resolve(new Node("surface", "", "record", Set.of("selected")), parent);
+            var preview = theme.resolve(new Node("surface", "", "record optionPreview", Set.of("focus")), parent);
+            assertNotEquals(active.fill(), preview.fill());
+            assertNotEquals(active.fill(), parent.fill());
+        }
+    }
 }

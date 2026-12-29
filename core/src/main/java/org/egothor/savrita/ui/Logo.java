@@ -57,6 +57,7 @@ public class Logo implements View {
         0, 0b000_000_111_000_000
     };
 
+    private final boolean light;
     private final String caption;
     private final String[] rows = new String[5];
     private final String[] blocks = new String[5];
@@ -70,6 +71,17 @@ public class Logo implements View {
      * @throws NullPointerException for a null caption
      */
     public Logo(String caption) {
+        this(caption, false);
+    }
+
+    /**
+     * Creates an optional lighter modern wordmark.
+     *
+     * @param caption supported letters, digits, spaces and hyphens
+     * @param light use shaded blocks on detailed modern profiles
+     */
+    public Logo(String caption, boolean light) {
+        this.light = light;
         this.caption = Objects.requireNonNull(caption);
         if (caption.length() > 64 || caption.isBlank() || !caption.matches("[A-Za-z0-9 -]+")) {
             throw new IllegalArgumentException("Expected 1–64 letters, digits, spaces or hyphens");
@@ -88,7 +100,7 @@ public class Logo implements View {
                 }
             }
             rows[row] = line.toString();
-            blocks[row] = rows[row].replace('#', '█');
+            blocks[row] = rows[row].replace('#', light ? '▒' : '█');
         }
     }
 
@@ -120,7 +132,12 @@ public class Logo implements View {
         int top = (height - rows.length) / 2;
         for (int row = 0; row < rows.length; row++) {
             if (canvas.visible(top + row, column, rows[row].length())) {
-                canvas.text(top + row, column, canvas.ascii() ? rows[row] : blocks[row]);
+                String line = canvas.asciiGlyphs() || light && !canvas.detailed() ? rows[row] : blocks[row];
+                if (canvas.legacy()) {
+                    canvas.text(top + row, column, line);
+                } else {
+                    canvas.display(top + row, column, line.length(), "bar").text(0, line);
+                }
             }
         }
     }

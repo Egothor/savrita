@@ -81,7 +81,6 @@ public final class Renderer {
      * @param frame completed frame matching the current screen profile
      * @throws IOException on write or flush failure
      */
-    @SuppressWarnings("PMD.UnusedAssignment")
     public void present(Frame frame) throws IOException {
         Frame old = previous;
         previous = null; // A failed write must force a full repaint.

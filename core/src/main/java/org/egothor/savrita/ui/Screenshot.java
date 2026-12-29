@@ -35,7 +35,7 @@
 package org.egothor.savrita.ui;
 
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Ink;
 
@@ -44,7 +44,6 @@ import org.egothor.savrita.render.Ink;
  * The export uses a fixed cell size and the resolved foreground and background colors.
  */
 final class Screenshot {
-    private static final Pattern GRAPHEMES = Pattern.compile("\\X");
     private static final int WIDTH = 9;
     private static final int HEIGHT = 18;
 
@@ -59,20 +58,23 @@ final class Screenshot {
         result.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(width)
                 .append("\" height=\"").append(height).append("\" viewBox=\"0 0 ").append(width)
                 .append(' ').append(height).append("\" font-family=\"monospace\" font-size=\"14\">");
+        // A fallback font can extend a glyph beyond its cell. Paint the entire row's
+        // backgrounds before its text so the next cell cannot erase the glyph edge.
+        StringBuilder text = new StringBuilder();
         for (int y = 0; y < rows; y++) {
-            Matcher glyphs = GRAPHEMES.matcher(frame.row(y));
+            text.setLength(0);
+            Matcher glyphs = Cells.clusters(frame.row(y));
             int x = 0;
             while (glyphs.find()) {
                 String glyph = glyphs.group();
-                int code = glyph.codePointAt(0);
-                boolean wide = code >= 0x4e00 && code <= 0x9fff;
-                int cells = wide ? 2 : 1;
-                cell(result, x * WIDTH, y * HEIGHT, cells * WIDTH, glyph, frame.ink(x, y));
+                int cells = Cells.width(glyph, 0, glyph.length(), frame.profile().ascii());
+                cell(result, text, x * WIDTH, y * HEIGHT, cells * WIDTH, glyph, frame.ink(x, y));
                 x += cells;
-                if (wide) {
+                if (cells == 2) {
                     glyphs.find();
                 }
             }
+            result.append(text);
         }
         return result.append("</svg>").toString();
     }
@@ -81,7 +83,7 @@ final class Screenshot {
         return value < 0 ? fallback : "#" + java.util.HexFormat.of().toHexDigits(value, 6);
     }
 
-    private static void cell(StringBuilder result, int x, int y, int width, String glyph, Ink ink) {
+    private static void cell(StringBuilder result, StringBuilder text, int x, int y, int width, String glyph, Ink ink) {
         String foreground = color(ink.foreground(), "#e4e9ef");
         String background = color(ink.background(), "#111827");
         result.append("<rect x=\"").append(x).append("\" y=\"").append(y)
@@ -91,18 +93,18 @@ final class Screenshot {
         if (glyph.equals(" ") && (flags & 2) == 0) {
             return;
         }
-        result.append("<text x=\"").append(x).append("\" y=\"").append(y + 14)
+        text.append("<text x=\"").append(x).append("\" y=\"").append(y + 14)
                 .append("\" fill=\"").append(ink.reverse() ? background : foreground).append('"');
         if ((flags & 1) != 0) {
-            result.append(" font-weight=\"bold\"");
+            text.append(" font-weight=\"bold\"");
         }
         if ((flags & 2) != 0) {
-            result.append(" text-decoration=\"underline\"");
+            text.append(" text-decoration=\"underline\"");
         }
         if ((flags & 8) != 0) {
-            result.append(" opacity=\"0.6\"");
+            text.append(" opacity=\"0.6\"");
         }
-        result.append('>').append(glyph.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+        text.append('>').append(glyph.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
                 .append("</text>");
     }
 }

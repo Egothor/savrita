@@ -165,7 +165,7 @@ public final class Session {
             pump = new Pump(screen, resources, paint, handle, fits, view);
             LOG.fine("Session started");
             pump.present();
-            while (true) {
+            while (!(view instanceof Root root && root.exitRequested())) {
                 pump.phase = "read input";
                 Screen.Input input = pump.read();
                 if (!pump.turn(input)) {
@@ -198,6 +198,7 @@ public final class Session {
         private Rect box;
         private boolean dirty = true;
         private Frame presented;
+        private Observation.Target confidentialTarget;
         private String phase;
 
         Pump(Screen screen, Resources resources, BiConsumer<Frame, Rect> paint,
@@ -228,6 +229,18 @@ public final class Session {
         // Both instanceof bindings borrow the screen owned by Session.loop.
         @SuppressWarnings("PMD.CloseResource")
         private Screen.Input read() throws IOException {
+            Observation.Target target = view instanceof Root root && root.confidentialFocus()
+                    ? root.focusTarget() : null;
+            if (screen instanceof Screen.Confidential secure) {
+                if (confidentialTarget != null && target != null && !confidentialTarget.equals(target)) {
+                    // Retire a partial paste even when both editors are confidential.
+                    secure.confidential(false);
+                }
+                secure.confidential(target != null);
+                confidentialTarget = target;
+            } else if (target != null) {
+                throw new IOException("Screen lacks confidential input support");
+            }
             if (screen instanceof Screen.Wakeable events) {
                 long wait = resources == null ? Long.MAX_VALUE : resources.nextWaitNanos();
                 if (view instanceof Root root) {
@@ -253,8 +266,7 @@ public final class Session {
         }
 
         // Session.loop reads the last phase if a callback fails.
-        @SuppressWarnings("PMD.UnusedAssignment")
-        boolean turn(Screen.Input input) throws IOException {
+            boolean turn(Screen.Input input) throws IOException {
             phase = "advance resources";
             long before = resources == null ? 0 : resources.revision();
             dirty = resources != null && resources.advance();
@@ -266,7 +278,22 @@ public final class Session {
             }
             phase = "handle " + input.key();
             if (input.key() == Screen.Key.QUIT) {
-                return false;
+                return !screen.endOfInput() && view instanceof Root root && root.requestUserQuit();
+            }
+            if (input.key() == Screen.Key.TEXT && screen instanceof Screen.Confidential secure) {
+                char[] units = secure.takeSecret();
+                if (units != null) {
+                    try {
+                        if (view instanceof Root root && root.confidentialFocus()
+                                && root.focusTarget().equals(confidentialTarget)) {
+                            root.inputSecret(units);
+                            dirty = true;
+                        }
+                    } finally {
+                        java.util.Arrays.fill(units, '\0');
+                    }
+                    return true;
+                }
             }
             if (input.key() == Screen.Key.RESIZE) {
                 resize();
@@ -280,15 +307,16 @@ public final class Session {
         }
 
         // The failure log identifies the exact stage that interrupted presentation.
-        @SuppressWarnings("PMD.UnusedAssignment")
-        Frame present() throws IOException {
+            Frame present() throws IOException {
             phase = "check invalidation";
             if (view instanceof Root root) {
                 root.animate(System.nanoTime(), dirty || root.invalidated());
             }
             if (dirty || view != null && view.invalidated()) {
                 phase = "update layout";
-                if (view != null) {
+                if (view instanceof Root root) {
+                    root.updateProfile(profile);
+                } else if (view != null) {
                     view.update(box, profile.palette());
                 }
                 Frame frame = renderer.nextFrame(profile);

@@ -104,6 +104,46 @@ class VirtualTest {
         return frame;
     }
 
+    @Test void emptyAndPartialPagesKeepNeutralSurfacesAfterResize() {
+        for (int count : List.of(0, 3)) {
+            try (Resources data = new Resources("scope")) {
+                var source = new Generated(count);
+                var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
+                var region = Node.leaf("list", view).style("surface", "info");
+                try (Root root = new Root(region, "list", 1, 1, Theme.modernDark())) {
+                    root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+                    drain(data, view);
+                    for (int height : List.of(21, 5, 24)) {
+                        var profile = new Screen.Profile(40, height, false, org.egothor.savrita.render.Palette.RGB);
+                        root.updateProfile(profile);
+                        Frame frame = new Frame(profile);
+                        root.paint(frame, new Rect(0, 0, 40, height));
+                        for (int y = count + 1; y < height; y++) {
+                            assertTrue(frame.row(y).isBlank(), frame.row(y));
+                            assertEquals(0x1d2e3d, frame.ink(5, y).background());
+                            assertEquals(0, frame.ink(5, y).attributes());
+                        }
+                        if (count != 0) {
+                            assertTrue(view.select());
+                            assertEquals(0, frame.ink(5, 1).attributes() & 2);
+                            assertEquals(height == 21 ? 0x654516 : 0x135d53, frame.ink(5, 1).background());
+                        }
+                    }
+                    assertEquals(1, source.offsets.size());
+                    if (count != 0) {
+                        root.enabled("list", false);
+                        var profile = new Screen.Profile(40, 24, false, org.egothor.savrita.render.Palette.RGB);
+                        root.updateProfile(profile);
+                        Frame frame = new Frame(profile);
+                        root.paint(frame, new Rect(0, 0, 40, 24));
+                        assertEquals(0x303943, frame.ink(5, 1).background());
+                        assertEquals(0, frame.ink(5, 1).attributes() & 2);
+                    }
+                }
+            }
+        }
+    }
+
     @Test void cursorMovementPaintsOnlyTwoRowsAndDoesNotPollTheNeighbor() throws Exception {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(1000);
@@ -148,6 +188,37 @@ class VirtualTest {
                 assertTrue(frame.row(1).contains("K1"));
                 assertTrue(frame.row(20).contains("K20"));
             }
+        }
+    }
+
+    @Test void observingRetainedPagesPreservesLargeViewportDemandAndKeyResolution() {
+        try (Resources data = new Resources("scope")) {
+            Generated source = new Generated(10_000_000L);
+            var selection = new Virtual.Selection(data);
+            Virtual view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
+            view.update(BOX);
+            drain(data, view);
+            assertTrue(view.seek(9_999_968L));
+            drain(data, view);
+            var metrics = data.pageMetrics();
+            long demands = view.demands();
+            long generation = view.position().generation();
+            assertEquals(OptionalLong.of(10_000_000L), view.position().total());
+            AtomicInteger notifications = new AtomicInteger();
+            var observer = view.observe(change -> notifications.incrementAndGet());
+            assertEquals(0, notifications.get());
+            assertTrue(view.select());
+            assertEquals(1, notifications.get());
+            assertTrue(view.position().canTarget());
+            assertTrue(view.handle(new Screen.Input(Screen.Key.DOWN)));
+            assertEquals(2, notifications.get());
+            assertEquals(generation, view.position().generation());
+            assertEquals(metrics, data.pageMetrics());
+            assertEquals(demands, view.demands());
+            observer.close();
+            selection.clear();
+            assertEquals(2, notifications.get());
+            view.close();
         }
     }
 

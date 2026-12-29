@@ -1,14 +1,66 @@
 # Widget gallery
 
-These captures come from the example workbench. Each image shows the same 58 × 18-cell window at a different scroll position. Savrita produced the SVG through its in-memory automation driver. The images here are lossless raster exports of that output.
+These captures come from the example workbench. The main gallery images show the same 64 × 18-cell window at different scroll positions. Savrita produced the SVG with the production frame exporter. The images here are lossless raster exports of that output.
 
-Use **Dark**, **Light** or **Retro** to compare palettes. **ASCII** uses the Dark theme with the ASCII character policy. The typography belongs to the screenshot renderer. A physical terminal supplies its own font and palette.
+Use **Dark** (Modern Dark), **Light** (Modern Light) or **Retro** to compare palettes. **ASCII** uses Modern Dark with the ASCII character policy. The typography belongs to the screenshot renderer. A physical terminal supplies its own font and palette.
 
-To reproduce the examples, [run the workbench](getting-started.md#explore-the-demonstration), open **Display → Widget gallery**, then use Tab, Space and Page Up or Page Down. Select **Theme** in the Display menu to change the workbench palette. See [control states](widgets/states.md) for before-and-after comparisons. Use the [widget reference](widgets/index.md) for the controls and configuration behind each example.
+To reproduce the examples, [run the workbench](getting-started.md#explore-the-demonstration), open **Display → Widget gallery**, then use Tab, Space and Page Up or Page Down. Press Alt+Y and open **Appearance** to change the theme and glyph catalogue. See [control states](widgets/states.md) for before-and-after comparisons. Use the [widget reference](widgets/index.md) for the controls and configuration behind each example.
+
+## Workbench and windows
+
+Open the system heading with **Alt+Y**. Choose a theme in **Appearance** or open **Glyph set** within it to change the symbols independently. Next and Previous follow window creation order. Maximize and Restore act on the current window when available. Close and Exit request confirmation. A modal prevents interaction with underlying windows.
+
+=== "System menu"
+
+    ![System commands in the workbench](assets/screens/parts/system.webp){ loading=lazy }
+
+=== "Appearance"
+
+    ![Theme and glyph choices in the nested menu](assets/screens/parts/system-appearance.webp){ loading=lazy }
+
+=== "Windows"
+
+    ![Modeless windows with active and inactive captions](assets/screens/parts/reference-windows.webp){ loading=lazy }
+
+=== "Modal"
+
+    ![A modal dialog over the workbench](assets/screens/parts/reference-modal.webp){ loading=lazy }
+
+### Delivery preferences
+
+Choose **Display → Reference form**. Enter a recipient and move to Delivery. Preview Courier to see the amber highlight while Inbox remains committed in green. Press Enter to enable Address. Validate the empty address with F8, then fill it in and validate again. The optional key reports a change without disclosing its contents. See the [walkthrough](examples.md#reference-form).
+
+=== "Form"
+
+    ![Aligned delivery form with dependent address and optional access key](assets/screens/parts/reference.webp){ loading=lazy }
+
+=== "Preview"
+
+    ![Courier preview with Inbox still selected](assets/screens/parts/reference-preview.webp){ loading=lazy }
+
+=== "Commit"
+
+    ![Courier selected and address available](assets/screens/parts/reference-commit.webp){ loading=lazy }
+
+=== "Validation"
+
+    ![Missing address highlighted for correction](assets/screens/parts/reference-validation.webp){ loading=lazy }
+
+=== "Generated"
+
+    ![Generated report options form](assets/screens/parts/reference-generated.webp){ loading=lazy }
+
+=== "Settings"
+
+    ![Settings on the Access page](assets/screens/parts/reference-access.webp){ loading=lazy }
+
+=== "Disabled"
+
+    ![Disabled form controls](assets/screens/parts/reference-disabled.webp){ loading=lazy }
 
 ## Commands and switches
 
-The Count button has focus. Reset is disabled until the count becomes positive. The checkbox and toggle both start on, with different visual treatments. [Button](widgets/button.md) · [Action bar](widgets/actions.md) · [Check box](widgets/check.md) · [Toggle](widgets/toggle.md)
+The primary Count button has focus. Reset is disabled until the count becomes positive. The checkbox and toggle both start on. Change Include archived or Notifications to see the new state in contextual help. Move between Count and Reset in the action bar to preview the effect without changing the counter. [Button](widgets/button.md) · [Action bar](widgets/actions.md) · [Check box](widgets/check.md) · [Toggle](widgets/toggle.md)
 
 === "Dark"
 
@@ -26,9 +78,15 @@ The Count button has focus. Reset is disabled until the count becomes positive. 
 
     ![Commands and switches in ASCII mode](assets/screens/ascii-0.webp){ loading=lazy }
 
+### Partial selection
+
+The mixed state represents a partial selection. Activate it to check the control. A second activation clears it. [Three-state check](widgets/check.md)
+
+![All queues in the mixed state](assets/screens/parts/mixed.webp)
+
 ## Text and passwords
 
-The Name field contains Operations. The password shows four masking characters. The multiline editor has more text than its viewport and shows scroll tracks. [Text field](widgets/input.md) · [Password](widgets/password.md) · [Multiline editor](widgets/memo.md)
+The Name field contains Operations. The password shows four masking characters for a synthetic value. Editing the field reports **Token changed** without exposing its contents or length in the event. The multiline editor has more text than its viewport and shows scroll tracks. [Text field](widgets/input.md) · [Password](widgets/password.md) · [Multiline editor](widgets/memo.md)
 
 === "Dark"
 
@@ -45,6 +103,18 @@ The Name field contains Operations. The password shows four masking characters. 
 === "ASCII"
 
     ![Text and passwords in ASCII mode](assets/screens/ascii-16.webp){ loading=lazy }
+
+### Read-only and disabled fields
+
+The read-only report remains available for navigation. The disabled destination is skipped by Tab.
+
+=== "Read only"
+
+    ![Read-only report name](assets/screens/parts/summary.webp)
+
+=== "Disabled"
+
+    ![Disabled destination](assets/screens/parts/disabled.webp)
 
 ## Choice controls
 
@@ -86,9 +156,15 @@ Select presents a single choice. Retries starts at 2 in a range of 0 to 10. Volu
 
     ![Selection and numeric input in ASCII mode](assets/screens/ascii-44.webp){ loading=lazy }
 
+### Gauge styles
+
+Adjust Volume, then scroll to the end of the gallery. The five line gauges read the same slider value. Compare BLOCKS, SHADED, LINE, MARKER and HASH. [Gauge formats](widgets/gauge.md#format-and-style)
+
+![Five gauge styles linked to Volume](assets/screens/parts/formats.webp)
+
 ## Calendar
 
-The date picker displays a month grid with Monday in the first column. The date comes from the machine that ran the capture. [Date picker](widgets/calendar.md)
+The date picker displays a month grid with Monday in the first column. These captures use December 29, 2026. The interactive gallery uses the local date. [Date picker](widgets/calendar.md)
 
 === "Dark"
 
@@ -168,7 +244,7 @@ The indexed table shows the current position and the known total. The tree shows
 
 ## Charts and gauges
 
-The Trend tab pairs two series. A text gauge and a line gauge report the same 70% value. The sparkline below the tab strip uses a separate six-value series. [Tabs](widgets/tabs.md) · [Trend chart](widgets/chart-trend.md) · [Gauges](widgets/gauge.md) · [Sparkline](widgets/spark.md)
+Trend compares hourly import and export load from 08:00 through 19:00. The stored gauge shows 70% archive usage and the line gauge shows 46% network usage. The separate sparkline summarizes six hourly readings from 08:00 through 13:00. Both trend indicators use a 0–100% scale and omit axes to fit a compact row. [Tabs](widgets/tabs.md) · [Trend chart](widgets/chart-trend.md) · [Gauges](widgets/gauge.md) · [Sparkline](widgets/spark.md)
 
 === "Dark"
 
@@ -188,7 +264,29 @@ The Trend tab pairs two series. A text gauge and a line gauge report the same 70
 
 ### Chart tabs
 
-The example uses a common set of twelve samples for the time series. Bars uses its own four category values. The upper and lower halves of Mirror distinguish imports and exports.
+The gallery shows the trend, percentages and gauges in the same allocation across themes.
+
+=== "Modern Dark"
+
+    ![Trend and gauges in Modern Dark](assets/screens/parts/charts.webp)
+
+=== "Modern Light"
+
+    ![Trend and gauges in Modern Light](assets/screens/parts/charts-light.webp)
+
+=== "Retro"
+
+    ![Trend and gauges in Retro](assets/screens/parts/charts-retro.webp)
+
+
+Choose **Display → Text charts** for the separate chart window. Move between pages with the arrows. The fixture uses twelve hourly readings from 08:00 through 19:00. The plots show load as a percentage of capacity.
+
+- **Trend** uses A for imports and B for exports. Read the rows as a quick comparison of shapes.
+- **Bars** compares capacity used in Inbox (20%), Pending (40%) and Archive (95%). Each track starts at 0% and ends at 100%.
+- **Line** connects import readings. **Scatter** marks independent export readings. The vertical scale runs from 0% to 100%. The time labels identify the first and last sample.
+- **Columns** shows the import series rising from zero. **Mirror** uses the same import series above the center and exports below. The center is zero, with 100% at either extreme. A downward column represents positive export load.
+
+Braille line and scatter plots each accept one series. Each cell has a 2×4 grid and one foreground. Points projected onto the same dot merge without a count. ASCII, Basic and Legacy use cell plots. Compare the detailed and restricted examples on the [line](widgets/chart-line.md) and [scatter](widgets/chart-scatter.md) pages.
 
 === "Trend"
 
@@ -272,10 +370,12 @@ The paragraph wraps to the current allocation. The highlighted example distingui
 
 ## Animation and branding
 
-The spinner changes its leading glyph. The wave moves a highlighted cell across the caption. The logo stays fixed. [Spinner](widgets/spinner.md) · [Wave text](widgets/wave.md) · [Logo](widgets/logo.md)
+The spinner changes its leading glyph. Scroll to the end of the modern gallery to compare BRAILLE, CIRCLE, QUARTERS, BLOCKS and LINE frame families. The wave moves a highlighted cell across the caption. The logo stays fixed. [Spinner](widgets/spinner.md) · [Wave text](widgets/wave.md) · [Logo](widgets/logo.md)
+
+![Five spinner styles in the gallery](assets/screens/parts/indicators.webp){ loading=lazy }
 
 ??? info "Play the two-second animation"
-    The session clock drives both views. The frames below were captured at 100 ms intervals. Close this panel to stop viewing the loop.
+    The capture advances the clock in 100 ms intervals. The spinner steps every 100 ms and the wave every 160 ms. Close this panel to stop viewing the loop.
 
     ![The spinner changes shape beside Loading while a highlight travels across Savrita](assets/screens/activity.png)
 
@@ -295,9 +395,21 @@ The spinner changes its leading glyph. The wave moves a highlighted cell across 
 
     ![Animation and branding in ASCII mode](assets/screens/ascii-136.webp){ loading=lazy }
 
+### Activity and stale data
+
+The busy indicator marks ongoing work. The stale status identifies a last known state. In the [data workbench](data/workbench.md#observe-read-failures), try a successful probe followed by an unavailable response.
+
+=== "Busy"
+
+    ![Checking files](assets/screens/parts/busy.webp)
+
+=== "Stale"
+
+    ![Last known queue capacity marked stale](assets/screens/parts/stale.webp)
+
 ## Status bar and menu
 
-A separator divides content from command surfaces. The status bar shows a shortcut label and the menu groups commands under Actions. [Separator](widgets/separator.md) · [Status bar](widgets/statusbar.md) · [Menu](widgets/menu.md)
+A separator divides content from command surfaces. The status bar shows a shortcut label and the menu groups commands under Actions. Use Count to enable Reset. Press F8 or click Reset in the contextual status bar to clear the counter. Move the highlight to read its help before activating it. [Separator](widgets/separator.md) · [Status bar](widgets/statusbar.md) · [Menu](widgets/menu.md)
 
 === "Dark"
 

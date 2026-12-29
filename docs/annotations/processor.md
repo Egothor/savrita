@@ -8,15 +8,16 @@ From the Savrita project root, run
 
 ```sh
 ./gradlew :core:jar processorJar
+version=$(./gradlew -q printVersion)
 ```
 
-Create a separate application directory. In the following POSIX shell commands, set `APP` to an absolute path for that directory.
+For a release build, use the same `-PreleaseVersion=MAJOR.MINOR.PATCH` in both Gradle commands. Create a separate application directory. In the following POSIX shell commands, set `APP` to an absolute path for that directory.
 
 ```sh
 APP="$HOME/savrita-demo"
 mkdir -p "$APP/libs" "$APP/src/main/java/demo"
-cp core/build/libs/savrita-core-0.9.0.jar "$APP/libs/"
-cp build/libs/savrita-processor-0.9.0.jar "$APP/libs/"
+cp core/build/libs/savrita-core-"$version".jar "$APP/libs/savrita-core.jar"
+cp build/libs/savrita-processor-"$version".jar "$APP/libs/savrita-processor.jar"
 ```
 
 The [live example](live.md) also requires Conflux. Obtain the `org.egothor:conflux:1.2.0` artifact used by the Savrita examples and place `conflux-1.2.0.jar` in the same `libs` directory. Include any runtime dependencies required by your Conflux distribution. The remaining tutorials use only the two Savrita artifacts.
@@ -40,12 +41,12 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-def coreJar = files('libs/savrita-core-0.9.0.jar')
+def coreJar = files('libs/savrita-core.jar')
 
 dependencies {
     implementation coreJar
     annotationProcessor coreJar
-    annotationProcessor files('libs/savrita-processor-0.9.0.jar')
+    annotationProcessor files('libs/savrita-processor.jar')
     // Required for LiveDemo. Remove this line if no code uses Conflux.
     implementation files('libs/conflux-1.2.0.jar')
 }
@@ -88,8 +89,8 @@ The Gradle Java plugin writes generated sources under `build/generated/sources/a
 For the record tutorial alone, run the following from the application directory on a POSIX shell. Use the same Java 25 installation for compilation and execution.
 
 ```sh
-core=libs/savrita-core-0.9.0.jar
-processor=libs/savrita-processor-0.9.0.jar
+core=libs/savrita-core.jar
+processor=libs/savrita-processor.jar
 mkdir -p out generated
 javac --release 25 -encoding UTF-8 \
   -classpath "$core" \

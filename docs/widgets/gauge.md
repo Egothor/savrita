@@ -9,11 +9,11 @@ Choose the control by how the value changes. The slider accepts input. The other
 | Hold a reading until the next update | [Stored gauge](#stored-gauge) | Remaining space, up to 4,096 cells |
 | Show a live value across the row | [Line gauge](#line-gauge) | Remaining space |
 
-The four screenshots show the same reading of 70. The original capture uses hashes and dots for progress and the stored gauge. The examples below show the current defaults and alternatives. Each Java example uses `import org.egothor.savrita.ui.*;`. The three displays read the slider defined below.
+The four screenshots show the same reading of 70. The output tables illustrate Legacy formatting. Each Java example uses `import org.egothor.savrita.ui.*;`. Progress and the line gauge read the slider. The stored gauge holds a separate snapshot.
 
 ## Slider
 
-![Load slider at 70 with a single hash handle](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-slider }
+![Load slider at 70](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-slider }
 
 ```java
 Controls.NumberField load = Controls.slider("Load", 0, 100, 70);
@@ -22,7 +22,7 @@ Node input = Node.leaf("input", load).size(1, 1, 0);
 
 Set the caption, inclusive minimum, inclusive maximum and initial integer in that order. The slider shows the integer itself. Use a range of 0–100 when the value feeds a percentage display. Read it with `load.value()` or set it with `load.value(70)`.
 
-The prompt comes first. The track starts at the smaller of half the row width and the caption width plus 15 cells. The single `#` marks the current position. Change its color with `.thumb`. The slider has its own layout and takes no `GaugeFormat`.
+In Legacy the prompt comes first. The track starts at the smaller of half the row width and the caption width plus 15 cells. The single `#` marks the current position. Change its color with `.thumb`. The slider has its own layout and takes no `GaugeFormat`.
 
 | Input | Unicode track, 11 cells | ASCII track, 11 cells |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ LineGauge live = new LineGauge(load::value);
 Node reading = Node.leaf("live", live).size(1, 1, 0);
 ```
 
-The supplier runs when the row is visible. Its value is clamped to 0–100. The default uses a heavy line for the fill and a thin line for the rest. The percentage uses only the space it needs, so the bar loses one cell when 99 becomes 100.
+The supplier runs when the row is visible. Its value is clamped to 0–100. The default uses a heavy line for the fill and a thin line for the rest. In Legacy the percentage uses only the space it needs, so the bar loses one cell when 99 becomes 100.
 
 Pass a [format and style](#format-and-style) to the constructor. A three-digit field keeps the bar width stable.
 
@@ -135,7 +135,7 @@ The optional positions `1$` and `2$` designate the number and bar. A width from 
 | `MARKER` | `─────◆────` | `-----#----` |
 | `HASH` | `######....` | `######....` |
 
-These examples use ten cells. The fill rounds down to whole cells. Unicode `BLOCKS` also shows the remainder in eighths of a cell, rounded down. `MARKER` marks only the last complete cell and shows a plain track until the first cell fills.
+These Legacy examples use ten cells. The fill rounds down to whole cells. Unicode `BLOCKS` also shows the remainder in eighths of a cell, rounded down. `MARKER` marks only the last complete cell and shows a plain track until the first cell fills.
 
 ## Put the four rows together
 
@@ -152,4 +152,31 @@ split { separation: none }
 .thumb { color: #10243b; background-color: #71edcd }
 .bar { color: #10243b; background-color: #71edcd }
 .track { color: #9db1c7 }
+```
+
+## Presentation and observation
+
+The gallery shows all five gauge styles reading the same slider value.
+
+![Volume displayed using five gauge styles](../assets/screens/parts/formats.webp)
+
+Modern layouts reserve space for the longest percentage even with a variable-width format. BLOCKS rounds to the nearest eighth on detailed profiles. Other styles and restricted profiles round to whole cells. Subscribe to `stored.observeChart` for `ValueChanged` and `FormatChanged`. Observe supplier changes in the application model.
+
+## States, listeners and transitions
+
+The stored gauge reports one changed percentage or a changed format. LineGauge reads a supplier and has no independent event. Subscribe to the source, such as a slider through IntValue. Formatting alone changes no reading.
+
+**Registration** `TextChart.observeChart`, `IntValue.observeInt`. See the exact signatures, event fields and Java examples in [Charts and stored gauges](../listeners-displays.md#charts-and-stored-gauges). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Reading --> Reading : values replaces percentage / ValueChanged
+    Format --> Format : gaugeFormat differs / FormatChanged
+```
+
+```mermaid
+stateDiagram-v2
+    Model --> LineGauge : sample percentage / no view event
 ```

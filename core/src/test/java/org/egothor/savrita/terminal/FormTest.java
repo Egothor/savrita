@@ -52,6 +52,27 @@ class FormTest {
     }
 
     @Test
+    void standaloneEditorReportsOnlyActualFocusTextCaretAndRejection() {
+        var order = new java.util.ArrayList<String>();
+        try (var _ = form.observeFocus(e -> order.add(e.previous() + ">" + e.current()));
+             var _ = form.textChanges().observeText(e -> order.add(e.current() + "@" + e.caret()));
+             var _ = form.observeValidation(e -> order.add(e.code().name()))) {
+            form.handle(new Input(LEFT));
+            form.handle(new Input(TEXT, "AB"));
+            form.handle(new Input(LEFT));
+            form.handle(new Input(PASTE_LIMIT));
+            form.handle(new Input(ENTER));
+            form.handle(new Input(TEXT, "ignored"));
+            form.handle(new Input(PREVIOUS));
+            form.handle(new Input(BACKSPACE));
+            assertEquals(java.util.List.of("AB@2", "AB@1", "REJECTED", "FIELD>BUTTON", "BUTTON>FIELD",
+                    "B@0", "CLEAR"), order);
+        }
+        form.handle(new Input(NEXT));
+        assertEquals(7, order.size());
+    }
+
+    @Test
     void focusRoutesTextAndButtonActivation() {
         form.handle(new Input(TEXT, "Ae\u0301"));
         form.handle(new Input(BACKSPACE));
@@ -70,12 +91,12 @@ class FormTest {
         form.handle(new Input(TEXT, "a".repeat(128)));
         form.handle(new Input(TEXT, "x"));
         assertEquals("Input limit         ", row(3));
-        assertEquals(">Name: aaaaaaaaaaaaa", row(1));
+        assertEquals(">Name: aaaaaaaaaaaa ", row(1));
         form.handle(new Input(PASTE_LIMIT));
         assertEquals("Paste discarded     ", row(3));
         form.handle(new Input(BACKSPACE));
         form.handle(new Input(TEXT, "\033"));
-        assertTrue(row(1).endsWith("?"));
+        assertTrue(row(1).endsWith("? "));
         assertThrows(IllegalArgumentException.class, () -> new Form("TooLong", "Save", x -> x));
     }
 

@@ -55,11 +55,25 @@ class FormProcessorTest {
         Settings.Saved values = new Settings.Saved("Example", "even", "Custom", 1, Set.of(0, 2),
                 2, 8, 92, false, true, 3, "Notes");
         Settings settings = new Settings(values, 3, model -> {}, () -> {}, null);
-        settings.pages.access.token.value("AB-1234");
+        settings.pages.access.token.setSecret("AB-1234".toCharArray());
         assertEquals(values, SettingsBindings.read(settings));
         settings.workspace.value("  New name  ");
         assertEquals("New name", SettingsBindings.read(settings).workspace());
         assertEquals("Example", values.workspace());
+        settings.pages.access.token.clearSecret();
+    }
+
+    @Test
+    void rejectsSecretsOutsideTemporaryTextFieldBindings(@TempDir Path temp) throws Exception {
+        Path source = temp.resolve("Invalid.java");
+        Files.writeString(source, """
+                import org.egothor.savrita.annotation.*;
+                @Form(title = "Invalid")
+                public record Invalid(@Secret String value) {}
+                """);
+        List<String> errors = diagnostics(temp, source);
+        assertTrue(errors.stream().anyMatch(error -> error.contains("Secret")), errors.toString());
+        assertFalse(Files.exists(temp.resolve("InvalidForm.java")));
     }
 
     @Test

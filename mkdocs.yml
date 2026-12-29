@@ -47,8 +47,18 @@ nav:
   - Home: index.md
   - Programming guide:
       - Build your first application: getting-started.md
+      - Application configurations: applications.md
       - Terminal sessions: sessions.md
       - Keyboard and mouse: keyboard.md
+      - Listeners and capabilities:
+          - Overview and delivery: listeners.md
+          - Root, layout and windows: listeners-layout.md
+          - Commands, menus and status: listeners-commands.md
+          - Fields, choices and forms: listeners-fields.md
+          - Tables, trees and paging: listeners-collections.md
+          - Scrolling, charts and activity: listeners-displays.md
+          - Generated and concrete controls: listeners-generated.md
+          - Component matrix: listeners-matrix.md
       - Layout and focus: layout.md
       - Forms and dialogs: forms.md
       - Themes and profiles: themes.md

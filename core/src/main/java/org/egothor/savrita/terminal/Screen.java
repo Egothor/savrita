@@ -87,6 +87,8 @@ public interface Screen extends TerminalBackend.Lease {
      * Immutable input and display profile with resize events and four text attributes.
      * ASCII mode replaces other clusters. The limited Unicode mode supports Latin
      * with combining marks, single-cell box and window control glyphs and width-two CJK ideographs.
+     * Applications explicitly select extended graphical repertoires through the independent
+     * {@link org.egothor.savrita.render.GlyphSet}. A profile never detects font support.
      *
      * @param columns usable columns, excluding any reserved wrap guard
      * @param rows usable rows
@@ -358,6 +360,42 @@ public interface Screen extends TerminalBackend.Lease {
         public String toString() {
             return x < 0 ? key.name() : key + "(" + x + "," + y + ")";
         }
+    }
+
+    /**
+     * Optional owner-thread transport for confidential text. A session sets
+     * the mode before waiting for input. A complete keystroke or bracketed
+     * paste in confidential mode uses an empty TEXT envelope. Its mutable
+     * payload transfers once to the session. Implementations must discard
+     * incomplete or unclaimed data on closure and never convert it to String.
+     */
+    interface Confidential {
+        /**
+         * Selects the input representation before the next read. An incomplete
+         * paste must not cross from confidential to ordinary text.
+         *
+         * @param enabled whether the focused editor requires mutable input
+         */
+        void confidential(boolean enabled);
+
+        /**
+         * Transfers the most recent confidential text payload to its owner.
+         * The receiver must erase the array after dispatch.
+         *
+         * @return owned units for this event, or null if none are pending
+         */
+        char[] takeSecret();
+    }
+
+    /**
+     * Distinguishes a forced end of input from a user-requested quit. The
+     * default treats QUIT as a user action for application sessions. A
+     * transport reporting EOF must return true for the corresponding QUIT.
+     *
+     * @return true for a terminal end that cannot be deferred
+     */
+    default boolean endOfInput() {
+        return false;
     }
 
     /**

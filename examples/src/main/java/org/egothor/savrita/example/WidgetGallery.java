@@ -34,9 +34,10 @@
 
 package org.egothor.savrita.example;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
+import org.egothor.savrita.terminal.FunctionKey;
 import java.util.concurrent.CompletableFuture;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.data.Source;
@@ -48,7 +49,13 @@ import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.DatePicker;
 import org.egothor.savrita.ui.ErrorDisplay;
 import org.egothor.savrita.ui.FilePicker;
+import org.egothor.savrita.ui.BooleanValue;
+import org.egothor.savrita.ui.GaugeFormat;
+import org.egothor.savrita.ui.LineGauge;
 import org.egothor.savrita.ui.Logo;
+import org.egothor.savrita.ui.StatusBar;
+import org.egothor.savrita.ui.TriStateCheck;
+import org.egothor.savrita.ui.TriStateChanges;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Paragraph;
 import org.egothor.savrita.ui.Root;
@@ -71,17 +78,18 @@ import org.egothor.savrita.ui.WaveText;
  */
 final class WidgetGallery {
     final Root.Window window;
+    private String feedback = "";
     private int count;
     private String chosen = "No file selected";
 
-    WidgetGallery(Root root, Resources data, Node charts) {
+    WidgetGallery(Root root, Resources data, Node charts, boolean modern, Clock time) {
         Command increment = new Command("increment", "Count", () -> true, () -> count++);
         Command reset = new Command("reset", "Reset", () -> count > 0, () -> count = 0);
         List<String> options = List.of("Daily", "Weekly", "Monthly");
         TextField input = new TextField("Name");
         input.value("Operations");
         TextField password = new TextField("Token", TextField.Kind.PASSWORD);
-        password.value("demo");
+        password.setSecret(new char[]{'d', 'e', 'm', 'o'});
         TextField memo = new TextField("Notes", TextField.Kind.MULTILINE);
         memo.value("First line\nSecond line\nThird line\nFourth line\nLast line");
         Controls.Choice choices = Controls.list("Reports", options, 3);
@@ -95,11 +103,23 @@ final class WidgetGallery {
                 List.of("Imports", "Operations"), List.of("Exports", "Support")));
         table.widths(16, 16);
         Virtual.Selection selection = new Virtual.Selection(data);
-        FilePicker picker = new FilePicker(data, "Reports", (key, context) ->
+        long fileScope = data.epoch();
+        FilePicker picker = new FilePicker(data, "Reports", "Reports", (key, context) ->
                 Source.Work.direct(CompletableFuture.completedFuture(List.of(
                         new FilePicker.Entry("Daily.csv", "Daily.csv", false),
                         new FilePicker.Entry("Weekly.csv", "Weekly.csv", false)))),
                 file -> chosen = file.name());
+        String[] fileHelp = {"Loading reports"};
+        picker.observe(change -> {
+            if (change.kind() == FilePicker.Kind.LISTING) {
+                fileHelp[0] = switch (change.after().status()) {
+                    case READY -> "Enter selects a report";
+                    case LOADING -> "Loading reports";
+                    case EMPTY -> "No reports";
+                    default -> "Reports unavailable";
+                };
+            }
+        });
         WaveText wave = new WaveText("Savrita", () -> true);
         wave.intervalMillis(160);
         Controls.ActionBar actions = Controls.actionBar(List.of(increment, reset));
@@ -107,14 +127,31 @@ final class WidgetGallery {
         actions.addSelectionListener(change -> help[0] = change.current()
                 .map(item -> item == increment ? "Count adds one click." : "Reset clears the counter.")
                 .orElse("No action available."));
-        Node samples = Node.scroll("gallery", false,
-                sample("button", "Button", 2, new Button(increment)),
+        var archive = new CheckBox("Include archived", true);
+        var notifications = new Toggle("Notifications", true);
+        var retries = Controls.spinner("Retries", 0, 10, 2);
+        if (modern) {
+            observe(archive, "Archive");
+            observe(notifications, "Notifications");
+            retries.observeInt(change -> feedback = "Retries " + change.current());
+            slider.observeInt(change -> feedback = "Volume " + change.current() + "%");
+            password.secretChanges().observeSecret(change -> feedback = "Token changed");
+            actions.addSelectionListener(change -> feedback = help[0]);
+        }
+        var calendar = new DatePicker(LocalDate.now(time));
+        calendar.today(calendar.value());
+        var countButton = new Button(increment);
+        if (modern) {
+            countButton.appearance(Button.Variant.PRIMARY, Button.Chrome.BRACKET);
+        }
+        var sections = new java.util.ArrayList<>(List.of(
+                sample("button", "Button", 2, countButton),
                 sample("value", "Label / Value", 1, Controls.value("Clicks", () -> Integer.toString(count))),
                 Node.rows("actionsSection",
                         Node.leaf("actionsHeading", Controls.text(() -> "Action bar   " + help[0])).size(1, 1, 0),
                         Node.leaf("actions", actions).size(2, 2, 0)).size(4, 4, 0),
-                sample("check", "CheckBox", 1, new CheckBox("Include archived", true)),
-                sample("toggle", "Toggle", 1, new Toggle("Notifications", true)),
+                sample("check", "CheckBox", 1, archive),
+                sample("toggle", "Toggle", 1, notifications),
                 sample("input", "TextField", 1, input),
                 sample("password", "Password", 1, password),
                 sample("memo", "Multiline text", 5, memo),
@@ -123,23 +160,26 @@ final class WidgetGallery {
                 sample("combo", "Combo box", 1, Controls.combo("Period", options, false)),
                 sample("editable", "Editable combo", 1, Controls.combo("Period", options, true)),
                 sample("select", "Select", 1, new Select("Period", options)),
-                sample("number", "Number spinner", 1, Controls.spinner("Retries", 0, 10, 2)),
+                sample("number", "Number spinner", 1, retries),
                 sample("slider", "Slider", 1, slider),
                 sample("progress", "Progress", 1, Controls.progress(slider::value)),
-                sample("calendar", "DatePicker", 8, new DatePicker(LocalDate.now())),
+                sample("calendar", "DatePicker", 8, calendar),
                 sample("table", "TextTable", 4, table),
                 section("tree", "Tree / ScrollBar", 3, Node.columns("treeRows", Node.leaf("tree", tree),
-                        Node.leaf("treeTrack", new ScrollBar(ScrollBar.Axis.VERTICAL, tree)).size(1, 1, 0))),
-                sample("file", "FilePicker", 3, picker),
-                sample("selection", "Status", 1, Controls.status(() -> chosen)),
+                        Node.leaf("treeTrack", new ScrollBar(ScrollBar.Axis.VERTICAL, tree.scrollModel())).size(1, 1, 0))),
+                Node.rows("fileSection",
+                        Node.leaf("fileHeading", Controls.text(() -> "FilePicker   " + fileHelp[0])).size(1, 1, 0),
+                        Node.leaf("file", picker).size(3, 3, 0)).size(5, 5, 0),
+                sample("selection", "Status", 1, Controls.status(() -> data.epoch() == fileScope
+                        ? chosen : "No file selected")),
                 sample("virtualList", "Virtual list", 4, new Virtual(data,
                         new Records(Records.Kind.LIST, null), "all", selection, Virtual.Mode.LIST)),
                 sample("virtualTable", "Virtual table", 4, new Virtual(data,
                         new Records(Records.Kind.TABLE, null), "all", selection, Virtual.Mode.TABLE, 12, 14, 8)),
                 sample("virtualTree", "Virtual tree", 4, new Virtual(data,
                         new Records(Records.Kind.TREE, null), "all", selection, Virtual.Mode.TREE)),
-                section("charts", "Tabs / TextChart / LineGauge", 8, charts),
-                sample("spark", "Sparkline", 1, new TextChart(TextChart.Kind.SPARKLINE, 10, 30, 60, 90, 50, 20)),
+                section("charts", "Tabs / TextChart / LineGauge", modern ? 10 : 8, charts),
+                sample("spark", modern ? "Hourly load (%)   08-13   0-100" : "Sparkline", 1, new TextChart(TextChart.Kind.SPARKLINE, 10, 30, 60, 90, 50, 20)),
                 section("horizontal", "Horizontal scroll", 2, Node.scroll("horizontal", true,
                         Node.leaf("wide", Controls.label("A long line of text can extend beyond the window. "
                                 + "Drag the thumb to reveal the rest of the line.")).size(120, 120, 0))),
@@ -153,16 +193,64 @@ final class WidgetGallery {
                 sample("wave", "WaveText", 1, wave),
                 sample("logo", "Logo", 5, new Logo("Savrita")),
                 sample("separator", "Separator", 1, Controls.separator()),
-                sample("statusbar", "Status bar", 1, Controls.statusBar(Map.of(reset, "Reset"))),
+                sample("statusbar", "Status bar", 1, Controls.statusBar(new StatusBar.Layout(
+                        List.of(new StatusBar.Action(FunctionKey.F8, reset)), List.of()))),
                 sample("menu", "Menu", 1, Controls.menu("Actions", List.of(
-                        new Controls.Group("Counter", List.of(increment, reset))))));
+                        new Controls.Group("Counter", List.of(increment, reset)))))));
+        if (modern) {
+            sections.add(extraSamples(slider));
+        }
+        Node samples = Node.scroll("gallery", false, sections.toArray(Node[]::new));
         try {
-            window = root.open(samples.wheelStep(3).style("split", "window"), "button", new Rect(6, 5, 58, 18), false);
+            window = root.open(samples.wheelStep(3).style("split", "window"), "button", new Rect(6, 5, modern ? 64 : 58, 18), false);
         } catch (IllegalArgumentException | IllegalStateException rejected) {
             picker.close();
             throw rejected;
         }
+        if (modern) {
+            var hint = new StatusBar.Text("galleryHelp", () -> feedback.isEmpty()
+                    ? "Tab moves   Space activates   Page Down scrolls" : feedback);
+            window.statusBar(new StatusBar.Layout(List.of(hint),
+                    List.of(new StatusBar.Action(FunctionKey.F8, reset))));
+        }
         window.title("Widget gallery").footer("Tab  Space  Page Up / Down  Ctrl-G close");
+    }
+
+    void focusChanged() {
+        feedback = "";
+    }
+
+    private void observe(BooleanValue flag, String label) {
+        flag.observeBoolean(change -> feedback = label + (change.current() ? " on" : " off"));
+    }
+
+    private static Node extraSamples(Controls.NumberField slider) {
+        var summary = new TextField("Report");
+        summary.value("Daily imports");
+        summary.readOnly(true);
+        var disabled = new TextField("Destination");
+        disabled.enabled(false);
+        var mixed = new TriStateCheck("All queues", TriStateChanges.State.MIXED);
+        var gauges = new java.util.ArrayList<Node>();
+        for (GaugeFormat.Style style : GaugeFormat.Style.values()) {
+            var format = new GaugeFormat(style.name() + " %3d%% %s", style);
+            gauges.add(Node.leaf("gauge" + style, new LineGauge(slider::value, format)).size(1, 1, 0));
+        }
+        var indicators = new java.util.ArrayList<Node>();
+        for (Spinner.Style style : Spinner.Style.values()) {
+            var spinner = Spinner.styled(style.name(), () -> true, "Ready", style);
+            indicators.add(Node.leaf("spinner" + style, spinner).size(1, 1, 0));
+        }
+        return Node.rows("extra",
+                sample("mixed", "Partial selection", 1, mixed),
+                sample("summary", "Read only", 1, summary),
+                sample("disabled", "Disabled", 1, disabled),
+                sample("busy", "Activity", 1, Controls.busy("Checking files")),
+                sample("stale", "Last known state", 1, Controls.status(Controls.Status.STALE, () -> "Queue capacity")),
+                section("formats", "Volume (%)", gauges.size(), Node.rows("gaugeStyles", gauges.toArray(Node[]::new))),
+                section("indicators", "Activity indicators", indicators.size(),
+                        Node.rows("spinnerStyles", indicators.toArray(Node[]::new))))
+                .size(29, 29, 0);
     }
 
     private static Node sample(String id, String title, int height, View view) {

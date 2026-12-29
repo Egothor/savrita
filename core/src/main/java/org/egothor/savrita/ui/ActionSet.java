@@ -173,7 +173,7 @@ public final class ActionSet {
             Node bar = Node.leaf(spec.bar(), Controls.bar(buttons, spec.barOrientation()));
             if (spec.barOrientation() == Controls.Orientation.VERTICAL) {
                 int width = buttons.stream().mapToInt(command ->
-                        Button.faceWidth(command, command == primary, Button.DEFAULT_SIDE_CELLS)).max().orElseThrow();
+                        Button.faceWidth(command, command == primary, Button.DEFAULT_SIDE_CELLS, false)).max().orElseThrow();
                 Node form = Node.rows(spec.bar() + "-row", tree.children.toArray(Node[]::new));
                 tree = Node.columns(tree.id, form, gap, bar.size(1, width + 2, 0)).style(tree.type, tree.cssClass);
             } else {
@@ -262,14 +262,19 @@ public final class ActionSet {
      * @throws NullPointerException for a null event
      */
     public boolean handle(Screen.Input input) {
+        return handle(input, null, null);
+    }
+
+    boolean handle(Screen.Input input, Root root, Observation.Target target) {
         if (input.key() == Screen.Key.ESCAPE && cancel != null) {
-            cancel.invoke();
+            Invocation.run(root, target, Observation.Surface.ACTION_SET, cancel, Observation.Cause.KEYBOARD, null);
             return true;
         }
         if (input.key() == Screen.Key.MNEMONIC) {
             for (Map.Entry<FunctionKey, Command> entry : keys.entrySet()) {
                 if (entry.getKey().mnemonic() == input.text().charAt(0)) {
-                    entry.getValue().invoke();
+                    Invocation.run(root, target, Observation.Surface.ACTION_SET, entry.getValue(),
+                            Observation.Cause.KEYBOARD, null);
                     return true;
                 }
             }

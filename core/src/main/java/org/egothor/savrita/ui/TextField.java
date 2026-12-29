@@ -36,8 +36,8 @@ package org.egothor.savrita.ui;
 
 /**
  * Edits up to 128 UTF-16 units with grapheme-aware cursor movement.
- * Use {@link Kind#PASSWORD} to conceal the display. The field still exposes the
- * original text through {@link Controls.Field#value()}.
+ * Use {@link Kind#PASSWORD} for confidential input. The field owns mutable
+ * storage and exposes only explicit copies to application code.
  */
 public class TextField extends Controls.Field {
     /**
@@ -47,17 +47,17 @@ public class TextField extends Controls.Field {
     public enum Kind {
         /**
          * Accepts text on one line.
-         * The total length is limited to 128 UTF-16 units.
+         * The default capacity is 128 UTF-16 units. Use maxLength to reduce it.
          */
         LINE,
         /**
-         * Conceals the displayed text of a single-line field.
-         * Reading the field value still returns the original text.
+         * Stores a single-line confidential value in a bounded mutable buffer.
+         * Use setSecret, copySecret and clearSecret. Ordinary String access fails.
          */
         PASSWORD,
         /**
          * Accepts line breaks and scrolls the viewport as the caret moves.
-         * Line feeds count toward the 128-unit limit.
+         * Line feeds count toward the configured limit.
          */
         MULTILINE
     }

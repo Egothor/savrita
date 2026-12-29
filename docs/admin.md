@@ -107,7 +107,7 @@ For a data-driven application, also check a known read, a controlled failure and
 | Incompatible terminal or missing full-screen capability | Check `TERM`, the emulator and each intermediary. Reconnect with a supported profile. |
 | Unsupported TTY dimensions | Check `stty size`. Enlarge a zero-size window or reduce the usable area to the supported limit. |
 | Errors appear over the interface | Route application diagnostics to a file. Check parent handlers and other processes writing to the same terminal. |
-| Workbench exits with status 2 | Correct the options. Use one palette and reserve capture settings for automation. |
+| Workbench exits with status 2 | Correct the options. Use at most one palette and one workbench presentation flag (`--modern-dark`, `--modern-light` or `--legacy`). Reserve capture settings for automation. |
 | Workbench exits with status 1 | Check standard error and the log directory. If logging itself failed, verify directory ownership, permissions and available space. |
 | Session fails during input, paint or cleanup | Locate the first failure phase, inspect the original exception and any suppressed cleanup failures, then reproduce with the same profile. |
 

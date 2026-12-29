@@ -38,7 +38,6 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen.Profile;
 import org.egothor.savrita.terminal.Screen;
@@ -49,7 +48,6 @@ import org.egothor.savrita.terminal.Screen;
  * even if output fails. Inspection remains available after presentation.
  */
 public final class Frame {
-    private static final Pattern CLUSTERS = Pattern.compile("\\X");
     private static final int TRAIL = -1;
     final Profile profile;
     private final int[] glyphs;
@@ -58,9 +56,13 @@ public final class Frame {
     private final int[] background;
     private final byte[] attributes;
     private final java.util.Map<Ink, Ink> mapped = new java.util.HashMap<>();
+    private GlyphSet glyphSet = GlyphSet.LEGACY;
+    private java.util.LinkedHashMap<String, List<String>> measured;
+    private boolean restored;
     private boolean sealed;
     private Frame baseline;
     private Visibility mask;
+    private Visibility exposure;
     private int writes;
 
     /**
@@ -73,7 +75,6 @@ public final class Frame {
      * @throws IllegalStateException for nested clipping or a presented frame
      * @throws NullPointerException if the visibility or callback is null
      */
-    @SuppressWarnings("PMD.UnusedAssignment")
     public void clipped(Visibility visibility, Runnable paint) {
         if (sealed || mask != null) {
             throw new IllegalStateException("Frame unavailable");
@@ -140,7 +141,7 @@ public final class Frame {
         if (sealed || writes != 0 || mask != null) {
             throw new IllegalStateException("Expected a fresh frame");
         }
-        if (baseline == null || !profile.equals(baseline.profile)) {
+        if (baseline == null || !profile.equals(baseline.profile) || glyphSet != baseline.glyphSet) {
             return false;
         }
         System.arraycopy(baseline.glyphs, 0, glyphs, 0, glyphs.length);
@@ -148,7 +149,11 @@ public final class Frame {
         System.arraycopy(baseline.foreground, 0, foreground, 0, foreground.length);
         System.arraycopy(baseline.background, 0, background, 0, background.length);
         System.arraycopy(baseline.attributes, 0, attributes, 0, attributes.length);
+        if (baseline.measured != null && measured == null) {
+            measured = new java.util.LinkedHashMap<>(baseline.measured);
+        }
         baseline = null;
+        restored = true;
         return true;
     }
 
@@ -159,6 +164,82 @@ public final class Frame {
      */
     public Profile profile() {
         return profile;
+    }
+
+    /**
+     * Selects decorations before drawing. The screen profile still governs text.
+     *
+     * @param set immutable catalogue for this frame
+     * @throws IllegalStateException if drawing has begun or the frame is sealed
+     * @throws NullPointerException for a null catalogue
+     */
+    public void glyphs(GlyphSet set) {
+        if (glyphSet == set && !sealed) {
+            return;
+        }
+        if (sealed || restored || writes != 0 || mask != null) {
+            throw new IllegalStateException("Expected a fresh frame");
+        }
+        glyphSet = Objects.requireNonNull(set);
+        measured = null;
+    }
+
+    /**
+     * Returns the selected catalogue.
+     *
+     * @return immutable decorations
+     */
+    public GlyphSet glyphs() {
+        return glyphSet;
+    }
+
+    /**
+     * Resolves a semantic decoration.
+     *
+     * @param role requested slot
+     * @return single-cell symbol for this profile
+     * @throws NullPointerException for a null role
+     */
+    public String glyph(GlyphSet.Role role) {
+        return glyphSet.glyph(role, profile);
+    }
+
+    /**
+     * Repaints a damaged area inside an exposed layer. A new wide glyph can
+     * extend beyond the damage by one cell only within the same visible span.
+     *
+     * @param layer visibility of the owning layer
+     * @param damage absolute changed cells
+     * @param paint synchronous repaint action
+     * @throws IllegalStateException for nested clipping or a sealed frame
+     * @throws NullPointerException for a null argument
+     */
+    public void clippedDamage(Visibility layer, Rect damage, Runnable paint) {
+        if (mask != null || sealed) {
+            throw new IllegalStateException("Frame unavailable");
+        }
+        Objects.requireNonNull(paint);
+        Visibility part = layer.restrict(damage);
+        if (part.cells() > 0) {
+            exposure = layer;
+            try {
+                clipped(part, paint);
+            } finally {
+                exposure = null;
+            }
+        }
+    }
+
+    private boolean exposedPair(int row, int x) {
+        if (exposure == null) {
+            return false;
+        }
+        for (Rect span : exposure.row(row)) {
+            if (span.x() <= x && x + 2 <= span.x() + span.width()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Ink effective(Ink ink) {
@@ -248,6 +329,45 @@ public final class Frame {
         }
     }
 
+    /**
+     * Toggles reverse video on the exposed cell at a caret position. A wide
+     * grapheme is inverted as a unit only if both cells are within the
+     * allocation and visible. The glyph and its continuation remain intact.
+     * A blank cell can indicate insertion at the end of a line.
+     *
+     * @param box allocated row
+     * @param column zero-based position within the row
+     * @throws IllegalStateException if the frame has already been presented
+     */
+    public void invert(Rect box, int column) {
+        if (sealed) {
+            throw new IllegalStateException("Frame already presented");
+        }
+        if (column < 0 || column >= box.width() || box.height() == 0
+                || box.y() >= profile.rows() || box.x() + column >= profile.columns()) {
+            return;
+        }
+        int x = box.x() + column;
+        int index = box.y() * profile.columns() + x;
+        if (glyphs[index] == TRAIL) {
+            index--;
+            x--;
+        }
+        int width = x + 1 < profile.columns() && glyphs[index + 1] == TRAIL ? 2 : 1;
+        if (x < box.x() || x + width > box.x() + box.width()) {
+            return;
+        }
+        for (int i = 0; i < width; i++) {
+            if (!visible(new Rect(x + i, box.y(), 1, 1))) {
+                return;
+            }
+        }
+        for (int i = 0; i < width; i++) {
+            attributes[index + i] ^= 4;
+            writes++;
+        }
+    }
+
     private void style(int index, Ink ink) {
         writes++;
         foreground[index] = ink.foreground();
@@ -307,7 +427,10 @@ public final class Frame {
         long x = (long) box.x() + offset;
         int end = Math.min(profile.columns(), box.x() + box.width());
         List<Rect> spans = mask == null ? List.<Rect>of() : mask.row(box.y());
-        if (printableAscii(text)) {
+        if (x >= end || x + 2L * text.length() <= box.x()) {
+            return;
+        }
+        if (Cells.printableAscii(text)) {
             int left = (int) Math.max(box.x(), Math.min(end, x));
             int right = (int) Math.min(end, x + text.length());
             if (left < right) {
@@ -326,11 +449,14 @@ public final class Frame {
             return;
         }
         int spanIndex = 0;
-        java.util.regex.Matcher matcher = CLUSTERS.matcher(text);
-        while (x < end && matcher.find()) {
-            String glyph = safe(matcher.group());
+        List<String> cached = text.length() <= 128 ? clusters(text) : null;
+        var matcher = cached == null ? Cells.clusters(text) : null;
+        var cursor = cached == null ? null : cached.iterator();
+        while (x < end && (cursor == null ? matcher.find() : cursor.hasNext())) {
+            String glyph = cursor == null ? Cells.safe(matcher.group(), profile.ascii(), glyphSet.extended())
+                    : cursor.next();
             int code = glyph.codePointAt(0);
-            int width = code >= 0x4e00 && code <= 0x9fff ? 2 : 1;
+            int width = Cells.width(glyph, 0, glyph.length(), profile.ascii());
             if (mask != null) {
                 while (spanIndex < spans.size() && spans.get(spanIndex).x() + spans.get(spanIndex).width() <= x) {
                     spanIndex++;
@@ -339,7 +465,8 @@ public final class Frame {
                     break;
                 }
                 Rect span = spans.get(spanIndex);
-                if (x < span.x() || x + width > span.x() + span.width()) {
+                boolean clipped = x < span.x() || x + width > span.x() + span.width();
+                if (clipped && !(width == 2 && x + 2 > span.x() && exposedPair(box.y(), (int) x))) {
                     x += width;
                     continue;
                 }
@@ -360,26 +487,88 @@ public final class Frame {
         }
     }
 
-    private static boolean printableAscii(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if (ch < 32 || ch > 126) {
-                return false;
+    // Only short, already safe strings are retained. The renderer keeps at most
+    // the current and previous image and never a chain of prior caches.
+    private List<String> clusters(String text) {
+        boolean cacheable = true;
+        if (measured == null) {
+            measured = new java.util.LinkedHashMap<>();
+            if (baseline != null && baseline.profile.equals(profile) && baseline.glyphSet == glyphSet
+                    && baseline.measured != null) {
+                measured.putAll(baseline.measured);
             }
         }
-        return true;
+        List<String> cached = measured.get(text);
+        if (cached != null) {
+            return cached;
+        }
+        var result = new java.util.ArrayList<String>();
+        var matcher = Cells.clusters(text);
+        while (matcher.find()) {
+            String original = matcher.group();
+            String safe = Cells.safe(original, profile.ascii(), glyphSet.extended());
+            cacheable &= original.equals(safe);
+            result.add(safe);
+        }
+        if (cacheable) {
+            if (measured.size() == 128) {
+                measured.pollFirstEntry();
+            }
+            measured.put(text, result);
+        }
+        return result;
+    }
+
+    /**
+     * Repeats one validated narrow glyph inside the first row of a rectangle.
+     * The run shares one cluster without constructing an oversized string.
+     *
+     * @param box clipped destination
+     * @param glyph supported single-cell symbol
+     * @param ink source style
+     * @throws IllegalArgumentException for unsupported or wide glyphs
+     * @throws IllegalStateException for a sealed frame
+     * @throws NullPointerException for a null argument
+     */
+    public void repeat(Rect box, String glyph, Ink ink) {
+        Ink style = effective(ink);
+        if (glyph.isEmpty() || glyph.length() > 8 || Cells.width(glyph, false) != 1
+                || !glyph.equals(Cells.safe(glyph, profile.ascii(), glyphSet.extended()))) {
+            throw new IllegalArgumentException("Expected a supported single-cell glyph");
+        }
+        if (!visible(box.top(1))) {
+            return;
+        }
+        int end = Math.min(profile.columns(), box.x() + box.width());
+        if (mask == null) {
+            repeatRun(box.y(), box.x(), end, glyph, style);
+        } else {
+            for (Rect span : mask.row(box.y())) {
+                int left = Math.max(box.x(), span.x());
+                int right = Math.min(end, span.x() + span.width());
+                if (left < right) {
+                    repeatRun(box.y(), left, right, glyph, style);
+                }
+            }
+        }
+    }
+
+    private void repeatRun(int row, int left, int right, String glyph, Ink ink) {
+        int start = row * profile.columns() + left;
+        int end = start + right - left;
+        repairEdges(start, end, right);
+        String cluster = glyph.length() == 1 ? null : glyph;
+        for (int index = start; index < end; index++) {
+            glyphs[index] = glyph.charAt(0);
+            combining[index] = cluster;
+            style(index, ink);
+        }
     }
 
     private void asciiRun(int row, int left, int right, long origin, String text, Ink ink) {
         int start = row * profile.columns() + left;
         int end = start + right - left;
-        // Only a glyph crossing a run boundary can leave a stale half outside it.
-        if (glyphs[start] == TRAIL) {
-            clear(start - 1);
-        }
-        if (right < profile.columns() && glyphs[end] == TRAIL) {
-            clear(end);
-        }
+        repairEdges(start, end, right);
         int source = (int) (left - origin);
         for (int index = start; index < end; index++) {
             glyphs[index] = text.charAt(source++);
@@ -388,30 +577,14 @@ public final class Frame {
         }
     }
 
-    private String safe(String cluster) {
-        char base = cluster.charAt(0);
-        boolean ascii = base >= 32 && base <= 126;
-        if (profile.ascii()) {
-            return ascii && cluster.length() == 1 ? cluster : "?";
+    private void repairEdges(int start, int end, int right) {
+        // Only a glyph crossing a run boundary can leave a stale half outside it.
+        if (glyphs[start] == TRAIL) {
+            clear(start - 1);
         }
-        // Keep the text presentation selector with the checked box in one cell.
-        if (cluster.equals("☑\uFE0E")) {
-            return cluster;
+        if (right < profile.columns() && glyphs[end] == TRAIL) {
+            clear(end);
         }
-        if (cluster.length() == 1 && "─│┌┐└┘╭╮╰╯═║╔╗╚╝┃┏┓┗┛↑↘↕↔↵⌘□▣☐☑⊟☒■▨◻◼⊡⊠◯◉◢◣░▒▓◆▏▎▍▌▋▊▉●○▲▼▶⋯…⋮❯⟩━⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▁▂▃▄▅▆▇█▀▖▘".indexOf(base) >= 0) {
-            return cluster;
-        }
-        boolean latin = ascii || base >= 0xc0 && base <= 0x24f;
-        boolean cjk = base >= 0x4e00 && base <= 0x9fff;
-        if ((!latin && !cjk) || cluster.length() > 8 || cjk && cluster.length() > 1) {
-            return "?";
-        }
-        for (int i = 1; i < cluster.length(); i++) {
-            if (cluster.charAt(i) < 0x300 || cluster.charAt(i) > 0x36f) {
-                return "?";
-            }
-        }
-        return cluster;
     }
 
     private void erase(int index) {

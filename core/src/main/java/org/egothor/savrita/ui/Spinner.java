@@ -35,6 +35,7 @@
 package org.egothor.savrita.ui;
 
 import java.util.List;
+import org.egothor.savrita.render.GlyphSet.Role;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -43,7 +44,40 @@ import java.util.function.BooleanSupplier;
  */
 public class Spinner extends AnimatedView {
     private static final List<String> ASCII = List.of("-", "\\", "|", "/");
-    private static final List<String> DOTS = List.of("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏");
+    private static final List<Role> DOTS = List.of(Role.SPINNER_0, Role.SPINNER_1, Role.SPINNER_2,
+            Role.SPINNER_3, Role.SPINNER_4, Role.SPINNER_5, Role.SPINNER_6, Role.SPINNER_7,
+            Role.SPINNER_8, Role.SPINNER_9);
+    private static final List<Role> CIRCLES = List.of(Role.CIRCLE_0, Role.CIRCLE_1, Role.CIRCLE_2, Role.CIRCLE_3);
+    private static final List<Role> QUARTERS = List.of(Role.QUARTER_0, Role.QUARTER_1, Role.QUARTER_2, Role.QUARTER_3);
+
+    /**
+     * Selects the frames used by the shared animation scheduler. Restricted character profiles can
+     * substitute the printable line sequence.
+     */
+    public enum Style {
+        /**
+         * Cycles through ten Braille patterns. The patterns occupy a single activity cell.
+         */
+        BRAILLE,
+        /**
+         * Rotates four half-filled circles. Each step changes the orientation of the filled half.
+         */
+        CIRCLE,
+        /**
+         * Rotates a filled quarter around the circle. The four positions form a complete cycle.
+         */
+        QUARTERS,
+        /**
+         * Cycles through rising block heights. Each frame fills the same cell from the bottom.
+         */
+        BLOCKS,
+        /**
+         * Rotates printable line characters. This sequence is also available on restricted screens.
+         */
+        LINE
+    }
+
+    private Style style = Style.BRAILLE;
     private final String label;
     private final String ready;
     private final List<String> frames;
@@ -59,7 +93,10 @@ public class Spinner extends AnimatedView {
      * @throws NullPointerException for a null argument
      */
     public Spinner(String label, BooleanSupplier active, String ready) {
-        this(label, active, ready, DOTS);
+        super(active);
+        this.label = Controls.caption(label);
+        this.ready = Controls.caption(ready);
+        frames = List.of();
     }
 
     /**
@@ -87,13 +124,36 @@ public class Spinner extends AnimatedView {
     }
 
     /**
+     * Creates a spinner with a fixed frame family. The shared scheduler advances
+     * the animation while active. Restricted profiles use the printable line cycle.
+     *
+     * @param label active caption
+     * @param active current activity supplier
+     * @param ready inactive caption
+     * @param style chosen family
+     * @return a display that shows the ready caption when inactive
+     * @throws NullPointerException if any argument is null
+     * @throws IllegalArgumentException for invalid captions
+     */
+    public static Spinner styled(String label, BooleanSupplier active, String ready, Style style) {
+        Spinner spinner = new Spinner(label, active, ready);
+        spinner.style = java.util.Objects.requireNonNull(style);
+        return spinner;
+    }
+
+    /**
      * Moves to the next animation frame and invalidates the first cell.
      *
      * @param changes redraw signal, or null before attachment
      */
     @Override
     protected void step(Invalidation changes) {
-        phase = (phase + 1) % (frames.size() * ASCII.size());
+        int count = frames.isEmpty() ? switch (style) {
+            case BRAILLE -> DOTS.size();
+            case BLOCKS -> 8;
+            default -> 4;
+        } : frames.size();
+        phase = (phase + 1) % (count * ASCII.size());
         if (changes != null) {
             changes.region(new org.egothor.savrita.layout.Rect(0, 0, 1, 1));
         }
@@ -120,7 +180,25 @@ public class Spinner extends AnimatedView {
             canvas.text(0, ready);
             return;
         }
-        List<String> sequence = canvas.ascii() ? ASCII : frames;
-        canvas.text(0, sequence.get(phase % sequence.size()) + " " + label);
+        String glyph;
+        if (canvas.asciiGlyphs() || canvas.basicGlyphs() || style == Style.LINE
+                || canvas.legacy() && style == Style.BLOCKS) {
+            glyph = ASCII.get(phase % ASCII.size());
+        } else if (frames.isEmpty()) {
+            glyph = switch (style) {
+                case CIRCLE -> canvas.glyph(CIRCLES.get(phase % CIRCLES.size()));
+                case QUARTERS -> canvas.glyph(QUARTERS.get(phase % QUARTERS.size()));
+                case BLOCKS -> canvas.glyph(Quantize.VERTICAL.get(phase % 8));
+                default -> canvas.glyph(DOTS.get(phase % DOTS.size()));
+            };
+        } else {
+            glyph = frames.get(phase % frames.size());
+        }
+        if (canvas.legacy()) {
+            canvas.text(0, glyph + " " + label);
+        } else {
+            canvas.display(0, 0, 1, "bar").text(0, glyph);
+            canvas.text(0, 2, label);
+        }
     }
 }

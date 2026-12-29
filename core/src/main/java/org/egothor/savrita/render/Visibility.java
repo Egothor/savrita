@@ -180,6 +180,25 @@ public final class Visibility {
     }
 
     /**
+     * Checks whether a horizontal run is fully exposed within one span.
+     *
+     * @param run single-row rectangle in absolute coordinates
+     * @return true for a nonempty run entirely within one exposed span
+     * @throws NullPointerException for a null run
+     */
+    public boolean covers(Rect run) {
+        if (run.width() == 0 || run.height() != 1) {
+            return false;
+        }
+        for (Rect span : row(run.y())) {
+            if (span.x() <= run.x() && run.x() + run.width() <= span.x() + span.width()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Counts exposed cells.
      *
      * @return total exposed cells

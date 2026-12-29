@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.util.List;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.ThemeCatalogue;
 import org.egothor.savrita.terminal.adapter.JLineBackend;
 import org.egothor.savrita.ui.Automation;
 import org.egothor.savrita.ui.Form;
@@ -74,6 +75,8 @@ public final class Example {
      *
      * @param args non-null command-line options, including optional {@code --ascii}, {@code --http},
      * {@code --mouse} and at most one of {@code --mono}, {@code --16}, {@code --256} or {@code --rgb}
+     * and optionally one workbench theme flag or {@code --legacy} for the original layout.
+     * The default is {@code --modern-dark}.
      * @throws NullPointerException if the array or an option is null
      */
     public static void main(String[] args) {
@@ -83,14 +86,19 @@ public final class Example {
         List<String> overrides = options.stream().filter(colors::containsKey).toList();
         boolean automated = options.contains("--automation");
         List<String> captures = options.stream().filter(s -> s.startsWith("--capture=")).toList();
-        if (captures.size() > 1 || !captures.isEmpty() && !automated || automated && options.contains("--form")
+        List<String> appearance = options.stream()
+                .filter(s -> s.equals("--legacy") || Workbench.CATALOGUE.entries().stream()
+                        .anyMatch(entry -> option(entry).equals(s))).toList();
+        if (appearance.size() > 1 || !appearance.isEmpty() && options.contains("--form")
+                || captures.size() > 1 || !captures.isEmpty() && !automated || automated && options.contains("--form")
                 || captures.stream().anyMatch(s -> !List.of("--capture=disabled", "--capture=internal",
                         "--capture=external").contains(s)) || overrides.size() > 1 || options.contains("--form") && (options.contains("--http") || options.contains("--mouse"))
                 || options.stream().anyMatch(arg -> !arg.equals("--ascii") && !arg.equals("--http")
                         && !arg.equals("--mouse") && !arg.equals("--form") && !arg.equals("--automation")
-                        && !captures.contains(arg) && !colors.containsKey(arg))) {
+                        && !appearance.contains(arg) && !captures.contains(arg) && !colors.containsKey(arg))) {
             System.err.println("Usage: Example [--ascii] [--http|--form] [--mouse] [--mono|--16|--256|--rgb] "
-                    + "[--automation [--capture=disabled|internal|external]]");
+                    + "[" + String.join("|", Workbench.CATALOGUE.entries().stream().map(Example::option).toList())
+                    + "|--legacy] [--automation [--capture=disabled|internal|external]]");
             System.exit(2);
         }
         Palette palette = overrides.isEmpty() ? Palette.ANSI256 : colors.get(overrides.getFirst());
@@ -100,6 +108,10 @@ public final class Example {
         if (status != 0) {
             System.exit(status);
         }
+    }
+
+    private static String option(ThemeCatalogue.Entry entry) {
+        return "--" + entry.id().replaceAll("([a-z])([A-Z])", "$1-$2").toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
@@ -147,7 +159,11 @@ public final class Example {
             } else {
                 try (Loopback loopback = options.contains("--http") ? new Loopback() : null;
                      Resources resources = new Resources("fixture")) {
-                    try (Root root = new Workbench(resources, loopback, palette == Palette.MONO).root()) {
+                    boolean modern = !options.contains("--legacy");
+                    var workbench = new Workbench(resources, loopback, palette == Palette.MONO, modern);
+                    try (Root root = workbench.root()) {
+                        Workbench.CATALOGUE.entries().stream().filter(entry -> options.contains(option(entry)))
+                                .findFirst().ifPresent(workbench::applyTheme);
                         if (automated) {
                             stage = "run automation";
                             Automation.Capture policy = options.contains("--capture=external") ? Automation.Capture.EXTERNAL

@@ -73,11 +73,175 @@ import java.util.regex.Pattern;
  * The owning UI thread must perform all style resolution.
  */
 public final class Theme {
+    /**
+     * Creates a fresh modern dark theme for the calling UI thread.
+     *
+     * @return dark workspace, window and control styles
+     */
+    public static Theme modernDark() {
+        return modern("Modern Dark", """
+                :root {
+                    --workspace: #111B2B; --paper: #263445; --ink: #F1F4F7; --edge: #81C3C9;
+                    --title: #086B73; --inactive: #46546A; --control: #101D2A; --entry: #C6F6FB;
+                    --accent: #6FE4D7; --hold: #4B4052; --quiet: #303943; --muted: #B5C4D1;
+                    --command: #364F6A; --action: #FFCC66; --actionInk: #302008;
+                    --list: #1B2939; --selection: #135D53; --preview: #654516;
+                    --menu: #324255; --bar: #192D3E; --warning: #FFD787; --error: #FF9B95;
+                    --errorBg: #582D38; --rule: #8AA2B6; --focus: #12474F; --aside: #1D2E3D
+                }
+                """);
+    }
+
+    /**
+     * Creates the light modern workspace.
+     *
+     * @return light workspace, window and control styles
+     */
+    public static Theme modernLight() {
+        return modern("Modern Light", """
+                :root {
+                    --workspace: #F5F7FA; --paper: #FFFCF5; --ink: #18283B; --edge: #136779;
+                    --title: #155B76; --inactive: #566578; --control: #E1F1FA; --entry: #102E45;
+                    --accent: #006E62; --hold: #EFE6F4; --quiet: #E2E5E8; --muted: #303B42;
+                    --command: #D1E1EC; --action: #FFCE63; --actionInk: #332208;
+                    --list: #FFFFFF; --selection: #C0EADB; --preview: #FFE5AA;
+                    --menu: #D4E1EA; --bar: #D7EBE8; --warning: #815000; --error: #922936;
+                    --errorBg: #FFE1E0; --rule: #486679; --focus: #C5EBEE; --aside: #E7EDF2
+                }
+                """);
+    }
+
+    private static Theme modern(String name, String colors) {
+        // Resolve focus on the active semantic role. Structural surfaces retain their base ink.
+        return new Theme(colors + """
+                :root { background-color: var(--workspace); color: var(--ink) }
+                split { separation: none }
+                .panes { separation: auto }
+                .side { background-color: var(--aside) }
+                .info { background-color: var(--aside) }
+                .bar { color: var(--accent); font-weight: bold }
+                .track { color: var(--muted) }
+                .displayLabel:disabled { color: var(--muted); background-color: var(--quiet); dim: false }
+                .secondaryBar { color: var(--warning) }
+                .displayLabel { color: var(--muted) }
+                .syntaxKeyword { color: var(--accent); font-weight: bold }
+                .syntaxNumber { color: var(--warning) }
+                .syntaxString { color: var(--edge) }
+                .syntaxComment { color: var(--muted) }
+                .displayError { color: var(--error); background-color: var(--errorBg); font-weight: bold }
+                .header { background-color: var(--bar); font-weight: bold }
+                .menubar { background-color: var(--menu); font-weight: bold }
+                .system { background-color: var(--action); color: var(--actionInk); font-weight: bold }
+                .footer { background-color: var(--bar) }
+                .clock { color: var(--accent); font-weight: bold }
+                .statusHint { color: var(--accent); font-weight: bold }
+                .shortcutKey { background-color: var(--action); color: var(--actionInk); font-weight: bold }
+                .shortcutCaption { color: var(--ink) }
+                .window { background-color: var(--paper); border-style: line; border-color: var(--edge) }
+                .dialog { background-color: var(--paper); border-style: line; border-color: var(--edge) }
+                .formSurface { background-color: var(--paper); border-style: line; border-color: var(--edge) }
+                .window:selected { color: var(--ink); border-color: var(--edge); font-weight: normal }
+                .window:disabled { color: var(--ink); border-color: var(--rule); dim: false }
+                .windowTitle { font-weight: bold; color: white; background-color: var(--title) }
+                .windowTitle:disabled { background-color: var(--inactive); color: white; dim: false; font-weight: normal }
+                .windowFooter:disabled { color: var(--muted); dim: false }
+                .windowFooter:selected { color: var(--accent) }
+                .windowTitle:selected { color: white }
+                .frameControl:selected { color: white }
+                .frameControl:disabled { color: white; dim: false }
+                .windowClose:selected { color: #FFE1A8 }
+                .windowFooter { color: var(--rule); dim: false }
+                .popup { background-color: var(--list); color: var(--ink); border-color: var(--edge) }
+                .menuItem:disabled { color: var(--muted); dim: false }
+                .fieldLabel:disabled { color: var(--muted); dim: false }
+                .fieldLabel:readOnly { color: var(--ink); dim: false }
+                .memo:readOnly { background-color: var(--hold); color: var(--ink); dim: false }
+                .memo:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .shortcut:disabled { color: var(--muted); dim: false }
+                .shortcutCaption:disabled { color: var(--muted); dim: false }
+                .button:pressed { background-color: var(--action); color: var(--actionInk) }
+                .monoFocus:focus { reverse: true }
+                .option { color: var(--ink) }
+                .optionPreview { background-color: var(--preview); color: var(--ink); font-weight: bold }
+                .status { background-color: var(--aside); color: var(--ink) }
+                .notice { color: var(--accent) }
+                .comboPopup { border-style: line; border-color: var(--edge) }
+                .menuItem:focus { background-color: var(--preview); color: var(--ink); font-weight: bold }
+                .option:focus { background-color: var(--preview); color: var(--ink); font-weight: bold }
+                .menuHint { color: var(--rule) }
+                .menuHint:focus { color: var(--ink) }
+                .menuSeparator { color: var(--rule) }
+                .option:selected { background-color: var(--selection); color: var(--ink); font-weight: bold }
+                .option:focus:selected { background-color: var(--selection); color: var(--ink); font-weight: bold }
+                .fieldValue { background-color: var(--control); color: var(--entry) }
+                .fieldPlaceholder { background-color: var(--control); color: var(--muted) }
+                .memo { background-color: var(--control); color: var(--entry) }
+                .fieldValue.part:focus { background-color: var(--focus); color: var(--entry); font-weight: bold }
+                .memo.part:focus { background-color: var(--focus); color: var(--entry) }
+                .fieldValue:readOnly { background-color: var(--hold); color: var(--ink); dim: false }
+                .fieldPlaceholder:readOnly { background-color: var(--hold); color: var(--ink); dim: false }
+                .fieldValue:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .fieldPlaceholder:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .option:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .fieldLabel { font-weight: bold }
+                .fieldError { background-color: var(--errorBg); color: var(--error); font-weight: bold }
+                .comboArrow { background-color: var(--command); color: var(--ink); font-weight: bold }
+                .comboArrow:focus { background-color: var(--action); color: var(--actionInk) }
+                .checkMark { color: var(--accent); font-weight: bold }
+                .radioMark { color: var(--accent); font-weight: bold }
+                .toggleTrack { background-color: var(--quiet); color: var(--ink) }
+                .toggleTrack:selected { background-color: var(--selection); color: var(--ink) }
+                .toggleTrack:focus { background-color: var(--preview); color: var(--ink) }
+                .toggleTrack:disabled { background-color: var(--quiet); color: var(--muted) }
+                .toggleKnob { color: var(--accent); font-weight: bold }
+                .sliderTrack { color: var(--rule) }
+                .sliderFill { color: var(--accent); font-weight: bold }
+                .sliderHandle { color: var(--accent); font-weight: bold }
+                .scrollTrack { background-color: var(--aside); color: var(--rule) }
+                .scrollThumb { color: var(--accent); font-weight: bold }
+                .today { color: var(--accent); font-weight: bold }
+                .tableHeader { background-color: var(--menu); color: var(--ink); font-weight: bold }
+                .tableHeader:focus { color: var(--accent) }
+                .record { color: var(--ink); font-weight: normal }
+                .record.optionPreview { background-color: var(--preview); color: var(--ink); font-weight: bold }
+                .record:focus { background-color: var(--preview); color: var(--ink); font-weight: bold }
+                .record:selected { background-color: var(--selection); color: var(--ink); font-weight: bold }
+                .record:focus:selected { background-color: var(--selection); color: var(--ink); font-weight: bold }
+                .record:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .tableHeader:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .tab:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .tab:focus:selected { background-color: var(--preview); color: var(--ink) }
+                .scrollThumb:focus { color: var(--ink) }
+                .scrollThumb:disabled { color: var(--muted); dim: false }
+                .scrollTrack:disabled { color: var(--muted); dim: false }
+                .treeConnector { color: var(--accent) }
+                .button { background-color: var(--command); color: var(--ink); font-weight: bold }
+                .button:default { background-color: var(--action); color: var(--actionInk); font-weight: bold }
+                .primary { background-color: var(--action); color: var(--actionInk); font-weight: bold }
+                .button:focus { background-color: var(--selection); color: var(--ink) }
+                .button:focus:default { background-color: var(--action); color: var(--actionInk) }
+                .button:disabled { background-color: var(--quiet); color: var(--muted); dim: false }
+                .tertiary { background-color: transparent; color: var(--accent) }
+                .destructive { background-color: var(--errorBg); color: var(--error) }
+                .tab { background-color: var(--menu); color: var(--ink) }
+                .tab:selected { background-color: var(--selection); color: var(--ink) }
+                :selected { font-weight: bold; color: var(--accent) }
+                :focus:selected { font-weight: bold }
+                :readOnly { dim: true }
+                :default { font-weight: bold }
+                :pressed { reverse: true }
+                :loading { color: var(--warning) }
+                :stale { color: var(--warning); dim: true }
+                :error { color: var(--error); font-weight: bold }
+                :disabled { dim: true }
+                """, name);
+    }
+
     private static final String NAME = "[a-zA-Z][a-zA-Z0-9_-]*";
     private static final Pattern PART = Pattern.compile("([.#:]?)(" + NAME + ")");
     private static final Pattern VARIABLE = Pattern.compile("var\\((--" + NAME + ")\\)");
     private static final Set<String> STATES = Set.of("focus", "selected", "disabled",
-            "loading", "error", "stale", "pressed");
+            "loading", "error", "stale", "pressed", "readOnly", "default");
     private static final Set<String> GEOMETRY = Set.of("padding", "gap", "separation", "border-style", "shadow");
     private static final Map<String, Integer> COLORS = Map.of(
             "default", -1, "black", 0, "white", 0xffffff, "red", 0xff0000,
@@ -213,6 +377,22 @@ public final class Theme {
      * @throws NullPointerException if the stylesheet is null
      */
     public Theme(String css) {
+        this(css, "");
+    }
+
+    private final String name;
+
+    /**
+     * Identifies a built-in skin independently of its glyph catalogue.
+     *
+     * @return the built-in display name or an empty string for custom CSS
+     */
+    public String name() {
+        return name;
+    }
+
+    private Theme(String css, String name) {
+        this.name = name;
         if (css.length() > 16384 || css.getBytes(StandardCharsets.UTF_8).length > 16384) {
             throw new IllegalArgumentException("Theme exceeds 16384 bytes");
         }

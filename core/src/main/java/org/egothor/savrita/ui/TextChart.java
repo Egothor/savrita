@@ -90,7 +90,122 @@ public class TextChart implements View {
         MIRROR
     }
 
+    /**
+     * Groups changes to stored samples and chart configuration. Supplier-backed readings remain under the
+     * control of their model.
+     */
+    public sealed interface Change permits DataChanged, ValueChanged, RenderModeChanged, AxesChanged, FormatChanged {}
+    /**
+     * Series metadata with half-open changed interval.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param generation series revision
+     * @param series one-based series index
+     * @param previousCount prior sample count
+     * @param count current sample count
+     * @param from first changed index
+     * @param to exclusive end of change
+     */
+    public record DataChanged(Observation.Target target, Observation.Cause cause, long generation,
+                              int series, int previousCount, int count, int from, int to) implements Change {}
+    /**
+     * Stored percentage transition.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param previous prior state
+     * @param current resulting state
+     */
+    public record ValueChanged(Observation.Target target, Observation.Cause cause, int previous, int current)
+            implements Change {}
+    /**
+     * Explicit raster preference.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param braille requested raster preference
+     */
+    public record RenderModeChanged(Observation.Target target, Observation.Cause cause, boolean braille)
+            implements Change {}
+    /**
+     * Endpoint labels changed.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param start first label
+     * @param end last label
+     */
+    public record AxesChanged(Observation.Target target, Observation.Cause cause, String start, String end)
+            implements Change {}
+    /**
+     * Gauge format transition.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param previous prior state
+     * @param current resulting state
+     */
+    public record FormatChanged(Observation.Target target, Observation.Cause cause, GaugeFormat previous,
+                                GaugeFormat current) implements Change {}
+
+    final DisplayEvents<Change> events = new DisplayEvents<>();
+    private long generation;
+    private boolean braille;
+    private Braille raster;
+    private int rasterWidth;
+    private int rasterHeight;
+    private int[] projectedX;
+    private int[] projectedY;
+    private int projectedWidth;
+    private int projectedHeight;
     private final Kind kind;
+
+    /**
+     * Observes actual changes without replay until removal or retirement.
+     * Updates describe only changed samples or presentation settings. Invalid input is rejected before
+     * mutation. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer
+     * @return removable subscription
+     */
+    public Observation.Subscription observeChart(java.util.function.Consumer<Change> listener) {
+        return events.subscribe(listener);
+    }
+
+    /**
+     * Selects a two-by-four dot grid for line or scatter on detailed profiles.
+     * Both kinds accept one series. Coincident points share a dot without recording
+     * multiplicity. A cell uses one foreground for all its dots. Restricted profiles
+     * use the ordinary cell plot.
+     *
+     * @param enabled true to prefer Braille
+     * @return this chart
+     * @throws IllegalStateException for other chart kinds
+     */
+    public TextChart braille(boolean enabled) {
+        requirePlot();
+        if (braille != enabled) {
+            events.mutation();
+            braille = enabled;
+            invalidate.run();
+            events.emit(new RenderModeChanged(events.target(), events.cause(), enabled));
+        }
+        return this;
+    }
+
+    @Override public void close() {
+        events.retire();
+        invalidate = () -> {};
+        raster = null;
+        rasterWidth = 0;
+    }
+
+    private void requirePlot() {
+        if (kind != Kind.LINE && kind != Kind.SCATTER) {
+            throw new IllegalStateException("Expected line or scatter");
+        }
+    }
     private GaugeFormat gaugeFormat = new GaugeFormat(GaugeFormat.BEFORE, GaugeFormat.Style.BLOCKS);
     private int[] first;
     private String startLabel;
@@ -122,8 +237,14 @@ public class TextChart implements View {
         if (kind != Kind.GAUGE) {
             throw new IllegalStateException("Expected a gauge");
         }
-        gaugeFormat = Objects.requireNonNull(format);
-        invalidate.run();
+        Objects.requireNonNull(format);
+        if (!gaugeFormat.sameAs(format)) {
+            events.mutation();
+            GaugeFormat previous = gaugeFormat;
+            gaugeFormat = format;
+            invalidate.run();
+            events.emit(new FormatChanged(events.target(), events.cause(), previous, format));
+        }
     }
 
     /**
@@ -137,8 +258,7 @@ public class TextChart implements View {
         if (kind == Kind.GAUGE && samples.length != 1) {
             throw new IllegalArgumentException("Expected one gauge value");
         }
-        first = checked(samples);
-        invalidate.run();
+        replace(samples, false);
     }
 
     /**
@@ -153,8 +273,37 @@ public class TextChart implements View {
         if (kind != Kind.DUAL && kind != Kind.MIRROR) {
             throw new IllegalStateException("Expected dual or mirrored chart");
         }
-        second = checked(samples);
+        replace(samples, true);
+    }
+
+    private void replace(int[] samples, boolean secondary) {
+        int[] previous = secondary ? second : first;
+        if (previous != null && Arrays.equals(previous, samples)) {
+            return;
+        }
+        int[] next = checked(samples);
+        events.mutation();
+        if (secondary) {
+            second = next;
+        } else {
+            first = next;
+        }
+        rasterWidth = 0;
+        projectedWidth = 0;
+        generation++;
         invalidate.run();
+        if (kind == Kind.GAUGE && previous != null) {
+            events.emit(new ValueChanged(events.target(), events.cause(), previous[0], next[0]));
+        } else if (kind != Kind.GAUGE) {
+            int count = previous == null ? 0 : previous.length;
+            int from = previous == null ? 0 : Arrays.mismatch(previous, next);
+            int to = Math.max(count, next.length);
+            while (count == next.length && to > from && previous[to - 1] == next[to - 1]) {
+                to--;
+            }
+            events.emit(new DataChanged(events.target(), events.cause(), generation, secondary ? 2 : 1,
+                    count, next.length, from, to));
+        }
     }
 
     /**
@@ -169,14 +318,16 @@ public class TextChart implements View {
      * @throws NullPointerException for a null label
      */
     public TextChart axes(String start, String end) {
-        if (kind != Kind.LINE && kind != Kind.SCATTER) {
-            throw new IllegalStateException("Expected line or scatter");
-        }
+        requirePlot();
         checkLabel(start);
         checkLabel(end);
-        startLabel = start;
-        endLabel = end;
-        invalidate.run();
+        if (!start.equals(startLabel) || !end.equals(endLabel)) {
+            events.mutation();
+            startLabel = start;
+            endLabel = end;
+            invalidate.run();
+            events.emit(new AxesChanged(events.target(), events.cause(), start, end));
+        }
         return this;
     }
 
@@ -231,8 +382,12 @@ public class TextChart implements View {
                     }
                     int value = first[row];
                     canvas.text(row, String.format(java.util.Locale.ROOT, "%3d%% ", value));
+                    if (!canvas.legacy()) {
+                        GaugeFormat.track(canvas, row, 5, width, value, GaugeFormat.Style.BLOCKS);
+                        continue;
+                    }
                     int filled = width * value / 100;
-                    canvas.strip(row, 5, filled, "bar", "").text(0, "#".repeat(filled));
+                    canvas.display(row, 5, filled, "bar").text(0, "#".repeat(filled));
                     canvas.text(row, 5 + filled, ".".repeat(width - filled));
                 }
             }
@@ -248,36 +403,76 @@ public class TextChart implements View {
     }
 
     private void columns(Canvas canvas) {
-        int height = canvas.box().height();
-        int width = Math.min(canvas.box().width(), Math.max(first.length, second == null ? 0 : second.length));
+        int height = canvas.legacy() ? canvas.box().height() : canvas.plotHeight();
+        int count = Math.max(first.length, second == null ? 0 : second.length);
+        int width = Math.min(canvas.box().width(), count);
         boolean mirror = kind == Kind.MIRROR;
         int capacity = mirror ? height == 2 ? 1 : (height - 1) / 2 : height;
         int baseline = mirror ? height / 2 : height;
         if (mirror && height != 2 && canvas.visible(baseline, 0, width)) {
-            canvas.text(baseline, canvas.rule().repeat(width));
+            canvas.repeat(baseline, 0, width, canvas.rule());
         }
         for (int x = 0; x < width; x++) {
-            if (x < first.length) {
-                column(canvas, x, baseline - 1, capacity, first[x], true);
+            int index = canvas.legacy() ? x : Quantize.project(x, width, count - 1);
+            if (index < first.length) {
+                column(canvas, x, baseline - 1, capacity, first[index], true);
             }
-            if (second != null && x < second.length) {
-                column(canvas, x, height == 2 ? 1 : baseline + 1, capacity, second[x], false);
+            if (second != null && index < second.length) {
+                column(canvas, x, height == 2 ? 1 : baseline + 1, capacity, second[index], false);
             }
         }
     }
 
     private static void column(Canvas canvas, int x, int start, int capacity, int percent, boolean up) {
+        if (!canvas.legacy()) {
+            int resolution = canvas.detailed() ? (up ? 8 : 2) : 1;
+            int units = Quantize.scale(percent, capacity * resolution);
+            for (int i = 0; i * resolution < units; i++) {
+                int row = up ? start - i : start + i;
+                if (canvas.visible(row, x, 1)) {
+                    int level = Math.min(resolution, units - i * resolution);
+                    String symbol = up ? canvas.glyph(Quantize.VERTICAL.get(level * 8 / resolution - 1))
+                            : level == 1 ? canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.UPPER_HALF)
+                            : canvas.color() && canvas.detailed() ? "█" : "+";
+                    canvas.display(row, x, 1, up ? "bar" : "secondaryBar").text(0, symbol);
+                }
+            }
+            return;
+        }
         int filled = (capacity * percent + 99) / 100;
         String glyph = canvas.ascii() ? up ? "#" : "+" : "█";
         for (int i = 0; i < filled; i++) {
             int row = up ? start - i : start + i;
             if (canvas.visible(row, x, 1)) {
-                canvas.strip(row, x, 1, up ? "bar" : "secondaryBar", "").text(0, glyph);
+                canvas.display(row, x, 1, up ? "bar" : "secondaryBar").text(0, glyph);
             }
         }
     }
 
-    private static void trend(Canvas canvas, int[] samples, int row) {
+    private void trend(Canvas canvas, int[] samples, int row) {
+        if (!canvas.legacy()) {
+            boolean legend = kind == Kind.DUAL && canvas.box().width() >= 3;
+            if (legend) {
+                canvas.text(row, row == 0 ? "A " : "B ");
+            }
+            int offset = legend ? 2 : 0;
+            int extent = Math.max(first.length, second == null ? 0 : second.length);
+            int count = Math.min(extent, canvas.box().width() - offset);
+            if (canvas.visible(row, offset, count)) {
+                StringBuilder line = new StringBuilder();
+                for (int i = 0; i < count; i++) {
+                    int index = Quantize.project(i, count, extent - 1);
+                    if (index >= samples.length) {
+                        break;
+                    }
+                    int level = Quantize.scale(samples[index], 7);
+                    line.append(canvas.detailed() ? canvas.glyph(Quantize.VERTICAL.get(level))
+                            : "._-~^*#@".charAt(level));
+                }
+                canvas.display(row, offset, count, row == 0 ? "bar" : "secondaryBar").text(0, line.toString());
+            }
+            return;
+        }
         String levels = canvas.ascii() ? "._-~^*#@" : "▁▂▃▄▅▆▇█";
         for (int i = 0; i < Math.min(samples.length, canvas.box().width()); i++) {
             if (canvas.visible(row, i, 1)) {
@@ -287,28 +482,40 @@ public class TextChart implements View {
     }
 
     private void plot(Canvas canvas) {
-        int height = canvas.box().height();
-        int width = canvas.box().width();
+        int height = canvas.legacy() ? canvas.box().height() : canvas.plotHeight();
+        int width = canvas.legacy() ? canvas.box().width() : canvas.plotWidth();
         int left = 0;
-        if (startLabel != null && height >= 5 && width >= 5 + minimumPlotWidth()) {
+        if (startLabel != null && height >= 5 && width >= 5 + minimumPlotWidth(canvas.legacy())) {
             left = 5;
             height -= 2;
             width -= left;
             drawAxes(canvas, height, width);
         }
-        int count = Math.min(first.length, width);
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        if (braille && canvas.detailed()) {
+            dots(canvas, left, width, height);
+            return;
+        }
+        int count = canvas.legacy() ? Math.min(first.length, width) : first.length;
+        if (!canvas.legacy()) {
+            project(width, height);
+        }
         int previous = 0;
         int previousX = 0;
         for (int index = 0; index < count; index++) {
-            int x = left + (left == 0 || count == 1 ? index : (int) ((long) index * (width - 1) / (count - 1)));
-            int y = (int) ((long) (height - 1) * (100 - first[index]) / 100);
+            int x = !canvas.legacy() ? left + projectedX[index]
+                    : left + (left == 0 || count == 1 ? index : (int) ((long) index * (width - 1) / (count - 1)));
+            int y = !canvas.legacy() ? projectedY[index]
+                    : (int) ((long) (height - 1) * (100 - first[index]) / 100);
             if (kind == Kind.LINE && index > 0) {
                 for (int column = previousX + 1; column < x; column++) {
                     if (canvas.visible(previous, column, 1)) {
                         canvas.text(previous, column, canvas.rule());
                     }
                 }
-                if (y != previous && canvas.visible(previous, x, 1)) {
+                if (x != previousX && y != previous && canvas.visible(previous, x, 1)) {
                     canvas.text(previous, x, "+");
                 }
                 for (int row = Math.min(previous, y) + 1; row < Math.max(previous, y); row++) {
@@ -318,16 +525,88 @@ public class TextChart implements View {
                 }
             }
             if (canvas.visible(y, x, 1)) {
-                canvas.text(y, x, "*");
+                if (canvas.legacy()) {
+                    canvas.text(y, x, "*");
+                } else {
+                    canvas.display(y, x, 1, "bar").text(0, "*");
+                }
             }
             previous = y;
             previousX = x;
         }
     }
 
-    private int minimumPlotWidth() {
+    private int minimumPlotWidth(boolean legacy) {
         int labels = first.length == 1 ? startLabel.length() : startLabel.length() + endLabel.length() + 1;
-        return Math.max(first.length, labels);
+        return legacy ? Math.max(first.length, labels) : labels;
+    }
+
+    private void project(int width, int height) {
+        if (projectedWidth == width && projectedHeight == height) {
+            return;
+        }
+        if (projectedX == null || projectedX.length < first.length) {
+            projectedX = new int[first.length];
+            projectedY = new int[first.length];
+        }
+        for (int index = 0; index < first.length; index++) {
+            projectedX[index] = Quantize.project(index, first.length, width - 1);
+            projectedY[index] = Quantize.scale(100 - first[index], height - 1);
+        }
+        projectedWidth = width;
+        projectedHeight = height;
+    }
+
+    private void dots(Canvas canvas, int left, int width, int height) {
+        if (rasterWidth != width || rasterHeight != height) {
+            if (raster == null) {
+                raster = new Braille();
+            }
+            raster.reset(width, height);
+            rasterWidth = width;
+            rasterHeight = height;
+            project(width * 2, height * 4);
+            if (kind == Kind.LINE) {
+                connectColumns();
+            } else {
+                for (int index = 0; index < first.length; index++) {
+                    raster.point(projectedX[index], projectedY[index]);
+                }
+            }
+        }
+        for (int row = 0; row < height; row++) {
+            if (canvas.visible(row, left, width)) {
+                Canvas strip = canvas.display(row, left, width, "bar");
+                for (int column = 0; column < width; column++) {
+                    String glyph = raster.glyph(column, row);
+                    if (glyph.charAt(0) != 0x2800 && strip.visible(0, column, 1)) {
+                        strip.text(0, column, glyph);
+                    }
+                }
+            }
+        }
+    }
+
+    // Consecutive samples sharing an x coordinate cover one continuous
+    // vertical interval. Preserve its extrema and the entry and exit points.
+    private void connectColumns() {
+        int start = 0;
+        while (start < first.length) {
+            int x = projectedX[start];
+            int low = projectedY[start];
+            int high = low;
+            if (start > 0) {
+                raster.segment(projectedX[start - 1], projectedY[start - 1], x, low);
+            }
+            int next = start + 1;
+            while (next < first.length && projectedX[next] == x) {
+                low = Math.min(low, projectedY[next]);
+                high = Math.max(high, projectedY[next]);
+                next++;
+            }
+            raster.segment(x, low, x, high);
+            start = next;
+        }
     }
 
     private void drawAxes(Canvas canvas, int height, int width) {
@@ -339,12 +618,7 @@ public class TextChart implements View {
         canvas.text(0, "100%");
         canvas.text(height - 1, "  0%");
         canvas.text(height, 4, "+");
-        for (int column = 0; column < width; column += 4096) {
-            int length = Math.min(4096, width - column);
-            if (canvas.visible(height, 5 + column, length)) {
-                canvas.text(height, 5 + column, canvas.rule().repeat(length));
-            }
-        }
+        canvas.repeat(height, 5, width, canvas.rule());
         canvas.text(height + 1, 5, startLabel);
         if (first.length > 1) {
             canvas.text(height + 1, 5 + width - endLabel.length(), endLabel);

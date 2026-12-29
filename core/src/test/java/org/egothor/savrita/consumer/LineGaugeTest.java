@@ -107,6 +107,14 @@ class LineGaugeTest {
     }
 
     @Test
+    void parsesAdjacentTokensAndChecksTheFirstCharacterAfterEachToken() {
+        var format = new GaugeFormat("%%%1$3d%%[%2$s]%%", GaugeFormat.Style.HASH);
+        assertEquals("% 65%[######....]%", row(Controls.progress(() -> 65, format), 18, true));
+        assertThrows(IllegalArgumentException.class, () -> new GaugeFormat("%s%d\n", GaugeFormat.Style.HASH));
+        assertThrows(IllegalArgumentException.class, () -> new GaugeFormat("%s%d%q", GaugeFormat.Style.HASH));
+    }
+
+    @Test
     void rejectsInvalidFormatsBeforePainting() {
         for (String pattern : new String[]{"%d", "%s", "%d %d %s", "%s %s %d", "%2$d %1$s",
                 "%9999d %s", "%d %s %", "%d %s %n", "%d\n%s"}) {

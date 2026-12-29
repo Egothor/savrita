@@ -43,6 +43,50 @@ import org.egothor.savrita.terminal.Screen.Key;
  * Supply presentation-safe text. The widget never inspects exceptions.
  */
 public final class ErrorDisplay implements View, ScrollBar.Model {
+    /**
+     * Disclosure transition without diagnostic contents.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param expanded whether details are open
+     */
+    public record DetailsChanged(Observation.Target target, Observation.Cause cause, boolean expanded) {}
+
+    final DisplayEvents<DetailsChanged> events = new DisplayEvents<>();
+    private boolean modern;
+    private int header;
+
+    /**
+     * Observes actual disclosure changes without replay.
+     * Disclosure reports the resulting expansion flag. The diagnostic body is excluded. Close the
+     * registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer
+     * @return removable subscription
+     */
+    public Observation.Subscription observeDetails(java.util.function.Consumer<DetailsChanged> listener) {
+        return events.subscribe(listener);
+    }
+
+    /**
+     * Exposes the diagnostic body viewport for linked bars.
+     *
+     * @return shared observable model
+     */
+    public ScrollBar.ObservableModel observableModel() {
+        return body.observableModel();
+    }
+
+    void presentation(boolean modern, boolean ascii) {
+        this.modern = modern;
+        body.asciiLayout(ascii);
+    }
+
+    @Override public void close() {
+        body.close();
+        events.retire();
+    }
+
     private final String summary;
     private final String details;
     private final Paragraph body;
@@ -63,6 +107,7 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
         this.summary = summary;
         this.details = details;
         body = new Paragraph(summary);
+        events.include(body.events);
     }
 
     /**
@@ -81,8 +126,15 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
      */
     public void expanded(boolean expanded) {
         if (this.expanded != expanded) {
-            this.expanded = expanded;
-            body.value(expanded ? details : summary);
+            var prior = events.begin(events.cause());
+            try {
+                this.expanded = expanded;
+                body.value(expanded ? details : summary);
+                body.position(0);
+                events.emit(new DetailsChanged(events.target(), events.cause(), expanded));
+            } finally {
+                events.end(prior);
+            }
         }
     }
 
@@ -103,7 +155,8 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
      */
     @Override
     public void update(Rect box) {
-        body.update(box);
+        header = modern && box.height() > 1 ? 1 : 0;
+        body.update(box.below(header));
     }
 
     /**
@@ -133,7 +186,16 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
      */
     @Override
     public void paint(Canvas canvas) {
-        body.paint(canvas);
+        if (header != 0) {
+            var marker = expanded ? org.egothor.savrita.render.GlyphSet.Role.COLLAPSE
+                    : org.egothor.savrita.render.GlyphSet.Role.EXPAND;
+            String title = canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.STATUS_ERROR)
+                    + " Error  " + canvas.glyph(marker) + " Details";
+            canvas.display(0, 0, canvas.box().width(), "displayError").text(0, title);
+            body.paint(canvas.below(header));
+        } else {
+            body.paint(canvas);
+        }
     }
 
     /**
@@ -145,7 +207,12 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
     @Override
     public boolean handle(Input input) {
         if (input.key() == Key.ENTER) {
-            expanded(!expanded);
+            var prior = events.begin(Observation.Cause.KEYBOARD);
+            try {
+                expanded(!expanded);
+            } finally {
+                events.end(prior);
+            }
             return true;
         }
         return body.handle(input);

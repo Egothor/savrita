@@ -104,6 +104,8 @@ class LiveBindingsTest {
             shared.remove(ACTIVE);
             assertFalse(active.checked());
             assertEquals("Initial", caption.value());
+            var changes = new java.util.ArrayList<Observation.TextChange>();
+            caption.textChanges().observeText(changes::add);
             assertEquals("Initial", latest);
             assertEquals(1, calls);
             paint(root);
@@ -127,6 +129,7 @@ class LiveBindingsTest {
             assertEquals(2, calls);
             assertEquals("base", root.focused());
             shared.remove(TITLE);
+            assertEquals(Observation.Cause.BINDING, changes.getFirst().cause());
             assertNull(latest);
             assertEquals("", caption.value());
             window.close();

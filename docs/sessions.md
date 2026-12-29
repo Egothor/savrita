@@ -11,7 +11,7 @@ A session owns the input loop, the screen lease and presentation. Create the vie
 | `Session.run(timedScreen, resources, view)` | A root with reads, writes or posted updates | View, resources, then screen |
 | `new Automation(profile, resources, view, permission)` | In-memory interaction | View, optional resources, then virtual screen |
 
-The interactive overloads block until quit or failure. The driver in [automation](automation.md) presents the first frame during construction and then waits for explicit operations.
+The interactive overloads block until quit or failure. Application routes user quit through its policy. A low-level Session retains direct quit. EOF and terminal failure close the session without waiting for a decision. A focused confidential field requires Screen.Confidential before the next read. The driver in [automation](automation.md) presents the first frame during construction and then waits for explicit operations.
 
 ```java
 try (Resources resources = new Resources("operator")) {
@@ -29,7 +29,9 @@ Here `buildRoot` is the application's factory. It must use the supplied controll
 flowchart TD
     Start[Read the screen profile] --> Present[Update layout and paint]
     Present --> Emit[Write changed runs and flush]
-    Emit --> Wait[Wait for input, a wake-up or a deadline]
+    Emit --> ExitCheck{Root requested exit?}
+    ExitCheck -->|Yes| Close
+    ExitCheck -->|No| Wait[Wait for input, a wake-up or a deadline]
     Wait --> Advance[Advance resources on the owner thread]
     Advance --> Event{Input kind}
     Event -->|Quit| Close[Close view, resources and screen]
@@ -38,7 +40,7 @@ flowchart TD
     Handle --> Present
     Event -->|No event| Check{Redraw due?}
     Check -->|Yes| Present
-    Check -->|No| Wait
+    Check -->|No| ExitCheck
 ```
 
 The renderer keeps the last successfully presented frame. Unchanged runs need no output. A resize or failed write invalidates that baseline. A custom transport should preserve the screen profile until it reports a resize.
@@ -48,6 +50,8 @@ A wakeable screen can wait indefinitely when no work is pending. A posted update
 ## Choose a terminal profile
 
 The JLine adapter uses the Linux `exec` provider. It checks system input and output, accepts `xterm` or `xterm-256color` and verifies the required full-screen capabilities. It enters raw mode, switches to the alternate screen, hides the cursor and enables bracketed paste. Normal release resets the terminal modes, restores the cursor and closes the lease.
+
+Qualification covered Linux PTYs with `xterm-256color` and a UTF-8 locale. Other operating systems remain unverified. Use a monospaced font that renders the selected symbols at their expected cell widths. Check box drawing, wide characters and Braille in the actual emulator. Select ASCII glyphs if the font lacks coverage. Color depth and glyph repertoire are independent.
 
 The terminal advertises its physical dimensions. Savrita reserves the last column to prevent wrap. A 100 × 25 physical terminal provides 99 × 25 usable cells. Profiles require positive dimensions and at most 65,536 usable cells. A root can declare a larger minimum than the current allocation. In that case the session waits for resize or quit rather than passing ordinary input to the view.
 

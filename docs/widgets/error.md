@@ -25,3 +25,27 @@ Select the report and press Enter to alternate between summary and details. Use 
 Press Enter while the report has focus. The details replace the summary. Press Enter again to return to the summary.
 
 ![Expanded report displaying the cause of the failed import](../assets/screens/parts/error-details.webp)
+
+## Presentation and observation
+
+Modern reports reserve a status and disclosure row when at least two rows fit. Enter switches between summary and details and resets the body offset. Use `observeDetails` for disclosure transitions and `observableModel()` for the shared body range. Neither event includes the diagnostic text.
+
+## States, listeners and transitions
+
+Disclosure and scroll position belong to the display. The immutable report body never enters event payloads. A dialog that hosts the display has a separate root disposition. Opening details resets the body position.
+
+**Registration** `ErrorDisplay.observeDetails`, `ScrollBar.ObservableModel.observeRange`, `Root.observeDialogs`. See the exact signatures, event fields and Java examples in [Paragraph and error disclosure](../listeners-displays.md#paragraph-and-error-disclosure), [Scroll bars and linked models](../listeners-displays.md#scroll-bars-and-linked-models), [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Summary --> Details : expand / changed RangeChange then DetailsChanged true
+    Details --> Summary : collapse / changed RangeChange then DetailsChanged false
+```
+
+```mermaid
+stateDiagram-v2
+    Top --> Scrolled : position changes / RangeChange
+    Scrolled --> Top : disclosure resets position / RangeChange before DetailsChanged
+```

@@ -78,7 +78,7 @@ The `label` option on each control defaults to `""`, which uses the component na
 | `@Range` | `int` | Required inclusive `min` and `max`, with `min <= max`. `kind = RangeKind.SPINNER` or `RangeKind.SLIDER`. |
 | `@Choice` | Enum, `Set<EnumType>` or `String` | `kind = ChoiceKind.COMBO`, `maximum = 1`, `source = ""`, `inputs = {}`. |
 
-For `@Input`, `max` must be in the range 1–128. With `required = true`, validation rejects blank values and measures the stripped text. With optional input, a limit below 128 adds a check on the entered text. The default optional limit does not install a separate length rule.
+For `@Input`, `max` must be in the range 1–128. With `required = true`, validation rejects blank values and measures the stripped text. With optional input, a limit below 128 adds a check on the entered text. The default optional limit does not install a separate length rule. The annotation controls validation. To enforce a hard limit on typing, paste and assignment, configure [the field capacity](../widgets/input.md#set-the-editor-capacity) before binding.
 
 An empty `template` omits pattern validation. A nonempty template contains 1–112 printable ASCII characters. Use `A` for an ASCII letter, `#` for a digit and `?` for either. Other characters match literally. The pattern checks the entire raw input before `trim` strips the candidate. For example, `template = "A##"` accepts `R17` and rejects ` R17` even with `trim = true`. Optional input may be empty.
 

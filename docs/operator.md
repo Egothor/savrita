@@ -19,7 +19,7 @@ CP=$(./gradlew -q :terminal:exampleClasspath)
 java -cp "$CP" org.egothor.savrita.example.Example
 ```
 
-The header displays **Local** and the current theme. To compare the loopback HTTP service, quit and repeat the Java command with `--http`. The header now displays **HTTP**. Both modes use generated data. The HTTP service runs inside the example process.
+The workbench starts in Modern Dark. Choose `--modern-light`, `--dark`, `--light`, `--limited` or `--retro` for another theme. Use `--legacy` for the original layout. The header displays **Local** and the current theme. To compare the loopback HTTP service, quit and repeat the Java command with `--http`. The header now displays **HTTP**. Both modes use generated data. The HTTP service runs inside the example process.
 
 | What you see | What to do |
 | --- | --- |
@@ -64,7 +64,7 @@ Press **Ctrl+G** at the base screen. Use **Up** and **Down** to browse the menu,
 | **F9** or **Alt+C** | Open the context menu. Press **Alt+C** again to dismiss an open popup. |
 | **F10** or **Alt+D** | Review a save for the selected record when the command is enabled. |
 
-Use **Alt+Z** to toggle zoom on a window that permits it. Restore the window before moving or resizing it. A modal dialog restricts access to the underlying commands. For a different appearance, choose **Display → Theme** and select **Dark**, **Light**, **Limited** or **Retro**. Explore controls under **Display → Widget gallery**.
+Use **Alt+Z** to toggle zoom on a window that permits it. Restore the window before moving or resizing it. A modal dialog restricts access to the underlying commands. Press **Alt+Y** or click the leading system heading to open the system menu. Choose a theme in **Appearance** or **Display → Theme**. Use **Appearance → Glyph set** to change symbols independently. **Legacy preset** applies Dark and Legacy together. Explore controls under **Display → Widget gallery**.
 
 ## Locate and inspect a record
 

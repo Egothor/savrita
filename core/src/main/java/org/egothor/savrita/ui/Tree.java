@@ -38,6 +38,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen.Input;
 
@@ -70,7 +72,58 @@ public class Tree implements View, ScrollBar.Model {
         }
     }
 
-    private record Row(Item item, int depth, int parent) {}
+    /**
+     * Describes changes to a local outline. Selection and the active node share an identity, while
+     * expansion and viewport changes are independent.
+     */
+    public enum Kind {
+        /**
+         * The active and selected item changed. The active identity also identifies the selection.
+         */
+        SELECTED,
+        /**
+         * A branch opened and exposed descendants. The branch now contributes its visible children to the
+         * outline.
+         */
+        EXPANDED,
+        /**
+         * A branch closed and hid descendants. Hidden descendants remain part of the tree.
+         */
+        COLLAPSED,
+        /**
+         * The visible range changed. The visible interval can change independently of the selected
+         * identity.
+         */
+        VIEWPORT
+    }
+
+    /**
+     * Bounded outline state.
+     *
+     * @param id stable selected item ID
+     * @param expanded whether the selected item is open
+     * @param range visible row count, page and offset
+     */
+    public record State(String id, boolean expanded, ScrollBar.Range range) {}
+
+    /**
+     * An outline change, without labels or descendants.
+     *
+     * @param source observed tree
+     * @param target attachment or null when standalone
+     * @param kind actual transition
+     * @param before prior state
+     * @param after resulting state
+     * @param cause origin of the transition
+     */
+    public record Change(Tree source, Observation.Target target, Kind kind, State before, State after,
+                         Observation.Cause cause) {}
+
+    private record Row(Item item, int depth, int parent, boolean last) {}
+    final ControlEvents events = new ControlEvents();
+    private Delivery.Signal<Change> changes;
+    private Delivery.Signal<ScrollBar.RangeChange> ranges;
+    private ScrollBar.ObservableModel model;
     private final List<Item> roots;
     private final Set<String> expanded = new HashSet<>();
     private final List<Row> rows = new ArrayList<>();
@@ -112,11 +165,86 @@ public class Tree implements View, ScrollBar.Model {
     }
 
     private void append(List<Item> items, int depth, int parent) {
-        for (Item item : items) {
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
             int index = rows.size();
-            rows.add(new Row(item, depth, parent));
+            rows.add(new Row(item, depth, parent, i == items.size() - 1));
             if (expanded.contains(item.id)) {
                 append(item.children, depth + 1, index);
+            }
+        }
+    }
+
+    /**
+     * Reads the current selection, expansion and range.
+     *
+     * @return bounded state of the outline
+     */
+    public State state() {
+        String id = selected().id;
+        return new State(id, expanded.contains(id), range());
+    }
+
+    /**
+     * Observes selection, expansion and viewport changes on the owner thread.
+     * Registration is idempotent and has no initial replay.
+     *
+     * @param listener non-consuming observer
+     * @return subscription retired at detachment
+     * @throws NullPointerException for a null listener
+     */
+    public Observation.Subscription observe(Consumer<Change> listener) {
+        if (changes == null) {
+            changes = events.signal();
+        }
+        return changes.subscribe(listener);
+    }
+
+    /**
+     * Shares this tree's vertical range with linked bars and observers.
+     *
+     * @return live model delegating to this tree
+     */
+    public ScrollBar.ObservableModel scrollModel() {
+        if (model == null) {
+            model = new ScrollBar.ObservableModel() {
+                @Override public ScrollBar.Range range() {
+                    return Tree.this.range();
+                }
+
+                @Override public void position(int position) {
+                    Tree.this.position(position);
+                }
+
+                @Override public Observation.Subscription observeRange(Consumer<ScrollBar.RangeChange> listener) {
+                    if (ranges == null) {
+                        ranges = events.signal();
+                    }
+                    return ranges.subscribe(listener);
+                }
+            };
+        }
+        return model;
+    }
+
+    private State snapshot() {
+        return changes != null && changes.active() || ranges != null && ranges.active() ? state() : null;
+    }
+
+    private void publish(State before, Kind action) {
+        if (before == null) {
+            return;
+        }
+        State after = state();
+        if (action != null && changes != null && changes.active()) {
+            changes.emit(new Change(this, events.target(), action, before, after, events.cause()));
+        }
+        if (!before.range.equals(after.range)) {
+            if (changes != null && changes.active()) {
+                changes.emit(new Change(this, events.target(), Kind.VIEWPORT, before, after, events.cause()));
+            }
+            if (ranges != null && ranges.active()) {
+                ranges.emit(new ScrollBar.RangeChange(before.range, after.range, events.cause(), events.target()));
             }
         }
     }
@@ -138,12 +266,24 @@ public class Tree implements View, ScrollBar.Model {
      */
     public boolean expand(boolean open) {
         Item item = selected();
-        if (item.children.isEmpty() || !(open ? expanded.add(item.id) : expanded.remove(item.id))) {
+        if (item.children.isEmpty() || open == expanded.contains(item.id)) {
             return false;
         }
-        rebuild();
-        invalidate.run();
-        return true;
+        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        try {
+            State before = snapshot();
+            if (open) {
+                expanded.add(item.id);
+            } else {
+                expanded.remove(item.id);
+            }
+            rebuild();
+            publish(before, open ? Kind.EXPANDED : Kind.COLLAPSED);
+            invalidate.run();
+            return true;
+        } finally {
+            events.end(prior);
+        }
     }
 
     /**
@@ -163,10 +303,20 @@ public class Tree implements View, ScrollBar.Model {
      */
     @Override
     public void update(Rect box) {
-        width = box.width();
-        if (height != box.height()) {
-            height = box.height();
-            reveal();
+        if (width == box.width() && height == box.height()) {
+            return;
+        }
+        var prior = events.begin(Observation.Cause.LAYOUT);
+        try {
+            State before = snapshot();
+            width = box.width();
+            if (height != box.height()) {
+                height = box.height();
+                reveal();
+                publish(before, null);
+            }
+        } finally {
+            events.end(prior);
         }
     }
 
@@ -198,18 +348,27 @@ public class Tree implements View, ScrollBar.Model {
     public void position(int position) {
         int next = Math.clamp(position, 0, range().maximum());
         if (next != top) {
-            top = next;
-            invalidate.run();
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                State before = snapshot();
+                top = next;
+                publish(before, null);
+                invalidate.run();
+            } finally {
+                events.end(prior);
+            }
         }
     }
 
     private boolean select(int index) {
         int next = Math.clamp(index, 0, rows.size() - 1);
+        State snapshot = snapshot();
         int before = top;
         boolean changed = next != selected;
         selected = next;
         reveal();
         if (changed || before != top) {
+            publish(snapshot, changed ? Kind.SELECTED : null);
             invalidate.run();
             return true;
         }
@@ -224,19 +383,24 @@ public class Tree implements View, ScrollBar.Model {
      */
     @Override
     public boolean handle(Input input) {
-        Row row = rows.get(selected);
-        return switch (input.key()) {
-            case UP -> select(selected - 1);
-            case DOWN -> select(selected + 1);
-            case HOME -> select(0);
-            case END -> select(rows.size() - 1);
-            case PAGE_UP -> select(selected - height);
-            case PAGE_DOWN -> select(selected + height);
-            case ENTER -> expand(!expanded.contains(row.item.id));
-            case RIGHT -> expand(true) || expanded.contains(row.item.id) && select(selected + 1);
-            case LEFT -> expand(false) || row.parent >= 0 && select(row.parent);
-            default -> false;
-        };
+        var prior = events.begin(Observation.Cause.KEYBOARD);
+        try {
+            Row row = rows.get(selected);
+            return switch (input.key()) {
+                case UP -> select(selected - 1);
+                case DOWN -> select(selected + 1);
+                case HOME -> select(0);
+                case END -> select(rows.size() - 1);
+                case PAGE_UP -> select(selected - height);
+                case PAGE_DOWN -> select(selected + height);
+                case ENTER -> expand(!expanded.contains(row.item.id));
+                case RIGHT -> expand(true) || expanded.contains(row.item.id) && select(selected + 1);
+                case LEFT -> expand(false) || row.parent >= 0 && select(row.parent);
+                default -> false;
+            };
+        } finally {
+            events.end(prior);
+        }
     }
 
     /**
@@ -251,11 +415,16 @@ public class Tree implements View, ScrollBar.Model {
         if (row < 0 || row >= height || top + row >= rows.size() || column < 0 || column >= width) {
             return false;
         }
-        select(top + row);
-        if (column == indent(rows.get(selected))) {
-            expand(!expanded.contains(selected().id));
+        var prior = events.begin(Observation.Cause.POINTER);
+        try {
+            select(top + row);
+            if (column == indent(rows.get(selected))) {
+                expand(!expanded.contains(selected().id));
+            }
+            return true;
+        } finally {
+            events.end(prior);
         }
-        return true;
     }
 
     /**
@@ -271,11 +440,50 @@ public class Tree implements View, ScrollBar.Model {
             }
             Row row = rows.get(y + top);
             boolean current = y + top == selected;
-            String state = current ? canvas.focused() ? "focus" : "selected" : "";
-            Canvas line = canvas.strip(y, 0, canvas.box().width(), "record", state);
-            String marker = row.item.children.isEmpty() ? "." : expanded.contains(row.item.id) ? "-" : "+";
-            int indent = indent(row);
-            line.text(0, indent, marker + " " + row.item.label);
+            if (canvas.legacy()) {
+                String state = current ? canvas.focused() ? "focus" : "selected" : "";
+                Canvas line = canvas.strip(y, 0, canvas.box().width(), "record", state);
+                String marker = row.item.children.isEmpty() ? "." : expanded.contains(row.item.id) ? "-" : "+";
+                line.text(0, indent(row), marker + " " + row.item.label);
+            } else {
+                paintRow(canvas, y, row, current);
+            }
+        }
+    }
+
+    private void paintRow(Canvas canvas, int y, Row row, boolean current) {
+        boolean focus = current && canvas.focused();
+        String state = canvas.disabled() ? "disabled" : focus ? "focus selected" : current ? "selected" : "";
+        String roleName = canvas.monochrome() ? "record monoFocus" : "record";
+        Canvas line = canvas.strip(y, 0, canvas.box().width(), roleName, state);
+        int indent = indent(row);
+        Role role = row.item.children.isEmpty() ? Role.LEAF : expanded.contains(row.item.id) ? Role.COLLAPSE : Role.EXPAND;
+        String marker = line.glyph(role);
+        if (indent > 0) {
+            connectors(line, row, indent, state);
+        }
+        line.text(0, indent, marker);
+        String mark = canvas.disabled() ? "-" : focus ? line.glyph(Role.FOCUS)
+                : current ? line.glyph(Role.COMMITTED) : " ";
+        line.text(0, indent + 1, mark + row.item.label);
+    }
+
+    private void connectors(Canvas line, Row row, int indent, String state) {
+        Canvas prefix = line.strip(0, 0, indent, "treeConnector", state);
+        if (indent == row.depth * 2) {
+            int parent = row.parent;
+            while (parent >= 0) {
+                Row ancestor = rows.get(parent);
+                if (ancestor.depth > 0 && !ancestor.last) {
+                    prefix.text(0, (ancestor.depth - 1) * 2, line.glyph(Role.TREE_VERTICAL));
+                }
+                parent = ancestor.parent;
+            }
+        }
+        int start = Math.max(0, indent - 2);
+        prefix.text(0, start, line.glyph(row.last ? Role.TREE_END : Role.TREE_BRANCH));
+        if (indent >= 2) {
+            prefix.text(0, indent - 1, line.glyph(Role.TREE_HORIZONTAL));
         }
     }
 }

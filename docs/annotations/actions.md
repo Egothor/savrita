@@ -105,3 +105,17 @@ The coordinates and dimensions are requested screen cells. Initial size must fit
 An action bar requires a vertical split. Its default ID is `actions`, and the generated spacer uses `actions-gap`. The default horizontal bar sits below the form. Set `barOrientation = Controls.Orientation.VERTICAL` on `@Window` to place the bar on the right. This layout also reserves `actions-row` for the form body. Use `bar` to choose another prefix if the region already owns any of these names. A modal window blocks input to the underlying tree.
 
 See [live updates](live.md) for the additional parameters required when the window subscribes to shared values or starts timers.
+
+## States, listeners and transitions
+
+Generated actions share Command objects across their declared surfaces. Observe command attempts on the owning root. A default, shortcut or cancel command can run without a button press. A generated window does not add another activation event. A standalone registry has no root channel.
+
+**Registration** `Root.observeCommands`, `Root.observeWindows`. See the exact signatures, event fields and Java examples in [Commands and action bars](../listeners-commands.md#commands-and-action-bars), [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Ready --> Ready : routed invocation returns / Activation COMPLETED
+    Ready --> Ready : command throws / Activation FAILED
+    Blocked --> Blocked : routed invocation rejects / Activation DENIED
+    Blocked --> Blocked : disabled menu leaf ignored / no invocation
+```

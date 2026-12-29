@@ -94,6 +94,12 @@ final class RecordGenerator {
             error(model, "Expected an accessible record with 1–128 fields and valid form dimensions");
             return;
         }
+        for (var field : ElementFilter.fieldsIn(model.getEnclosedElements())) {
+            if (field.getAnnotation(Secret.class) != null) {
+                error(field, "Secret is a temporary BindForm part and cannot be a record component");
+                return;
+            }
+        }
         for (RecordComponentElement field : model.getRecordComponents()) {
             fields.put(field.getSimpleName().toString(), field);
         }
@@ -134,14 +140,65 @@ final class RecordGenerator {
         String prefix = pkg.isEmpty() ? "" : pkg + ".";
         try (Writer out = env.getFiler().createSourceFile(prefix + name, model).openWriter()) {
             FormProcessor.writePreamble(env, out, pkg);
-            out.write("import org.egothor.savrita.ui.*;\n\nfinal class " + name + " {\n");
+            out.write("import org.egothor.savrita.ui.*;\n\n");
+            out.write("""
+                    /**
+                     * Builds a fresh draft from a record on the root owner thread.
+                     * Each opening owns its controls and validation state. Only a
+                     * confirmed candidate reaches the application callback.
+                     */
+                    """);
+            out.write("final class " + name + " {\n");
+            out.write("""
+                    /**
+                     * Creates an empty companion for package-local callers.
+                     * Only an open operation allocates controls or a window.
+                     */
+                    """.indent(4));
+            out.write("    " + name + "() {}\n\n");
+            out.write("""
+                    /**
+                     * Opens a draft with default presentation and no external options.
+                     * Use the overload accepting choice lists when a field needs them.
+                     *
+                     * @param root owner of the draft window
+                     * @param current initial record to edit
+                     * @param apply owner-thread callback for a confirmed candidate
+                     * @return the new draft, which can be cancelled without applying changes
+                     */
+                    """.indent(4));
             out.write("    static Draft<" + type + "> open(Root root, " + type
                     + " current, java.util.function.Consumer<" + type + "> apply) {\n");
             out.write("        return open(root, current, apply, java.util.Map.of());\n    }\n\n");
+            out.write("""
+                    /**
+                     * Opens a draft with application-supplied choices and default presentation.
+                     * The callback receives a candidate only after validation and confirmation.
+                     *
+                     * @param root owner of the draft window
+                     * @param current initial record to edit
+                     * @param apply owner-thread callback for a confirmed candidate
+                     * @param options choice lists indexed by field identifier
+                     * @return the new draft with independent editing controls
+                     */
+                    """.indent(4));
             out.write("    static Draft<" + type + "> open(Root root, " + type
                     + " current, java.util.function.Consumer<" + type
                     + "> apply, java.util.Map<String, java.util.List<String>> options) {\n");
             out.write("        return open(root, current, apply, options, UiOptions.DEFAULT);\n    }\n\n");
+            out.write("""
+                    /**
+                     * Builds fresh controls from the current record. The draft validates
+                     * the candidate and asks for confirmation before calling apply.
+                     *
+                     * @param root owner of the new window
+                     * @param current initial record
+                     * @param apply owner-thread action for the confirmed record
+                     * @param options application choice lists
+                     * @param ui presentation settings
+                     * @return the active draft
+                     */
+                    """.indent(4));
             out.write("    static Draft<" + type + "> open(Root root, " + type
                     + " current, java.util.function.Consumer<" + type
                     + "> apply, java.util.Map<String, java.util.List<String>> options, UiOptions ui) {\n");

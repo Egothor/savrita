@@ -97,21 +97,21 @@ Share a `Command` between a button and `defaultButton(command)`. Enter invokes t
 
 ## Decorate the frame
 
-Apply `border-style: line` to the outer node. The active titled window uses a double line. A modeless window behind it uses a single line. A modal keeps its double line even when another dialog opens over it. An explicit `frame(shape)` takes precedence in every state and keeps the same one-cell inset.
+Apply `border-style: line` to the outer node. Legacy presentation uses double lines for active titled windows and modals, and single lines for inactive modeless windows. Modern titled windows reserve one cell on each side for a frame and title band. Active captions use a stronger band than inactive captions. Use window.frameless(true) for an explicitly frameless panel. An explicit `frame(shape)` takes precedence in every state and keeps the same one-cell inset.
 
-The title and footer are centered in terminal cells. The caption and controls require a bounded, titled window with a visible border, inset content and at least 8 × 3 allocated cells. Narrow frames omit extra icons and clip long labels.
+The title and footer are centered in terminal cells. In the modern frame, the horizontal rule continues from the controls to the title. The title has one blank cell on each side when space permits. A narrow title ends at a complete character cluster. Legacy retains the original title band. The caption and controls require a bounded, titled window with a visible border, inset content and at least 8 × 3 allocated cells. Narrow frames omit extra icons and clip long labels.
 
 === "Retro"
 
-    ![The active inspector has a double white frame, green controls and a shadow](../assets/screens/parts/window-retro.webp)
+    ![The active inspector in Retro](../assets/screens/parts/window-retro.webp)
 
 === "Dark"
 
-    ![The same inspector in Dark with a cream background and a blue-gray frame](../assets/screens/parts/window-dark.webp)
+    ![The inspector in Modern Dark](../assets/screens/parts/window-dark.webp)
 
 === "Modal"
 
-    ![A double-framed confirmation dialog above the inactive inspector with its single line](../assets/screens/parts/window-modal.webp)
+    ![A confirmation dialog above the inactive inspector](../assets/screens/parts/window-modal.webp)
 
 | Setting | Visible result |
 | --- | --- |
@@ -193,11 +193,10 @@ Each actual rectangle change produces one `GeometryChange`. A single placement c
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Normal --> Normal: GeometryChange on move or resize
-    Normal --> Zoomed: GeometryChange on enlargement
-    Zoomed --> Zoomed: GeometryChange on viewport or limit change
-    Zoomed --> Normal: GeometryChange on restore or placement
+    Normal --> Normal : move or resize changes bounds / GeometryChange
+    Normal --> Zoomed : zoom changes bounds / GeometryChange
+    Zoomed --> Zoomed : viewport or limit changes bounds / GeometryChange
+    Zoomed --> Normal : restore or place changes bounds / GeometryChange
 ```
 
 The diagram shows transitions that change the rectangle. If zoom leaves the rectangle identical, only the zoom state changes. The event's `zoomed()` flag describes the resulting state. For deferred zoom, the first allocation can produce the geometry event.
@@ -206,13 +205,12 @@ The diagram shows transitions that change the rectangle. If zoom leaves the rect
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Normal --> Normal: MOVE or RESIZE
-    Normal --> Zoomed: ZOOM or TITLE_DOUBLE_CLICK
-    Zoomed --> Normal: ZOOM or TITLE_DOUBLE_CLICK
-    Normal --> Normal: TITLE_DOUBLE_CLICK with zoom disabled
-    Normal --> Closed: CLOSE
-    Zoomed --> Closed: CLOSE
+    Normal --> Normal : press move or resize target / MOVE or RESIZE
+    Normal --> Zoomed : zoom target or permitted double click / ZOOM or TITLE_DOUBLE_CLICK
+    Zoomed --> Normal : zoom target or permitted double click / ZOOM or TITLE_DOUBLE_CLICK
+    Normal --> Normal : double click with zoom disabled / TITLE_DOUBLE_CLICK
+    Normal --> Closed : press close target / CLOSE
+    Zoomed --> Closed : press close target / CLOSE
 ```
 
 | Action | When the listener runs |
@@ -249,3 +247,35 @@ root.confirm(new Rect(3, 5, 38, 6), "Accept " + candidate + "?", () -> {
 ```
 
 In the handover class, Confirm dismisses the modal before running the callback once. Cancel or Ctrl+G dismisses it without invoking the callback. These helpers return modal handles for further configuration. Keep callbacks short and use [asynchronous sources](../data/sources.md) for work that could block the session.
+
+## Observe scope and lifecycle
+
+`root.activeScope()` and `root.focusTarget()` read the current qualified identity. `root.activeWindow()` is empty for the base. Scope identity includes an opaque root token and a serial. A replacement gets a fresh attachment generation even when its local ID is reused.
+
+`observeScope`, `observeFocus`, `observeNodes`, `observeWindows` and `observeDialogs` are owner-thread subscriptions. Window notifications distinguish open, activation, deactivation, closure and actual zoom changes. Geometry and frame listeners remain separate and retain repeated registration. Node changes report effective availability and exposure after layout, with no visibility mask telemetry. The built-in dialogs report confirmation, explicit cancellation or dismissal without sending prompt text or diagnostic details. Confirmation dismisses before calling the application action once.
+
+A modern window defaults to thin rounded edges. A requested frame variant still takes precedence. Closing an active window returns to the appropriate retained scope. The system heading is opt-in and does not add a frame button.
+
+## States, listeners and transitions
+
+Root owns the active scope, focus, window lifetime and dialog outcomes. Window owns geometry and frame gestures. A window may be open and inactive. A modal prevents switching to the underlying scope. A completed confirmation is an action, separate from a changed rectangle. A generic show dialog has window lifetime but no built-in disposition. On confirmation, the built-in result is queued after removal. The application continuation runs before queued observers. The next scope and focus reflect its changes.
+
+**Registration** `Root.observeFocus`, `Root.observeScope`, `Root.observeNodes`, `Root.observeWindows`, `Root.observeDialogs`, `Root.Window.addFrameListener`, `Root.Window.addGeometryListener`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows), [Window frame and geometry](../listeners-layout.md#window-frame-and-geometry). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Absent --> Active : open window / OPENED then scope change and ACTIVATED
+    Open --> Active : raise inactive window / scope change then ACTIVATED
+    Active --> Open : activate another scope / DEACTIVATED
+    Active --> Closed : close / DEACTIVATED then CLOSED
+    Open --> Closed : close inactive window / CLOSED
+    Normal --> Zoomed : zoom changes state / ZOOMED
+    Zoomed --> Normal : restore or place / RESTORED
+```
+
+```mermaid
+stateDiagram-v2
+    Prompt --> Closed : confirm or acknowledge / DialogOutcome CONFIRMED
+    Prompt --> Closed : choose Cancel / DialogOutcome CANCELLED
+    Prompt --> Closed : dismiss or close / DialogOutcome DISMISSED
+```

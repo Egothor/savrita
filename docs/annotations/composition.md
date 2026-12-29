@@ -75,3 +75,21 @@ Use `@Part(label = "Filters")` to wrap a child in a group. For a leaf named `que
 - Keep IDs and style names compatible with the theme grammar. Use a letter followed by letters, digits, underscores or hyphens. The maximum length is 128 UTF-16 units.
 
 When `Compose.build` raises `IllegalArgumentException`, inspect the named field or node first. A shared control instance, a generated group ID collision, or a child supplied in the wrong layout position often explains the failure. See the [declaration reference](reference.md) for every option.
+
+## States, listeners and transitions
+
+Composition creates the same tree and retains the supplied controls. Observe the actual widget for values and Root for focus, exposure, tabs, stack selection, divider movement and scrolling. There is no separate annotation event.
+
+**Registration** `Root.observeNodes`, `Root.observeFocus`, `Root.observeTabs`, `Root.observeStack`, `Root.observeDivider`, `Root.observeScroll`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows), [Tabs, stacks, dividers and scroll regions](../listeners-layout.md#tabs-stacks-dividers-and-scroll-regions). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Exposed --> Covered : layout loses last visible cell / NodeChange
+    Covered --> Exposed : layout restores visible cells / NodeChange
+```
+
+```mermaid
+stateDiagram-v2
+    PageA --> PageB : select different stack page / StackChange
+    TabA --> TabB : select eligible tab / TabSelection
+```

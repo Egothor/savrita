@@ -44,8 +44,10 @@ import org.egothor.savrita.layout.Layout;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.style.ThemeCatalogue;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen.Key;
+import org.egothor.savrita.ui.Columns;
 import org.egothor.savrita.ui.Command;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.DatePicker;
@@ -59,6 +61,9 @@ import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.ScrollBar;
 import org.egothor.savrita.ui.Shortcuts;
 import org.egothor.savrita.ui.ActionSet;
+import org.egothor.savrita.ui.SystemMenu;
+import org.egothor.savrita.ui.StatusBar;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.annotation.Action;
 import org.egothor.savrita.annotation.Part;
 import org.egothor.savrita.annotation.Region;
@@ -84,7 +89,28 @@ import org.egothor.savrita.ui.WaveText;
  * the resource controller and the launcher closes the optional HTTP fixture.
  */
 final class Workbench {
-    static final List<String> THEMES = List.of("Dark", "Light", "Limited", "Retro");
+    private static final List<ThemeCatalogue.Entry> BUILT_INS = ThemeCatalogue.builtIns().entries();
+    static final ThemeCatalogue CATALOGUE = ThemeCatalogue.builtIns()
+            .with(new ThemeCatalogue.Entry("dark", "Dark", () -> classic(Presentation.WORKBENCH)))
+            .with(new ThemeCatalogue.Entry("light", "Light", () -> classic(Presentation.SKINS.get(1))))
+            .with(new ThemeCatalogue.Entry("limited", "Limited", () -> classic(Presentation.SKINS.get(2))))
+            .with(new ThemeCatalogue.Entry("retro", "Retro", () -> classic(Presentation.RETRO)));
+    // Keep the historical indices used by Settings.Saved and the original workbench.
+    private static final List<ThemeCatalogue.Entry> CLASSIC = CATALOGUE.entries()
+            .subList(BUILT_INS.size(), CATALOGUE.entries().size());
+    private static final List<ThemeCatalogue.Entry> SETTINGS = java.util.stream.Stream.concat(
+            CLASSIC.stream(), BUILT_INS.stream()).toList();
+    static final List<String> THEMES = CLASSIC.stream().map(ThemeCatalogue.Entry::displayName).toList();
+    static final List<String> SETTINGS_THEMES = SETTINGS.stream().map(ThemeCatalogue.Entry::displayName).toList();
+    private record GlyphChoice(String id, String label, GlyphSet set) {}
+
+    private static final List<GlyphChoice> GLYPHS = List.of(
+            new GlyphChoice("modern", "Modern", GlyphSet.MODERN),
+            new GlyphChoice("basic", "Basic", GlyphSet.BASIC),
+            new GlyphChoice("extended", "Extended", GlyphSet.EXTENDED),
+            new GlyphChoice("custom", "Custom", GlyphSet.MODERN.with(Map.of(GlyphSet.Role.SELECTION, "+"))),
+            new GlyphChoice("ascii", "ASCII", GlyphSet.ASCII),
+            new GlyphChoice("legacyGlyphs", "Legacy", GlyphSet.LEGACY));
     private final Resources data;
     private final Fixture fixture;
     private final Resources.Read<String, String> probe;
@@ -94,10 +120,12 @@ final class Workbench {
     private final Virtual tree;
     private final List<Virtual> collections;
     private final Controls.Menu menu;
+    private final List<Controls.Menu> headings = new java.util.ArrayList<>();
     @Shared
     static final conflux.Key<Settings.Saved> PREFERENCES = conflux.Key.of("preferences", Settings.Saved.class);
     private final SharedContext shared;
     private final StatusClock clock;
+    private final java.time.Clock time;
     private final ActionSet actions = WorkbenchActions.create(this);
     private final Command settingsAction = actions.command("settings");
     private final Command inspectorAction = actions.command("inspector");
@@ -140,30 +168,74 @@ final class Workbench {
     }
 
     Workbench(Resources data, Loopback http, boolean limited, SharedContext shared) {
+        this(data, http, limited, shared, true);
+    }
+
+    Workbench(Resources data, Loopback http, boolean limited, boolean modern) {
+        this(data, http, limited, modern, java.time.Clock.systemDefaultZone());
+    }
+
+    Workbench(Resources data, Loopback http, boolean limited, boolean modern, java.time.Clock time) {
+        this(data, http, limited, SharedContext.create(error -> {
+            throw new IllegalStateException("Update failed", error);
+        }), modern, time);
+    }
+
+    Workbench(Resources data, Loopback http, boolean limited, SharedContext shared, boolean modern) {
+        this(data, http, limited, shared, modern, java.time.Clock.systemDefaultZone());
+    }
+
+    private Workbench(Resources data, Loopback http, boolean limited, SharedContext shared, boolean modern,
+                      java.time.Clock time) {
+        this.time = time;
         this.data = data;
+        this.modern = modern;
         this.shared = shared;
-        clock = new StatusClock(shared);
+        clock = new StatusClock(shared, time);
         fixture = new Fixture(http);
         mode = http == null ? "Local" : "HTTP";
         skin = limited ? 2 : 0;
         probe = data.resource();
         selection = new Virtual.Selection(data);
         table = new Virtual(data, new Records(Records.Kind.TABLE, http), query, selection,
-                Virtual.Mode.TABLE, 12, 14, 8);
+                Virtual.Mode.TABLE, modern ? 9 : 12, modern ? 12 : 14, modern ? 5 : 8);
         list = new Virtual(data, new Records(Records.Kind.LIST, http), query, selection, Virtual.Mode.LIST);
         tree = new Virtual(data, new Records(Records.Kind.TREE, http), query, selection, Virtual.Mode.TREE);
         collections = List.of(table, list, tree);
+        if (modern) {
+            table.columns(new Columns(3).header(0, "Record").header(1, "Item").header(2, "Lvl"));
+        }
         if (shared.snapshot(PREFERENCES).value().isEmpty()) {
             shared.publish(PREFERENCES, Settings.Saved.defaults(http != null));
         }
         List<Controls.Group> groups = commands();
+        if (modern) {
+            var display = new java.util.ArrayList<>(groups.get(4).commands());
+            display.add(command("referenceForm", "Reference form", () -> new ReferenceForm(root()).open()));
+            groups = new java.util.ArrayList<>(groups);
+            groups.set(4, new Controls.Group("Display", display));
+        }
         menu = Controls.menu("Menu", groups).shortcuts(Map.of("end", "End")).withShortcuts(shortcuts).belowHeading();
         themeMenu(menu);
-        Node navigation = Node.columns("navigation", Node.leaf("menu", menu).size(7, 7, 0),
-                heading("browse", groups.get(0)), heading("query", groups.get(1)),
-                heading("probeMenu", groups.get(2)), heading("actionsMenu", groups.get(3)),
-                heading("display", groups.get(4))).style("split", "menubar").size(1, 1, 0);
+        Controls.Menu system = modern ? systemMenu(groups.get(4)) : null;
+        List<Node> headings = new java.util.ArrayList<>();
+        if (modern) {
+            headings.add(Node.leaf("system", system).size(3, 3, 0));
+        }
+        headings.add(Node.leaf("menu", menu).size(7, 7, 0));
+        headings.add(heading("browse", groups.get(0)));
+        headings.add(heading("query", groups.get(1)));
+        headings.add(heading("probeMenu", groups.get(2)));
+        headings.add(heading("actionsMenu", groups.get(3)));
+        headings.add(heading("display", groups.get(4)));
+        Node navigation = Node.columns("navigation", headings.toArray(Node[]::new))
+                .style("split", "menubar").size(1, 1, 0);
         Set<String> required = Set.of("menu", "quit");
+        if (modern) {
+            // The main menu retains every command when there is no room for all headings.
+            navigation.variants(new Node.Variant(new Layout.Variant(54, 1, required), 0, 1, 2, 3, 4, 5, 6),
+                    new Node.Variant(new Layout.Variant(34, 1, required), 0, 1, 2, 3, 4));
+        }
         Node panes = Node.columns("panes",
                 Node.leaf("table", table).style("surface", "main").size(34, 34, 2),
                 Node.leaf("list", list).style("surface", "info").size(24, 24, 1),
@@ -171,19 +243,26 @@ final class Workbench {
                 .variants(new Node.Variant(new Layout.Variant(90, 4, required), 0, 1, 2),
                         new Node.Variant(new Layout.Variant(36, 4, required), -1));
         Node header = Node.rows("headerArea",
-                line("header", Controls.text(() -> mode + " " + THEMES.get(skin) + " Ctrl-G menu Ctrl-Q"
+                line("header", Controls.text(() -> mode + " " + themeHeading() + " Ctrl-G menu Ctrl-Q"
                         + "    Savrita   /   Data explorer")).style("surface", "header"),
                 navigation,
                 line("inspector", Controls.text(this::inspector)),
                 line("probe", Controls.text(this::probeStatus)).style("surface", "status"),
                 line("action", Controls.text(this::status)).style("surface", "notice")).size(5, 5, 0);
-        Node footer = Node.columns("footer", Node.leaf("shortcuts", actions.statusBar()),
+        StatusBar help = modern ? new StatusBar(new StatusBar.Layout(List.of(), List.of())) : null;
+        Node footer = Node.columns("footer", Node.leaf("shortcuts", modern ? help : actions.statusBar()),
                         Node.leaf("clock", clock).size(9, 9, 0).style("surface", "clock"))
                         .style("split", "footer").size(1, 1, 0);
         Node screen = Node.dock("workbench", Map.of(Node.Dock.TOP, header,
                 Node.Dock.CENTER, panes, Node.Dock.BOTTOM, footer));
-        root = new Root(screen, "table", 36, 9, theme());
+        root = new Root(screen, "table", 36, 9, modern ? CATALOGUE.entry("modernDark").create() : legacyTheme());
+        if (modern) {
+            root.glyphs(GlyphSet.MODERN);
+        }
         root.zoomInsets(5, 0, 1, 0);
+        if (modern) {
+            installHelp(help, system);
+        }
         WorkbenchLive.attach(this, root, data, shared);
         root.bind(Key.ESCAPE, command("menu", "Menu", () -> root.openMenu("menu")));
         shortcuts.bind(root);
@@ -193,6 +272,120 @@ final class Workbench {
         root.focus("table");
     }
 
+    private Controls.Menu systemMenu(Controls.Group display) {
+        var system = new SystemMenu(this::root);
+        Command about = display.commands().stream().filter(c -> c.id().equals("about")).findFirst().orElseThrow();
+        Command appearance = command("appearance", "Appearance", () -> {});
+        Command exit = command("exit", "Exit", () -> root.confirm(new Rect(4, 3, 32, 6),
+                "Exit Savrita?", root::requestExit));
+        Controls.Menu heading = system.menu(List.of(about, appearance, system.next(), system.previous(),
+                system.maximize(), system.restore(), system.close(this::requestClose), exit));
+        heading.dialog("about").dialog("exit").dialog("closeWindow");
+        var choices = new java.util.ArrayList<>(themeCommands(CATALOGUE.entries()));
+        choices.add(command("glyphs", "Glyph set", () -> {}));
+        choices.add(command("legacy", "Legacy preset", () -> {
+            skin = 0;
+            root.theme(legacyTheme());
+            root.glyphs(GlyphSet.LEGACY);
+        }));
+        Controls.Menu appearanceMenu = heading.submenu("appearance", List.of(new Controls.Group("Appearance", choices)))
+                .showGroups(false).radioGroup(themeIds(CATALOGUE.entries()), this::activeTheme);
+        List<Command> glyphs = GLYPHS.stream()
+                .map(choice -> command(choice.id(), choice.label(), () -> root.glyphs(choice.set()))).toList();
+        appearanceMenu.submenu("glyphs", List.of(new Controls.Group("Glyphs", glyphs)))
+                .radioGroup(glyphs.stream().map(Command::id).toList(), this::activeGlyphs);
+        return heading;
+    }
+
+    private void requestClose(Root.Window window) {
+        root.confirm(new Rect(4, 3, 36, 6), "Close this window?", window::close);
+    }
+
+    private void installHelp(StatusBar help, Controls.Menu system) {
+        hintEpoch = data.epoch();
+        var hint = new StatusBar.Text("hint", () -> hintEpoch == data.epoch() ? contextHint : "Selection unavailable");
+        var actions = List.<StatusBar.Item>of(new StatusBar.Action(FunctionKey.F2, settingsAction),
+                new StatusBar.Action(FunctionKey.F3, inspectorAction), new StatusBar.Action(FunctionKey.F4, switchAction),
+                new StatusBar.Action(FunctionKey.F9, contextAction), new StatusBar.Action(FunctionKey.F10, saveAction));
+        help.layout(new StatusBar.Layout(List.of(hint), actions));
+        for (Virtual view : collections) {
+            view.observe(change -> {
+                var focused = root.focusTarget();
+                if (focused != null && change.target() != null && focused.scope().equals(change.target().scope())
+                        && collectionFocus(focused.id())
+                        && (focused.equals(change.target()) || change.kind() == Virtual.Kind.SELECTION
+                            || change.kind() == Virtual.Kind.SCOPE || change.kind() == Virtual.Kind.PAGE)) {
+                    String next = focusHelp(system);
+                    if (focused.equals(change.target()) && change.kind() == Virtual.Kind.ACTIVE_ENTRY
+                            && change.after().selectedKey() == null && change.after().activeKey() != null
+                            && change.cause() != org.egothor.savrita.ui.Observation.Cause.LAYOUT) {
+                        next = "Preview " + change.after().activeKey() + "   Enter";
+                    }
+                    if (hintEpoch != data.epoch() || !next.equals(contextHint)) {
+                        hintEpoch = data.epoch();
+                        contextHint = next;
+                        root.invalidate();
+                    }
+                }
+            });
+        }
+        root.observeFocus(event -> {
+            if (gallery != null && gallery.window.open()) {
+                gallery.focusChanged();
+            }
+            contextHint = root.activeScope().modal() ? "Dialog" : focusHelp(system);
+            root.invalidate();
+        });
+        headings.add(menu);
+        headings.add(system);
+        for (Controls.Menu source : headings) {
+            source.observeInteractions(event -> {
+                if (event.kind() == Controls.Menu.Kind.HIGHLIGHTED || event.kind() == Controls.Menu.Kind.OPENED) {
+                    contextHint = "Preview " + event.current();
+                    root.invalidate();
+                } else if (event.kind() == Controls.Menu.Kind.CLOSED) {
+                    contextHint = focusHelp(system);
+                    root.invalidate();
+                }
+            });
+        }
+        root.observeScope(event -> {
+            contextHint = event.current().modal() ? "Dialog" : focusHelp(system);
+            root.invalidate();
+        });
+        root.mnemonic('y', command("system", "System", () -> root.openSystemMenu("system")));
+    }
+
+    private static boolean collectionFocus(String id) {
+        return switch (id) {
+            case "table", "list", "tree" -> true;
+            default -> false;
+        };
+    }
+
+    private String focusHelp(Controls.Menu system) {
+        return switch (root.focused()) {
+            case null -> "";
+            case "table" -> recordHelp(table.position());
+            case "list" -> recordHelp(list.position());
+            case "tree" -> recordHelp(tree.position());
+            case "system" -> system.highlighted().map(c -> "Preview " + c.id()).orElse("System commands");
+            case "menu" -> menu.highlighted().map(c -> "Preview " + c.id()).orElse("Menu");
+            default -> root.focused();
+        };
+    }
+
+    private String recordHelp(Virtual.Position position) {
+        if (position.selectedKey() != null) {
+            return canSave() ? "Selected " + position.selectedKey() + "   F10" : "Selection unavailable";
+        }
+        return "Enter selects record";
+    }
+
+    private long hintEpoch;
+    private String contextHint = "Enter selects record";
+    private final boolean modern;
+
     private Node heading(String id, Controls.Group group) {
         Controls.Menu menu = Controls.menu(group.label(), List.of(group));
         if (id.equals("display")) {
@@ -201,6 +394,7 @@ final class Workbench {
         if (id.equals("browse")) {
             menu.shortcuts(Map.of("end", "End"));
         }
+        headings.add(menu);
         int cells = group.label().length() + 3;
         return Node.leaf(id, menu.withShortcuts(shortcuts).belowHeading()).size(cells, cells, 0);
     }
@@ -227,32 +421,66 @@ final class Workbench {
         return Node.leaf(id, view).size(1, 1, 0);
     }
 
-    private Theme theme() {
-        String style = switch (skin) {
-            case 0 -> Presentation.WORKBENCH;
-            case 3 -> Presentation.RETRO;
-            default -> Presentation.SKINS.get(skin);
-        };
+    private String activeGlyphs() {
+        return GLYPHS.stream().filter(choice -> choice.set() == root.glyphs())
+                .map(GlyphChoice::id).findFirst().orElse(null);
+    }
+
+    private String themeHeading() {
+        String name = root.theme().name();
+        return name.isEmpty() ? SETTINGS_THEMES.get(skin) : name;
+    }
+
+    private String activeTheme() {
+        String name = themeHeading();
+        return CATALOGUE.entries().stream().filter(entry -> entry.displayName().equals(name))
+                .map(ThemeCatalogue.Entry::id).findFirst().orElse(null);
+    }
+
+    void applyTheme(ThemeCatalogue.Entry entry) {
+        skin = SETTINGS.indexOf(entry);
+        root.theme(!modern && skin >= 0 && skin < CLASSIC.size() ? legacyTheme() : entry.create());
+    }
+
+    // The compatibility layout paints whole focused leaves instead of role-specific strips.
+    private Theme legacyTheme() {
+        String focus = " :focus { reverse: true }";
+        if (skin == 0) {
+            return composeTheme(Presentation.WORKBENCH
+                    + " :focus { background-extent: text; color: #11233d; background-color: #74dfdd;"
+                    + " reverse: false; font-weight: bold }");
+        }
+        String style = skin == 3 ? Presentation.RETRO : Presentation.SKINS.get(skin);
+        return composeTheme(style + focus);
+    }
+
+    private static Theme classic(String style) {
+        return composeTheme(Presentation.FOCUS + style);
+    }
+
+    private static Theme composeTheme(String style) {
         return new Theme(Presentation.STATES + style
                 + " .window { border-style: line } .dialog { border-style: line }"
                 + " #charts:focus { background-color: transparent; reverse: false; font-weight: normal }"
-                + " #horizontal:focus { background-color: transparent; reverse: false; underline: true }"
+                + " #horizontal:focus { background-color: transparent; reverse: false }"
                 + " split { separation: none } .panes { separation: auto } .menubar { separation: none }"
                 + " #General { separation: adaptive } #accessPage { separation: adaptive }"
                 + " #confirmation { separation: adaptive } #message { separation: adaptive }");
     }
 
+    private List<Command> themeCommands(List<ThemeCatalogue.Entry> entries) {
+        return entries.stream().map(entry -> command(entry.id(), entry.displayName(), () -> applyTheme(entry))).toList();
+    }
+
+    private static List<String> themeIds(List<ThemeCatalogue.Entry> entries) {
+        return entries.stream().map(ThemeCatalogue.Entry::id).toList();
+    }
+
     private void themeMenu(Controls.Menu menu) {
-        List<Command> choices = new java.util.ArrayList<>();
-        for (String name : THEMES) {
-            choices.add(command("theme-" + name, name, () -> {
-                skin = THEMES.indexOf(name);
-                root.theme(theme());
-            }));
-        }
+        List<ThemeCatalogue.Entry> entries = modern ? SETTINGS : CLASSIC;
         menu.separatorBefore("calendar").separatorBefore("widgets");
-        menu.submenu("theme", List.of(new Controls.Group("Theme", choices)))
-                .radioGroup(choices.stream().map(Command::id).toList(), () -> "theme-" + THEMES.get(skin));
+        menu.submenu("theme", List.of(new Controls.Group("Theme", themeCommands(entries))))
+                .radioGroup(themeIds(entries), this::activeTheme);
         menu.submenu("editor-options", List.of(new Controls.Group("Editor", List.of(
                         command("wrap", "Word wrap", () -> wordWrap = !wordWrap),
                         command("numbers", "Line numbers", () -> lineNumbers = !lineNumbers)))))
@@ -313,19 +541,20 @@ final class Workbench {
                         command("source", "Form source", this::source),
                         command("pages", "Report pages", this::reportPages),
                         command("reportOptions", "Report options", this::reportOptions),
+
                         command("widgets", "Widget gallery", this::widgets),
                         command("about", "About", this::about),
                         command("editor-options", "Editor options", () -> {}),
                         command("guide", "Keyboard guide", this::guide))));
     }
 
-    private void widgets() {
+    void widgets() {
         if (gallery != null && gallery.window.open()) {
             gallery.window.raise();
             return;
         }
         try {
-            gallery = new WidgetGallery(root, data, chartTabs());
+            gallery = new WidgetGallery(root, data, chartTabs(), modern, time);
         } catch (IllegalArgumentException | IllegalStateException unavailable) {
             notice = "Close another window before opening Widget gallery";
         }
@@ -343,7 +572,7 @@ final class Workbench {
                         new Tree.Item("archive", "Archive", List.of())))));
         tree.expand(true);
         Node content = Node.columns("outlineRows", Node.leaf("outlineTree", tree),
-                Node.leaf("outlineBar", new ScrollBar(ScrollBar.Axis.VERTICAL, tree)).size(1, 1, 0));
+                Node.leaf("outlineBar", new ScrollBar(ScrollBar.Axis.VERTICAL, tree.scrollModel())).size(1, 1, 0));
         root.open(Node.rows("outline", content,
                 line("outlineHelp", new Paragraph("Right expands   Left returns   Ctrl-G closes")
                         .align(Paragraph.Alignment.CENTER))).style("split", "window"),
@@ -392,10 +621,19 @@ final class Workbench {
     }
 
     private void reportOptions() {
-        ReportOptionsForm.open(root, report, saved -> {
+        var draft = ReportOptionsForm.open(root, report, saved -> {
             report = saved;
             notice = "Report: " + saved.name() + "  " + saved.format();
         });
+        if (modern) {
+            var hint = new StatusBar.Text("draftHelp", () -> switch (root.focused()) {
+                case "name" -> "Enter a name of 1 to 32 characters";
+                case "rows" -> "Rows determine available units";
+                case "unit" -> "Enter selects a unit";
+                case null, default -> draft.dirty() ? "Unsaved changes" : "F8 validates report";
+            });
+            draft.window().statusBar(new StatusBar.Layout(List.of(hint), List.of()));
+        }
     }
 
     private void reportPages() {
@@ -446,7 +684,8 @@ final class Workbench {
     }
 
     private void calendar() {
-        DatePicker date = new DatePicker(java.time.LocalDate.now());
+        DatePicker date = new DatePicker(java.time.LocalDate.now(time));
+        date.today(date.value());
         date.marked(Set.of(date.value().withDayOfMonth(1), date.value().withDayOfMonth(15),
                 date.value().withDayOfMonth(date.value().lengthOfMonth())));
         Command apply = new Command("select", "Select", () -> true, () -> {
@@ -463,13 +702,27 @@ final class Workbench {
         TextTable grid = new TextTable(List.of("Queue", "Owner", "Priority"), List.of(
                 List.of("Imports", "Operations", "High"), List.of("Exports", "Support", "Normal"),
                 List.of("Reviews", "Quality", "Low")));
-        grid.widths(12, 13, 10);
+        grid.widths(modern ? 11 : 12, modern ? 12 : 13, 10);
         grid.readOnly(2, true);
-        root.open(Node.rows("grid", line("help", Controls.label("Space + arrows or drag marks cells   Enter edits   = read-only")),
+        var window = root.open(Node.rows("grid", line("help", Controls.label("Space + arrows or drag marks cells   Enter edits   = read-only")),
                 Node.splitPane("splitter", true, Node.leaf("cells", grid),
                         Node.leaf("summary", gridSummary(grid))))
                 .style("split", "window"), "cells",
                 new Rect(6, 4, 72, 9), false).title("Queue assignments");
+        if (modern) {
+            var help = new StatusBar.Text("gridHelp", () -> gridHelp(grid.state()));
+            window.statusBar(new StatusBar.Layout(List.of(help), List.of()));
+            grid.observe(change -> {
+                if (root.activeWindow().orElse(null) == window) {
+                    root.invalidate("summary", new Rect(0, 0, 72, 9));
+                }
+            });
+        }
+    }
+
+    private static String gridHelp(TextTable.State state) {
+        return "Row " + (state.active().row() + 1) + "/" + state.rows() + "   Column "
+                + (state.active().column() + 1) + (state.editing() ? "   Enter saves   Esc cancels" : "   Enter edits");
     }
 
     private static View gridSummary(TextTable grid) {
@@ -479,21 +732,23 @@ final class Workbench {
             }
 
             @Override public void paint(Canvas canvas) {
-                List<List<String>> selected = grid.selection();
-                if (selected.isEmpty()) {
+                var selected = grid.state().selection();
+                if (selected == null) {
                     canvas.text(0, "First: " + grid.firstValue());
                     return;
                 }
                 Rect panel = new Rect(0, 0, canvas.box().width(), canvas.box().height());
                 Canvas summary = canvas.clear(panel, "status", "");
-                summary.text(0, "Marked: " + selected.size() + " x " + selected.getFirst().size());
-                summary.text(1, "First: " + selected.getFirst().getFirst());
+                int rows = Math.abs(selected.anchor().row() - selected.active().row()) + 1;
+                int columns = Math.abs(selected.anchor().column() - selected.active().column()) + 1;
+                summary.text(0, "Marked: " + rows + " x " + columns);
+                summary.text(1, "First: " + grid.firstSelected());
             }
         };
     }
 
     private void files() {
-        FilePicker picker = new FilePicker(data, "Reports", (key, context) -> {
+        FilePicker picker = new FilePicker(data, "Reports", "Reports", (key, context) -> {
             List<FilePicker.Entry> entries = key.equals("Reports")
                     ? List.of(new FilePicker.Entry("Archive", "Archive", true),
                             new FilePicker.Entry("Daily.csv", "Daily.csv", false))
@@ -504,35 +759,79 @@ final class Workbench {
             notice = "Selected report: " + file.name();
             root.dismiss();
         });
-        root.open(Node.rows("reports", Node.leaf("files", picker),
+        var window = root.open(Node.rows("reports", Node.leaf("files", picker),
                 line("help", Controls.label("Enter opens   Backspace up   Ctrl-G cancel")))
                 .style("split", "dialog"), "files", new Rect(5, 3, 46, 10), true).title("Choose report");
+        if (modern) {
+            var help = new StatusBar.Text("fileHelp", () -> "Enter opens   Backspace up");
+            window.statusBar(new StatusBar.Layout(List.of(help), List.of()));
+        }
     }
 
-    private static Node chartTabs() {
+    private Node chartTabs() {
         int[] values = {10, 30, 45, 80, 60, 35, 40, 55, 85, 100, 70, 50};
         int[] exports = {20, 45, 30, 15, 25, 55, 65, 50, 30, 15, 10, 5};
         TextChart trend = new TextChart(TextChart.Kind.DUAL, values);
         trend.second(exports);
         TextChart mirror = new TextChart(TextChart.Kind.MIRROR, values);
         mirror.second(exports);
+        if (modern) {
+            return Node.tabs("charts",
+                    Node.rows("Trend", line("caption", Controls.label("Hourly load 08-19   A Imports / B Exports (%)")),
+                            Node.leaf("trend", trend).size(2, 2, 0),
+                            line("storage", Controls.label("Archive used")),
+                            line("gauge", new TextChart(TextChart.Kind.GAUGE, 70)),
+                            line("network", Controls.label("Network used")),
+                            line("lineGauge", new LineGauge(() -> 46))),
+                    Node.rows("Bars", line("barTitle", Controls.label("Queue capacity used (%)   0-100")),
+                            line("inbox", Controls.label("Inbox")),
+                            line("inboxLoad", new TextChart(TextChart.Kind.BARS, 20)),
+                            line("pending", Controls.label("Pending")),
+                            line("pendingLoad", new TextChart(TextChart.Kind.BARS, 40)),
+                            line("archive", Controls.label("Archive")),
+                            line("archiveLoad", new TextChart(TextChart.Kind.BARS, 95))),
+                    Node.rows("Line", line("lineTitle", Controls.label("Import load (%)   hourly")),
+                            Node.leaf("line", new TextChart(TextChart.Kind.LINE, values)
+                                    .axes("08:00", "19:00").braille(true))),
+                    Node.rows("Scatter", line("scatterTitle", Controls.label("Export load (%)   hourly")),
+                            Node.leaf("scatter", new TextChart(TextChart.Kind.SCATTER, exports)
+                                    .axes("08:00", "19:00").braille(true))),
+                    Node.rows("Columns", line("columnTitle", Controls.label("Import load (%)   0-100   hourly 08-19")),
+                            Node.leaf("columns", new TextChart(TextChart.Kind.COLUMNS, values))),
+                    Node.rows("Mirror", line("mirrorTitle", Controls.label("Hourly 08-19   load (%)   0-100 each side")),
+                            line("mirrorLegend", Controls.label("Imports above zero / exports below zero")),
+                            Node.leaf("mirror", mirror)));
+        }
         return Node.tabs("charts",
                 Node.rows("Trend", line("caption", Controls.label("Import and export rates")),
                         Node.leaf("trend", trend).size(2, 2, 0),
                         line("gauge", new TextChart(TextChart.Kind.GAUGE, 70)),
                         line("lineGauge", new LineGauge(() -> 70))),
                 Node.leaf("Bars", new TextChart(TextChart.Kind.BARS, 20, 40, 65, 95)),
-                Node.leaf("Line", new TextChart(TextChart.Kind.LINE, values).axes("08:00", "19:00")),
-                Node.leaf("Scatter", new TextChart(TextChart.Kind.SCATTER, values).axes("08:00", "19:00")),
+                Node.leaf("Line", new TextChart(TextChart.Kind.LINE, values).axes("08:00", "19:00").braille(true)),
+                Node.leaf("Scatter", new TextChart(TextChart.Kind.SCATTER, values).axes("08:00", "19:00").braille(true)),
                 Node.rows("Columns", line("columnTitle", Controls.label("Import rates")),
                         Node.leaf("columns", new TextChart(TextChart.Kind.COLUMNS, values))),
                 Node.rows("Mirror", line("mirrorTitle", Controls.label("Imports above / exports below")),
                         Node.leaf("mirror", mirror)));
     }
 
-    private void charts() {
-        root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Ctrl-G close")))
-                .style("split", "window"), "charts", new Rect(6, 4, 60, 12), false).frame(Surface.Border.THICK).title("Report samples");
+    void charts() {
+        var window = root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Ctrl-G close")))
+                .style("split", "window"), "charts", new Rect(6, 4, 60, modern ? 14 : 12), false).frame(Surface.Border.THICK).title("Report samples");
+        if (modern) {
+            String[] caption = {"Trend"};
+            var hint = new StatusBar.Text("chartHelp", () -> caption[0] + "   Arrows change tab");
+            window.statusBar(new StatusBar.Layout(List.of(hint), List.of()));
+            root.observeTabs("charts", event -> {
+                if (event instanceof org.egothor.savrita.ui.Observation.TabSelection selected) {
+                    caption[0] = selected.after() == null ? "No page" : selected.after().id();
+                    if (root.activeWindow().orElse(null) == window) {
+                        root.invalidate();
+                    }
+                }
+            });
+        }
     }
 
     private void query(String next) {
@@ -640,7 +939,8 @@ final class Workbench {
             return;
         }
         Snapshot<Settings.Saved> initial = shared.snapshot(PREFERENCES);
-        Settings form = new Settings(initial.value().orElseThrow(), skin,
+        int activeSkin = SETTINGS_THEMES.indexOf(themeHeading());
+        Settings form = new Settings(initial.value().orElseThrow(), activeSkin,
                 saved -> saveSettings(initial.revision(), saved), () -> settings.close(), root);
         settings = SettingsWindow.open(root, form);
     }
@@ -651,9 +951,8 @@ final class Workbench {
             return;
         }
         settings.close();
-        if (skin != saved.skin()) {
-            skin = saved.skin();
-            root.theme(theme());
+        if (!themeHeading().equals(SETTINGS_THEMES.get(saved.skin()))) {
+            applyTheme(SETTINGS.get(saved.skin()));
         }
         notice = saved.notifyEnabled() ? "Settings saved: " + saved.workspace() : "";
         query(saved.filter());
@@ -752,6 +1051,12 @@ final class Workbench {
         }
         InspectorState state = new InspectorState();
         inspector = InspectorStateWindow.open(root, state, data, shared);
+        if (modern) {
+            Controls.ActionBar bar = inspector.actionBar("commands");
+            var help = new StatusBar.Text("inspectorHint", () -> bar.selected().map(Command::label).orElse("No action"));
+            inspector.statusBar(new StatusBar.Layout(List.of(help), List.of(new StatusBar.Action(FunctionKey.F9, contextAction))));
+            bar.addSelectionListener(change -> root.invalidate());
+        }
     }
 
     private void details() {
@@ -797,11 +1102,18 @@ final class Workbench {
                 if (target != null) {
                     String key = selection.key();
                     Command save = new Command("yes", "Save", this::canSave, () -> save(target, key));
-                    root.show(Node.rows("confirmation",
+                    Node dialog = Node.rows("confirmation",
                             line("question", Controls.text(() -> data.denied() ? "Access denied"
                                     : "Save " + key + (preferences.remoteStorage() ? " to remote demo store?" : "?"))),
                             line("yes", Controls.button(save)),
-                            line("no", Controls.button(command("no", "Cancel", root::dismiss)))));
+                            line("no", Controls.button(command("no", "Cancel", root::dismiss))));
+                    if (modern) {
+                        root.open(dialog.style("split", "dialog"), "yes", new Rect(4, 2, 54, 7), true)
+                                .title("Save selected").statusBar(new StatusBar.Layout(
+                                        List.of(new StatusBar.Text("saveHelp", () -> "Confirm save")), List.of()));
+                    } else {
+                        root.show(dialog);
+                    }
                     return;
                 }
             }

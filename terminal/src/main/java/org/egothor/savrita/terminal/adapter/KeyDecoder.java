@@ -34,7 +34,7 @@
 
 package org.egothor.savrita.terminal.adapter;
 
-import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen.Input;
@@ -55,6 +55,62 @@ final class KeyDecoder {
     private State state = State.KEY;
     private final StringBuilder buffer = new StringBuilder();
     private boolean overflow;
+    private boolean confidential;
+    private boolean discard;
+    private final java.util.concurrent.atomic.AtomicReference<char[]> secret = new java.util.concurrent.atomic.AtomicReference<>();
+    private final char[] paste = new char[PASTE_BYTES + PASTE_END.length()];
+    private int used;
+
+    void confidential(boolean enabled) {
+        if (confidential != enabled) {
+            discard = state == State.PASTE;
+            int prefix = discard ? delimiterPrefix() : 0;
+            clear();
+            // Retain only protocol progress, never the unfinished payload.
+            PASTE_END.getChars(0, prefix, paste, 0);
+            used = prefix;
+            confidential = enabled;
+        }
+    }
+
+    private int delimiterPrefix() {
+        for (int length = Math.min(used, PASTE_END.length() - 1); length > 0; length--) {
+            int matched = 0;
+            while (matched < length && paste[used - length + matched] == PASTE_END.charAt(matched)) {
+                matched++;
+            }
+            if (matched == length) {
+                return length;
+            }
+        }
+        return 0;
+    }
+
+    char[] takeSecret() {
+        return secret.getAndSet(null);
+    }
+
+    void clear() {
+        char[] previous = takeSecret();
+        if (previous != null) {
+            Arrays.fill(previous, '\0');
+        }
+        Arrays.fill(paste, '\0');
+        used = 0;
+        high = 0;
+        overflow = false;
+    }
+
+    private Input text(char[] units) {
+        if (confidential) {
+            char[] previous = secret.getAndSet(units);
+            if (previous != null) {
+                Arrays.fill(previous, '\0');
+            }
+            return new Input(TEXT);
+        }
+        return new Input(TEXT, new String(units));
+    }
     private boolean osc;
     private char high;
 
@@ -115,9 +171,9 @@ final class KeyDecoder {
 
     private Input key(char c) {
         if (high != 0 && Character.isLowSurrogate(c)) {
-            String pair = new String(new char[]{high, c});
+            char first = high;
             high = 0;
-            return new Input(TEXT, pair);
+            return text(new char[]{first, c});
         }
         if (Character.isHighSurrogate(c)) {
             high = c;
@@ -149,7 +205,7 @@ final class KeyDecoder {
                 yield null;
             }
             default -> Character.isISOControl(c) || Character.isSurrogate(c)
-                    ? null : new Input(TEXT, String.valueOf(c));
+                    ? null : text(new char[]{c});
         };
     }
 
@@ -202,7 +258,8 @@ final class KeyDecoder {
             case "200~" -> {
                 state = State.PASTE;
                 buffer.setLength(0);
-                overflow = false;
+                clear();
+                discard = false;
                 yield null;
             }
             default -> null;
@@ -243,24 +300,56 @@ final class KeyDecoder {
     }
 
     private Input paste(char c) {
-        buffer.append(c);
-        if (buffer.length() > PASTE_BYTES + PASTE_END.length()) {
+        if (used == paste.length) {
             overflow = true;
-            buffer.delete(0, buffer.length() - PASTE_END.length());
+            int keep = PASTE_END.length() - 1;
+            System.arraycopy(paste, used - keep, paste, 0, keep);
+            Arrays.fill(paste, keep, used, '\0');
+            used = keep;
         }
-        if (c != '~' || !buffer.toString().endsWith(PASTE_END)) {
+        paste[used++] = c;
+        if (c != '~' || used < PASTE_END.length()) {
             return null;
         }
-        state = State.KEY;
-        buffer.setLength(buffer.length() - PASTE_END.length());
-        if (overflow || buffer.toString().getBytes(StandardCharsets.UTF_8).length > PASTE_BYTES) {
-            return new Input(PASTE_LIMIT);
-        }
-        for (int i = 0; i < buffer.length(); i++) {
-            if (Character.isISOControl(buffer.charAt(i))) {
-                buffer.setCharAt(i, '?');
+        int size = used - PASTE_END.length();
+        for (int i = 0; i < PASTE_END.length(); i++) {
+            if (paste[size + i] != PASTE_END.charAt(i)) {
+                return null;
             }
         }
-        return new Input(TEXT, buffer.toString());
+        state = State.KEY;
+        try {
+            if (discard || overflow || bytes(size) > PASTE_BYTES) {
+                return new Input(PASTE_LIMIT);
+            }
+            for (int i = 0; i < size; i++) {
+                if (Character.isISOControl(paste[i])) {
+                    paste[i] = '?';
+                }
+            }
+            return text(Arrays.copyOf(paste, size));
+        } finally {
+            Arrays.fill(paste, 0, used, '\0');
+            used = 0;
+            discard = false;
+            overflow = false;
+        }
+    }
+
+    private int bytes(int size) {
+        int count = 0;
+        int i = 0;
+        while (i < size) {
+            char unit = paste[i++];
+            if (Character.isHighSurrogate(unit) && i < size && Character.isLowSurrogate(paste[i])) {
+                count += 4;
+                i++;
+            } else if (unit < 128 || Character.isSurrogate(unit)) {
+                count++;
+            } else {
+                count += unit < 2048 ? 2 : 3;
+            }
+        }
+        return count;
     }
 }

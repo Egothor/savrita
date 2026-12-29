@@ -46,7 +46,7 @@ sequenceDiagram
     participant Live as Live registration
     participant Queue as Resources
     participant Owner as UI owner
-    Producer->>Live: Publish A
+    Producer->>Live: Publish A from a worker
     Live->>Queue: Post delivery
     Producer->>Live: Publish B while pending
     Owner->>Queue: advance()
@@ -229,3 +229,12 @@ A tree can own up to 32 live groups. Each group can hold up to 256 subscriptions
 Close a group explicitly when its subscriptions are no longer needed. Closing its tree also closes the group. Closure stops delivery, cancels timers and releases handles in reverse registration order. A cleanup failure raises `IllegalStateException`.
 
 Use `watchManaged` only when the service handle can close on a background thread and does not retain the UI owner, tree or callback through a strong reference. Its fallback cleaner is for abandoned owners. Explicit closure provides deterministic cleanup.
+
+## States, listeners and transitions
+
+Subscribe at the source. Live.watch and watchManaged connect the application subscription to an owner update. The supplied view reads current state and does not report its own value change. Removal and close belong to the owning scope.
+
+```mermaid
+stateDiagram-v2
+    Model --> View : owner updates model and invalidates / no view event
+```

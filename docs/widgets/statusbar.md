@@ -82,11 +82,12 @@ Here `updateHelpContext` is an application callback. Remove the observer with `b
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Normal --> Contextual: LineChange
-    Contextual --> Normal: LineChange
-    Normal --> Normal: LineChange
-    Contextual --> Contextual: LineChange
+    Initial --> Normal : first normal update / LineChange with empty previous
+    Initial --> Contextual : first overridden update / LineChange with empty previous
+    Normal --> Contextual : update with override / LineChange
+    Contextual --> Normal : update after restore / LineChange
+    Normal --> Normal : update changed layout / LineChange
+    Contextual --> Contextual : update changed override / LineChange
 ```
 
 Opening a window with an override changes Normal to Contextual. Closing it restores Normal unless the previous window also has an override. The loops represent a replacement layout within the same mode, for example when a nested dialog supplies different help.
@@ -109,12 +110,12 @@ The diagram follows one ID across layout changes. Present elements carry their o
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Absent --> Present: ADDED
-    Present --> Absent: REMOVED
-    Present --> Present: CHANGED / ACTIVATED
-    Present --> MenuOpen: MENU_OPENED
-    MenuOpen --> Present: MENU_CLOSED
+    Absent --> Present : update adds item / ADDED
+    Present --> Absent : update removes item / REMOVED
+    Present --> Present : update changes sample / CHANGED
+    Present --> Present : successful command / ACTIVATED
+    Present --> MenuOpen : open popup / MENU_OPENED
+    MenuOpen --> Present : close popup / MENU_CLOSED
 ```
 
 | Event | Cause | Snapshots |
@@ -138,4 +139,34 @@ Use `.shortcut` for the whole entry and `.shortcutKey` for the enabled key alone
 .shortcut { color: #e4ecfc; background-color: #203d60 }
 .shortcutKey { color: #ffcc62 }
 .shortcut:disabled { color: #8b9bb1; dim: true }
+```
+
+## Contextual updates
+
+Use a stable text item backed by a short help string. Change that string from focus, action selection and menu highlight callbacks, then invalidate the root. Keep the right-side clock or status item independent. A window override temporarily replaces the active layout. A modal without an override blocks underlying shortcuts. Shortcut activation requires a complete exposed slot. Clock changes generate item changes without replacing the line.
+
+The modern workbench uses menu previews and inspector selection to update the visible hint. Its clock remains in the adjacent right-hand leaf. The current action remains subject to its availability predicate. The bar is outside focus traversal.
+
+## States, listeners and transitions
+
+Use the Layout overload for line and item listeners. The Map overload and ActionSet.statusBar return a View with routed commands or empty text. They have no line or item channel. A Text item has sampled caption state, an Action has an invocation, and a Popup opens a menu. Observe the popup menu separately for highlights.
+
+**Registration** `StatusBar.addLineListener`, `StatusBar.addItemListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Status line and items](../listeners-commands.md#status-line-and-items), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Normal --> Contextual : update with window override / LineChange
+    Contextual --> Normal : update after restore / LineChange
+```
+
+```mermaid
+stateDiagram-v2
+    Absent --> Present : update adds item / ADDED
+    Present --> Present : update changes sample / CHANGED
+    Present --> Absent : update removes item / REMOVED
+    Present --> Popup : activate available popup / MENU_OPENED
+    Popup --> Present : dismiss / MENU_CLOSED
+    Present --> Present : action succeeds / ACTIVATED
 ```

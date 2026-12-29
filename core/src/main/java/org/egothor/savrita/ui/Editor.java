@@ -34,7 +34,7 @@
 
 package org.egothor.savrita.ui;
 
-import java.util.regex.Pattern;
+import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -43,30 +43,131 @@ import org.egothor.savrita.terminal.Screen.Key;
  * The caret moves over grapheme boundaries within the 128-unit text limit.
  */
 final class Editor {
-    private static final Pattern GRAPHEMES = Pattern.compile("\\X");
     static final int LIMIT = 128;
     private final int[] offsets = new int[LIMIT + 1];
+    private final byte[] widths = new byte[LIMIT];
     private final boolean multiline;
+    private int maxLength = LIMIT;
     private int count;
     private int cursor;
     private Display display;
     String value = "";
+    private final char[] secret;
+    private int length;
+    private long revision;
     String warning;
 
     private record Display(int cursor, int height, int width, boolean narrow,
-                           boolean masked, boolean focused, String[] lines) {}
+                           boolean masked, boolean focused, String[] lines, int[] starts, int row, int column) {}
 
     Editor() {
         this(false);
     }
 
     Editor(boolean multiline) {
+        this(multiline, false);
+    }
+
+    Editor(boolean multiline, boolean confidential) {
         this.multiline = multiline;
+        secret = confidential ? new char[LIMIT] : null;
+    }
+
+    void maxLength(int units) {
+        if (units < 1 || units > LIMIT || units < (secret == null ? value.length() : length)) {
+            throw new IllegalArgumentException("Invalid editor length limit");
+        }
+        maxLength = units;
+    }
+
+    long revision() {
+        return revision;
+    }
+
+    boolean empty() {
+        return secret == null ? value.isEmpty() : length == 0;
+    }
+
+    char[] copySecret() {
+        return java.util.Arrays.copyOf(secret, length);
+    }
+
+    boolean matches(char[] snapshot) {
+        return java.util.Arrays.equals(secret, 0, length, snapshot, 0, snapshot.length);
+    }
+
+    void setSecret(char[] text) {
+        if (text.length > maxLength || !singleLine(text)) {
+            throw new IllegalArgumentException("Invalid confidential input");
+        }
+        warning = null;
+        if (!matches(text)) {
+            destroy();
+            System.arraycopy(text, 0, secret, 0, text.length);
+            length = text.length;
+            segmentSecret(length);
+        }
+        cursor = count;
+    }
+
+    void destroy() {
+        java.util.Arrays.fill(secret, '\0');
+        java.util.Arrays.fill(offsets, 0);
+        java.util.Arrays.fill(widths, (byte) 0);
+        display = null;
+        lineLayout = null;
+        warning = null;
+        length = 0;
+        cursor = 0;
+        count = 0;
+    }
+
+    private static boolean singleLine(char[] text) {
+        for (char unit : text) {
+            if (unit == '\n' || unit == '\r') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void segmentSecret(int position) {
+        display = null;
+        lineLayout = null;
+        revision++;
+        count = 0;
+        var matcher = Cells.clusters(java.nio.CharBuffer.wrap(secret, 0, length));
+        while (matcher.find()) {
+            widths[count] = 1;
+            offsets[++count] = matcher.end();
+        }
+        cursor = 0;
+        while (offsets[cursor] < position) {
+            cursor++;
+        }
+    }
+
+    void insertSecret(char[] text) {
+        rejected = false;
+        if (text.length > maxLength - length || !singleLine(text)) {
+            rejected = true;
+            warning = "Invalid input";
+        } else if (text.length != 0) {
+            int offset = offsets[cursor];
+            System.arraycopy(secret, offset, secret, offset + text.length, length - offset);
+            System.arraycopy(text, 0, secret, offset, text.length);
+            length += text.length;
+            warning = null;
+            segmentSecret(offset + text.length);
+        }
     }
 
     void set(String text) {
-        if (text.length() > LIMIT || text.indexOf('\r') >= 0 || !multiline && text.indexOf('\n') >= 0) {
-            throw new IllegalArgumentException("Expected up to 128 units with permitted line breaks");
+        if (secret != null) {
+            throw new IllegalStateException("Use confidential operations");
+        }
+        if (text.length() > maxLength || text.indexOf('\r') >= 0 || !multiline && text.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Invalid length or line break");
         }
         replace(text, text.length());
     }
@@ -75,10 +176,13 @@ final class Editor {
         warning = null;
         if (!text.equals(value)) {
             display = null;
+            lineLayout = null;
             value = text;
+            revision++;
             count = 0;
-            java.util.regex.Matcher matcher = GRAPHEMES.matcher(text);
+            java.util.regex.Matcher matcher = Cells.clusters(text);
             while (matcher.find()) {
+                widths[count] = (byte) Cells.width(text, matcher.start(), matcher.end(), false);
                 offsets[++count] = matcher.end();
             }
         }
@@ -88,9 +192,35 @@ final class Editor {
         }
     }
 
+    int caret() {
+        return cursor;
+    }
+
+    private boolean rejected;
+
+    void resetRejection() {
+        rejected = false;
+    }
+
+    private int leftMarker;
+
+    int leftMarker() {
+        return leftMarker;
+    }
+
+    boolean rejected() {
+        return rejected;
+    }
+
     boolean edit(Input input) {
+        rejected = false;
         switch (input.key()) {
-            case TEXT -> insert(input.text());
+            case TEXT -> {
+                if (secret != null) {
+                    throw new IllegalArgumentException("Use confidential input");
+                }
+                insert(input.text());
+            }
             case ENTER -> {
                 if (!multiline) {
                     return false;
@@ -109,7 +239,10 @@ final class Editor {
                 }
                 vertical(input.key() == Key.UP ? -1 : 1);
             }
-            case PASTE_LIMIT -> warning = "Paste discarded";
+            case PASTE_LIMIT -> {
+                rejected = true;
+                warning = "Paste discarded";
+            }
             default -> {
                 return false;
             }
@@ -118,9 +251,11 @@ final class Editor {
     }
 
     private void insert(String text) {
-        if (text.length() > LIMIT - value.length()) {
+        if (text.length() > maxLength - value.length()) {
+            rejected = true;
             warning = "Input limit";
         } else if (text.indexOf('\r') >= 0 || !multiline && text.indexOf('\n') >= 0) {
+            rejected = true;
             warning = "Invalid line break";
         } else {
             int offset = offsets[cursor];
@@ -130,12 +265,23 @@ final class Editor {
 
     private void erase(int from, int to) {
         if (from != to) {
-            replace(value.substring(0, offsets[from]) + value.substring(offsets[to]), offsets[from]);
+            if (secret == null) {
+                replace(value.substring(0, offsets[from]) + value.substring(offsets[to]), offsets[from]);
+            } else {
+                int start = offsets[from];
+                int end = offsets[to];
+                System.arraycopy(secret, end, secret, start, length - end);
+                int next = length - (end - start);
+                java.util.Arrays.fill(secret, next, length, '\0');
+                length = next;
+                warning = null;
+                segmentSecret(start);
+            }
         }
     }
 
     private boolean newline(int index) {
-        return value.charAt(offsets[index]) == '\n';
+        return multiline && value.charAt(offsets[index]) == '\n';
     }
 
     private int start(int index) {
@@ -164,12 +310,15 @@ final class Editor {
     }
 
     private int width(int index, boolean narrow) {
-        return narrow ? 1 : cells(value, offsets[index], offsets[index + 1]);
+        return narrow ? 1 : widths[index];
     }
 
-    private static int cells(String text, int start, int end) {
-        char first = text.charAt(start);
-        return first >= 0x4e00 && first <= 0x9fff && end == start + 1 ? 2 : 1;
+    private int columns(int first, int last, boolean narrow) {
+        int width = 0;
+        for (int i = first; i < last; i++) {
+            width += width(i, narrow);
+        }
+        return width;
     }
 
     /**
@@ -184,20 +333,27 @@ final class Editor {
 
     // The ASCII profile substitutes a single question mark for each non-ASCII grapheme.
     static int cells(String text, boolean ascii) {
-        int width = 0;
-        java.util.regex.Matcher matcher = GRAPHEMES.matcher(text);
-        while (matcher.find()) {
-            width += ascii ? 1 : cells(text, matcher.start(), matcher.end());
-        }
-        return width;
+        return Cells.width(text, ascii);
     }
 
-    String tail(int width) {
-        int first = count;
-        while (first > 0 && width >= width(first - 1, false)) {
-            width -= width(--first, false);
+    void paintForm(org.egothor.savrita.render.Frame frame, org.egothor.savrita.layout.Rect box, boolean focused) {
+        String text = lines(1, box.width(), frame.profile().ascii(), false, focused)[0];
+        frame.text(box, 0, text, focused);
+        if (focused) {
+            frame.invert(box, display.column);
         }
-        return value.substring(offsets[first]);
+    }
+
+    boolean caretRow(int row) {
+        return display != null && display.focused && row == display.row;
+    }
+
+    int caretColumn() {
+        return display.column;
+    }
+
+    int caretWidth(boolean narrow) {
+        return cursor == end(cursor) ? 1 : width(cursor, narrow);
     }
 
     /**
@@ -223,58 +379,101 @@ final class Editor {
             row++;
         }
         String[] lines = new String[Math.min(height, count + 1)];
+        int[] starts = new int[lines.length];
+        int column = 0;
         for (int i = 0; i < lines.length; i++) {
             int last = end(first);
             int mark = i == row ? cursor : first;
-            int left = mark;
-            int space = width - (focused && i == row ? 1 : 0);
-            while (left > first && space >= width(left - 1, narrow)) {
-                space -= width(--left, narrow);
+            Slice visible = slice(first, last, mark, width, narrow, focused && i == row);
+            starts[i] = visible.start;
+            lines[i] = display(visible.start, visible.end, masked);
+            if (i == row) {
+                column = columns(visible.start, cursor, narrow);
             }
-            int right = mark;
-            while (right < last && space >= width(right, narrow)) {
-                space -= width(right++, narrow);
-            }
-            String before = display(left, mark, masked);
-            String after = display(mark, right, masked);
-            lines[i] = focused && i == row ? before + "|" + after : before + after;
             if (last == count) {
                 break;
             }
             first = last + 1;
         }
-        display = new Display(cursor, height, width, narrow, masked, focused, lines);
+        display = new Display(cursor, height, width, narrow, masked, focused, lines, starts, row, column);
         return lines;
     }
 
+    private record Slice(int start, int end) {}
+    private record LineLayout(int caret, int width, boolean narrow, boolean focused,
+                              int content, int offset, int marker) {}
+    private LineLayout lineLayout;
+
+    private Slice slice(int columns, boolean narrow, boolean focused) {
+        return slice(0, count, cursor, columns, narrow, focused);
+    }
+
+    private Slice slice(int first, int last, int mark, int columns, boolean narrow, boolean focused) {
+        int needed = focused ? caretWidth(narrow) : 0;
+        int available = columns - needed;
+        int left = mark;
+        int right = mark;
+        while (left > first && available >= width(left - 1, narrow)) {
+            available -= width(--left, narrow);
+        }
+        if (focused && mark < last && needed <= columns) {
+            right++;
+        }
+        while (right < last && available >= width(right, narrow)) {
+            available -= width(right++, narrow);
+        }
+        return new Slice(left, right);
+    }
+
+    // Reserve marker cells only when the corresponding content is clipped.
+    private int contentWidth(int width, boolean narrow, boolean focused) {
+        if (lineLayout != null && lineLayout.caret == cursor && lineLayout.width == width
+                && lineLayout.narrow == narrow && lineLayout.focused == focused) {
+            leftMarker = lineLayout.marker;
+            return lineLayout.content;
+        }
+        Slice visible = slice(width, narrow, focused);
+        int minimum = focused ? caretWidth(narrow) : 1;
+        boolean left = visible.start > 0 && width > minimum;
+        boolean right = visible.end < count && width > minimum + (left ? 1 : 0);
+        if (left && !right && width >= minimum + 2 && slice(width - 1, narrow, focused).end < count) {
+            right = true;
+        }
+        leftMarker = left ? 1 : 0;
+        int content = width - leftMarker - (right ? 1 : 0);
+        int offset = columns(0, slice(content, narrow, focused).start, narrow);
+        lineLayout = new LineLayout(cursor, width, narrow, focused, content, offset, leftMarker);
+        return content;
+    }
+
+    int viewport(int width, boolean narrow, boolean focused) {
+        if (width <= 0) {
+            return 0;
+        }
+        contentWidth(width, narrow, focused);
+        return lineLayout.offset;
+    }
+
+    String line(View.Canvas canvas, int width, boolean masked) {
+        boolean narrow = canvas.ascii() || masked;
+        boolean focused = canvas.focused();
+        int content = contentWidth(width, narrow, focused);
+        String text = lines(1, content, narrow, masked, focused)[0];
+        return (leftMarker > 0 ? canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.PREVIOUS) : "")
+                + text + (content + leftMarker < width ? canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.NEXT) : "");
+    }
+
     void place(int row, int column) {
-        if (display == null) {
+        if (display == null || row < 0 || row >= display.lines.length || display.lines[row] == null) {
             return;
         }
-        int first = start(cursor);
-        int currentRow = 0;
-        while (first > 0 && currentRow + 1 < display.height) {
-            first = start(first - 1);
-            currentRow++;
-        }
-        for (int i = 0; i < row && end(first) < count; i++) {
-            first = end(first) + 1;
-        }
-        int last = end(first);
-        int mark = row == currentRow ? cursor : first;
-        int left = mark;
-        int space = display.width - (display.focused && row == currentRow ? 1 : 0);
-        while (left > first && space >= width(left - 1, display.narrow)) {
-            space -= width(--left, display.narrow);
-        }
+        int index = display.starts[row];
+        int last = end(index);
         int remaining = Math.max(0, column);
-        while (left < last && remaining >= width(left, display.narrow)) {
-            if (left == mark && display.focused && row == currentRow && --remaining < 0) {
-                break;
-            }
-            remaining -= width(left++, display.narrow);
+        while (index < last && remaining >= width(index, display.narrow)) {
+            remaining -= width(index++, display.narrow);
         }
-        cursor = left;
+        cursor = index;
     }
 
     int lineCount() {
@@ -305,16 +504,16 @@ final class Editor {
         return row;
     }
 
-    int cursorColumn() {
-        return cells(value.substring(offsets[start(cursor)], offsets[cursor]));
+    int cursorColumn(boolean narrow) {
+        return columns(start(cursor), cursor, narrow);
     }
 
-    int longestLine() {
+    int longestLine(boolean narrow) {
         int longest = 0;
         int first = 0;
         while (true) {
             int last = end(first);
-            longest = Math.max(longest, cells(value.substring(offsets[first], offsets[last])));
+            longest = Math.max(longest, columns(first, last, narrow));
             if (last == count) {
                 return longest;
             }
@@ -322,25 +521,21 @@ final class Editor {
         }
     }
 
-    String memoLine(int row, boolean focused) {
+    String memoLine(int row) {
         int first = lineStart(row);
-        int last = end(first);
-        if (focused && cursor >= first && cursor <= last) {
-            return display(first, cursor, false) + "|" + display(cursor, last, false);
-        }
-        return display(first, last, false);
+        return display(first, end(first), false);
     }
 
-    void memoPlace(int row, int column) {
+    void memoPlace(int row, int column, boolean narrow) {
         int index = lineStart(row);
         int last = end(index);
-        while (index < last && column >= width(index, false)) {
-            column -= width(index++, false);
+        while (index < last && column >= width(index, narrow)) {
+            column -= width(index++, narrow);
         }
         cursor = index;
     }
 
     private String display(int first, int last, boolean masked) {
-        return masked ? "*".repeat(last - first) : value.substring(offsets[first], offsets[last]);
+        return masked || secret != null ? "*".repeat(last - first) : value.substring(offsets[first], offsets[last]);
     }
 }

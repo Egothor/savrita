@@ -169,3 +169,68 @@ The view keeps up to eight saved tree levels and rejects cycles through the curr
 Share one `Virtual.Selection` across related views on the same controller. Its key can survive a query change or a view closing. Clear it explicitly when a filter excludes the record or deletion is confirmed. A scope change invalidates it automatically.
 
 `selected()` returns the visible entry or null when the key is unresolved. `canTarget()` also requires a ready page. A retained stale row can remain visible during a refresh. Use the [guarded mutation](mutations.md) contract before submitting a write.
+
+## Observing navigation and commitments
+
+Subscribe on the controller owner thread. A presentation consumer can update contextual help and availability directly from the immutable state.
+
+```java
+var commitment = selection.observe(change -> updateSelection(change.after()));
+var viewport = table.observe(change -> {
+    var position = change.after();
+    updateHelp(position.activeKey(), position.selectedKey(), position.canTarget());
+});
+```
+
+`updateSelection` and `updateHelp` are application callbacks. Close both subscriptions with their consumer. View closure retires its own observers. The model subscription can outlive an individual view. Close it before closing the controller. Registration has no initial replay. Read `selection.key()` and `table.position()` for initial state. Identical registrations share one subscription. Delivery uses registration order, snapshots membership for each change and queues reentrant mutations. Failures are isolated and reported by exception class. Listeners cannot consume input.
+
+The model publishes one key transition for all sharing views. Each view publishes its own `SELECTION` change alongside other state transitions. Repeating the current selection or clearing an empty selection emits no change. Authorization loss immediately invalidates access to the key. The next collection update adopts the scope and emits `SCOPE`. A lost selection is reported with `retired()` and no former key. On an authorization transition the previous view snapshot is also redacted.
+
+`Virtual.Change` supplies the source, attached node identity, cause, kind and before and after positions. Positions carry at most the highlighted key, selected key, parent identity, column metadata and one focused page's status. They contain no display rows, query text or raw cursor tokens. The offset is the first indexed row. Cursor views supply an opaque anchor instead. The highlight is relative to the viewport. The total is available only when supplied by the source. `canTarget()` requires a fresh visible committed record, including when a different row is highlighted.
+
+Navigation milestones precede viewport and active entry differences. `PAGE` adds old and new metadata for one retained page, including its session-local request generation. Sharing leases see the same generation. `Resources.Read.generation()` identifies the current generation within one scalar read. `PageLease.generation()` identifies a request across page release and reacquisition. A retained page can show stale records while loading or after a failure. The success or failure is adopted during update. A query replacement, discarded lease or superseding generation retires pending outcomes.
+
+A changed indexed seek reports `SEEK_REQUESTED` before `SEEK_RESOLVED` or `SEEK_FAILED`. An already retained result can resolve immediately. Movement away from the requested position retires the pending outcome. Rejected operations have no success notification. Accepted refresh and retry operations report `REFRESH` and `RETRY` before page outcomes. Capturing a thumb emits `DRAG_STARTED` followed by `DRAG_FINISHED` or `DRAG_CANCELLED`. Cancellation preserves positions already applied.
+
+Observation reads only retained metadata and the existing per-page key index. It does not retrieve pages, walk a collection or deliver notifications during painting.
+
+Keep related views in one Root when relying on a common delivery order. The shared selection belongs to the controller. Separate roots have independent delivery guards and no cross-root ordering guarantee.
+
+## States, listeners and transitions
+
+Use the view for navigation and page events, and the shared selection for committed keys. The data source owns the asynchronous read. A new generation can retire pending work. A late page cannot restore an old selection.
+
+**Registration** `Virtual.observe`, `Virtual.Selection.observe`. See the exact signatures, event fields and Java examples in [Virtual collections and shared keys](../listeners-collections.md#virtual-collections-and-shared-keys). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Idle --> Loading : allocate retained slot / PAGE if metadata changes
+    Loading --> Ready : adopt current page / PAGE
+    Ready --> Loading : refresh accepted / REFRESH then changed PAGE
+    Loading --> Failed : current service failure / PAGE
+    Failed --> Loading : retry focused failed page / RETRY then changed PAGE
+    Loading --> Retired : release slot / suppress late result
+    Ready --> Retired : reconcile new scope / SCOPE with redacted prior
+    Loading --> Loading : retain previous snapshot / stale flag on PAGE
+    Failed --> Loading : refresh active view / REFRESH then changed PAGE
+    Ready --> Loading : change query with visible view / QUERY then changed PAGE
+```
+
+```mermaid
+stateDiagram-v2
+    Unselected --> Selected : commit visible key including retained stale / Selection change
+    Selected --> Selected : commit different key / Selection change
+    Selected --> Unselected : clear / Selection change
+    Selected --> Unselected : adopt new scope / redacted Selection change
+```
+
+### Track capture
+
+```mermaid
+stateDiagram-v2
+    Idle --> Captured : press visible thumb / DRAG_STARTED
+    Captured --> Idle : release including outside / DRAG_FINISHED
+    Captured --> Idle : capture loss / DRAG_CANCELLED
+```
+
+A thumb requires an active, scrollable track. A drag can change the viewport without changing the committed key. A same-position seek is silent. Refresh and retry require a started read. A changed query can reset the viewport without clearing the shared key. Page notifications compare retained metadata. A stale snapshot can accompany loading or failure. A retained entry can still be selected. Only a fresh target permits a guarded write. Stale data never authorizes a target.

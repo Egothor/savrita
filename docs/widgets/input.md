@@ -2,7 +2,19 @@
 
 Collect a short name or reference. The gallery shows Operations in the Name field.
 
-![Single-line text field in the widget gallery](../assets/screens/parts/input.webp)
+=== "Modern Dark"
+
+    ![Single-line text field in the widget gallery, Modern Dark](../assets/screens/parts/input.webp)
+
+=== "Modern Light"
+
+    ![Single-line text field in the widget gallery, Modern Light](../assets/screens/parts/input-light.webp)
+
+=== "Retro"
+
+    ![Single-line text field in the widget gallery, Retro](../assets/screens/parts/input-retro.webp)
+
+Use `field.placeholder("Full name")` for the unfocused empty field. `field.textChanges().observeText(listener)` reports actual value, caret and viewport deltas. Enter can defer to the default command. `observeAccess` reports local enabled and read-only changes. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
 
 ## Create the control
 
@@ -12,6 +24,7 @@ Use the following code on the session owner thread.
 import org.egothor.savrita.ui.*;
 
 TextField field = new TextField("Name", TextField.Kind.LINE);
+field.maxLength(16);
 field.value("Operations");
 Node leaf = Node.leaf("entry", field).size(2, 2, 0);
 String text = field.value();
@@ -19,9 +32,17 @@ String text = field.value();
 
 The equivalent factory is `Controls.input("Name")`, returning a `Controls.Field`. Use a nonblank caption up to 128 UTF-16 units. The field starts empty, enabled and editable. `value(text)` replaces the contents and puts the caret at the end. `value()` returns the original string.
 
+## Set the editor capacity
+
+Call `maxLength(int units)` on an individual field before binding it to a form. The default is 128 UTF-16 units. Choose 1 through 128. A supplementary character such as 🙂 takes two units. A combining sequence such as `e\u0301` also takes two units, even though Backspace removes the whole grapheme. Spaces count. A limit below the current length throws `IllegalArgumentException` and leaves the previous limit and value intact.
+
+The editor checks the whole insertion before changing text. A rejected keystroke or paste reports a validation rejection without a value change. An oversized `value(text)` throws `IllegalArgumentException`. Deleting a grapheme frees all its units. [Annotation validation](../annotations/reference.md) runs separately on the entered value.
+
 ## Edit and navigate
 
-Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. The 128 UTF-16 unit limit excludes line breaks because both CR and LF are forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.
+The caret inverts the grapheme at the insertion point. At the end it inverts a blank cell. Moving it does not insert a character. A wide grapheme occupies two cells and both invert together. A click on either cell selects the same insertion boundary.
+
+Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. Both CR and LF are forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.
 
 Use `new TextField("Name")` for the default LINE mode. Enter passes to the enclosing handler or window default. A click places the caret. Long values scroll horizontally to keep the insertion point visible.
 
@@ -59,3 +80,40 @@ Set `validation("Required")` with a nonblank message of at most 128 UTF-16 units
 === "Validation"
 
     ![The required field displays a diagnostic and receives focus](../assets/screens/settings-validation.webp)
+
+## States, listeners and transitions
+
+A single line has a grapheme caret and horizontal viewport. Enter can defer to a default command. The field reports local enablement and read-only state separately from validation. Use the matching editor capability. A placeholder is passive.
+
+**Registration** `TextChanges.observeText`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`. See the exact signatures, event fields and Java examples in [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Empty --> Filled : insert or set nonempty text / TextChange
+    Filled --> Filled : edit or replace with different text / TextChange
+    Filled --> Empty : delete last grapheme or set empty text / TextChange
+    Filled --> Filled : move caret or viewport / TextChange if position differs
+    Filled --> Filled : unchanged value and position / no event
+```
+
+```mermaid
+stateDiagram-v2
+    Clear --> Invalid : validation sets diagnostic / Validation INVALID
+    Clear --> Invalid : refused input sets warning / Validation REJECTED
+    Invalid --> Invalid : reject another edit / Validation REJECTED
+    Invalid --> Clear : clear last warning or diagnostic / Validation CLEAR
+```
+
+```mermaid
+stateDiagram-v2
+    Editable --> ReadOnly : readOnly true / Access
+    ReadOnly --> Editable : readOnly false / Access
+```
+
+```mermaid
+stateDiagram-v2
+    Enabled --> Disabled : enabled false / Access
+    Disabled --> Enabled : enabled true / Access
+```

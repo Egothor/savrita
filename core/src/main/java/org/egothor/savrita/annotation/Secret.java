@@ -44,7 +44,9 @@ import java.lang.annotation.Target;
  *
  * <p>Declare the field as a {@link Part} without {@link BindField} or {@link Bind}. The generated
  * companion checks that the field is masked. The secret stays outside the
- * record and can have a {@link Validate} rule.
+ * record and can have a {@link Validate} rule. Validation uses mutable
+ * copies and generic diagnostics. The form owns its baselines until closure.
+ * The application must erase any copy it receives from the field.
  */
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)

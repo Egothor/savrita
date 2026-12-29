@@ -116,6 +116,7 @@ public final class Node {
     final boolean horizontal;
     String type;
     String cssClass;
+    boolean adaptiveBoundary;
     Layout.Part part;
     List<Variant> variants = List.of();
     Predicate<Input> handler = input -> false;
@@ -126,6 +127,27 @@ public final class Node {
     int wheelStep;
     Kind kind = Kind.SPLIT;
     String label;
+    /**
+     * Selects the outline of a tab label in current presentation. The available color profile determines
+     * how unboxed selection is distinguished.
+     */
+    public enum TabStyle {
+        /**
+         * Unboxed selection with an underline on monochrome profiles. Color profiles use the selection
+         * style for the unboxed label.
+         */
+        UNDERLINE,
+        /**
+         * Bracketed labels. Brackets delimit each tab label.
+         */
+        BOXED,
+        /**
+         * Original angled labels. Angled delimiters retain the original tab shape.
+         */
+        ANGLED
+    }
+
+    TabStyle tabStyle = TabStyle.BOXED;
     String tabCaption;
     int tabOrder = Integer.MAX_VALUE;
 
@@ -472,6 +494,34 @@ public final class Node {
         new Theme.Node(type, id, name, Set.of());
         this.type = type;
         cssClass = name;
+        return this;
+    }
+
+    /**
+     * Requests a one-cell frame for a window surface when its effective fill
+     * cannot be distinguished from the workspace. Explicit borders still apply.
+     *
+     * @return this node
+     * @throws IllegalStateException after transfer
+     */
+    public Node adaptiveBoundary() {
+        configurable();
+        adaptiveBoundary = true;
+        return this;
+    }
+
+    /**
+     * Sets the tab strip style before attachment. Legacy catalogues retain angled labels.
+     *
+     * @param style requested presentation
+     * @return this strip
+     * @throws IllegalArgumentException for a non-tab node
+     */
+    public Node tabStyle(TabStyle style) {
+        if (kind != Kind.TABS || owned) {
+            throw new IllegalArgumentException("Expected an unattached tab strip");
+        }
+        tabStyle = Objects.requireNonNull(style);
         return this;
     }
 

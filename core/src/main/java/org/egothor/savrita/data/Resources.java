@@ -258,6 +258,7 @@ public final class Resources implements AutoCloseable {
     private volatile boolean closed;
     private Metrics finalMetrics;
     private long nextId;
+    private long pageGeneration;
     private long transitions;
     private long revision;
 
@@ -705,6 +706,17 @@ public final class Resources implements AutoCloseable {
             return snapshot;
         }
 
+        /**
+         * Identifies the current read generation, including superseding requests.
+         *
+         * @return generation of the resource, matching the context supplied to its source
+         * @throws IllegalStateException for a call outside the owner thread
+         */
+        public long generation() {
+            checkOwner();
+            return generation;
+        }
+
         private void clear() {
             abandon();
             if (page != null) {
@@ -761,6 +773,9 @@ public final class Resources implements AutoCloseable {
             this.query = query;
             snapshot = new Snapshot<>(State.LOADING, retain ? snapshot.value : null, null,
                     retain ? snapshot.lastSuccessNanos : 0);
+            if (page != null) {
+                page.generation = ++pageGeneration;
+            }
             revision++;
             long expected = generation;
             current = submit(query, source, expected, readTimeout, () -> {}, (value, problem) -> {
@@ -1007,6 +1022,20 @@ public final class Resources implements AutoCloseable {
         }
 
         /**
+         * Distinguishes requests even after releasing and reacquiring the same page.
+         *
+         * @return session-local page request identity, shared by leases of this page
+         * @throws IllegalStateException for a closed lease or a call outside the owner thread
+         */
+        public long generation() {
+            checkOwner();
+            if (slot == null) {
+                throw new IllegalStateException("Closed page lease");
+            }
+            return slot.generation;
+        }
+
+        /**
          * Starts a refresh or retry if the previous job has terminated and capacity permits.
          *
          * @return whether the reload was started
@@ -1077,6 +1106,7 @@ public final class Resources implements AutoCloseable {
         final PageSource source;
         final PageSource.Request request;
         final Read<PageSource.Request, PageSource.Page> read = new Read<>();
+        long generation;
         int users;
         java.util.Map<String, Integer> keys = java.util.Map.of();
 

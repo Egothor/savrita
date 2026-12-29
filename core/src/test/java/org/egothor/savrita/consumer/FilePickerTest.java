@@ -35,18 +35,358 @@
 package org.egothor.savrita.consumer;
 
 import java.util.ArrayList;
-
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.data.Source;
 import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.FilePicker;
+import org.egothor.savrita.ui.FilePicker.Entry;
+import org.egothor.savrita.ui.FilePicker.Kind;
+import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Observation;
+import org.egothor.savrita.ui.Root;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FilePickerTest {
+    private static final Rect BOX = new Rect(0, 0, 40, 4);
+    private static final List<Entry> FILES = List.of(new Entry("Reports", "folder", true),
+            new Entry("Daily", "day", false), new Entry("Weekly", "week", false));
+
+    private static void drain(Resources data, FilePicker picker) {
+        long deadline = System.nanoTime() + 2_000_000_000L;
+        do {
+            data.advance();
+            picker.update(BOX);
+            assertTrue(System.nanoTime() < deadline, "Directory work did not finish");
+        } while (data.metrics().active() + data.metrics().pending() > 0);
+    }
+
+    private static Frame paint(Root root, boolean ascii, Palette palette) {
+        Screen.Profile profile = new Screen.Profile(40, 4, ascii, palette);
+        root.updateProfile(profile);
+        Frame frame = new Frame(profile);
+        root.paint(frame, BOX);
+        return frame;
+    }
+
+    @Test void viewportReportsAdoptionAndScrollingWithoutRetrievalOrRetiredEvents() {
+        var requests = new AtomicInteger();
+        var changes = new ArrayList<Observation.ListViewportChange>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 requests.incrementAndGet();
+                 return Source.Work.direct(CompletableFuture.completedFuture(FILES));
+             }, item -> fail("Unexpected acceptance"))) {
+            drain(data, picker);
+            try (var _ = picker.observeViewport(changes::add)) {
+                picker.update(BOX);
+                assertTrue(changes.isEmpty());
+                var small = new Rect(0, 0, 40, 2);
+                picker.update(small);
+                picker.handle(new Screen.Input(Screen.Key.END));
+                picker.update(small);
+                picker.update(small);
+                assertEquals(2, changes.size());
+                assertEquals(2, changes.getLast().after().first());
+                assertEquals(1, changes.getLast().after().capacity());
+                assertEquals(3, changes.getLast().after().count());
+                data.scope("new");
+                picker.update(BOX);
+                assertEquals(2, changes.size());
+                assertEquals(1, requests.get());
+            }
+        }
+    }
+
+    @Test void parentRowNavigatesByKeyboardAndPointerWithoutAcceptingOrFetchingOnPaint() {
+        var requests = new ArrayList<String>();
+        var accepted = new ArrayList<Entry>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", "Documents", (query, context) -> {
+                 requests.add(query);
+                 return Source.Work.direct(CompletableFuture.completedFuture(query.equals("root")
+                         ? FILES : List.of(new Entry("Old", "old", false))));
+             }, accepted::add);
+             Root root = new Root(Node.leaf("files", picker), "files", 1, 1, Theme.modernDark())) {
+            root.glyphs(GlyphSet.MODERN);
+            drain(data, picker);
+            Frame home = paint(root, false, Palette.RGB);
+            assertTrue(home.row(0).startsWith("Documents"));
+            assertFalse(home.row(1).contains(".."));
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            drain(data, picker);
+            Frame frame = paint(root, false, Palette.RGB);
+            assertTrue(frame.row(0).contains("Reports"));
+            assertTrue(frame.row(1).contains("..  Backspace up"));
+            assertEquals("old", picker.state().highlighted());
+            assertEquals(List.of("root", "folder"), requests);
+            root.handle(new Screen.Input(Screen.Key.HOME));
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            drain(data, picker);
+            assertEquals("root", picker.state().directory());
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            drain(data, picker);
+            assertTrue(paint(root, true, Palette.MONO).row(1).contains(".."));
+            root.click(2, 1);
+            drain(data, picker);
+            assertEquals(List.of("root", "folder", "root", "folder", "root"), requests);
+            assertTrue(accepted.isEmpty());
+            assertNull(picker.state().committed());
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.BACKSPACE)));
+        }
+    }
+
+    @Test void emptyChildKeepsOnlyTheParentAndRetiredScopeCannotNavigate() {
+        var requests = new AtomicInteger();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 requests.incrementAndGet();
+                 return Source.Work.direct(CompletableFuture.completedFuture(query.equals("root") ? FILES : List.of()));
+             }, item -> fail("Parent accepted as file"))) {
+            drain(data, picker);
+            picker.handle(new Screen.Input(Screen.Key.ENTER));
+            drain(data, picker);
+            assertEquals(FilePicker.Status.EMPTY, picker.state().status());
+            assertTrue(picker.hit(1, 0));
+            drain(data, picker);
+            picker.handle(new Screen.Input(Screen.Key.ENTER));
+            drain(data, picker);
+            data.scope("other");
+            assertFalse(picker.hit(1, 0));
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+            assertEquals(4, requests.get());
+        }
+    }
+
+    @Test void onlyAcceptedFilesUpdateCommittedStatus() {
+        var requests = new AtomicInteger();
+        var chosen = new ArrayList<Entry>();
+        var changes = new ArrayList<FilePicker.Change>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 requests.incrementAndGet();
+                 return Source.Work.direct(CompletableFuture.completedFuture(FILES));
+             }, chosen::add)) {
+            Consumer<FilePicker.Change> listener = changes::add;
+            picker.observe(listener);
+            picker.observe(listener);
+            assertTrue(changes.isEmpty());
+            drain(data, picker);
+            assertEquals(List.of(Kind.RESOLVED, Kind.LISTING, Kind.HIGHLIGHT),
+                    changes.stream().map(FilePicker.Change::kind).toList());
+            assertEquals("folder", picker.state().highlighted());
+            assertNull(picker.state().committed());
+            changes.clear();
+            picker.handle(new Screen.Input(Screen.Key.HOME));
+            picker.update(BOX);
+            assertTrue(changes.isEmpty());
+            picker.handle(new Screen.Input(Screen.Key.DOWN));
+            assertTrue(chosen.isEmpty());
+            assertNull(picker.state().committed());
+            picker.handle(new Screen.Input(Screen.Key.ENTER));
+            picker.handle(new Screen.Input(Screen.Key.END));
+            assertEquals("day", picker.state().committed());
+            assertEquals("week", picker.state().highlighted());
+            assertTrue(picker.hit(2, 1));
+            assertEquals(List.of(FILES.get(1), FILES.get(1)), chosen);
+            assertEquals(List.of(Kind.HIGHLIGHT, Kind.SELECTED, Kind.HIGHLIGHT, Kind.HIGHLIGHT, Kind.SELECTED),
+                    changes.stream().map(FilePicker.Change::kind).toList());
+            assertEquals(Observation.Cause.KEYBOARD, changes.getFirst().cause());
+            assertEquals(Observation.Cause.POINTER, changes.getLast().cause());
+            assertEquals(1, requests.get());
+        }
+    }
+
+    @Test void retiredDirectoryNeverResolvesAfterBackNavigation() {
+        var child = new CompletableFuture<List<Entry>>();
+        var started = new CompletableFuture<Long>();
+        var changes = new ArrayList<FilePicker.Change>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 if (query.equals("folder")) {
+                     started.complete(context.generation());
+                     return Source.Work.direct(child);
+                 }
+                 return Source.Work.direct(CompletableFuture.completedFuture(FILES));
+             }, file -> fail("Unexpected selection"))) {
+            drain(data, picker);
+            picker.observe(changes::add);
+            assertTrue(picker.hit(1, 0));
+            assertEquals(Kind.REQUESTED, changes.getFirst().kind());
+            assertEquals(FilePicker.Status.LOADING, picker.state().status());
+            assertEquals(started.orTimeout(2, java.util.concurrent.TimeUnit.SECONDS).join(), picker.state().generation());
+            assertFalse(picker.hit(2, 0));
+            assertTrue(picker.handle(new Screen.Input(Screen.Key.BACKSPACE)));
+            child.complete(List.of(new Entry("Retired", "old", false)));
+            drain(data, picker);
+            assertEquals("root", picker.state().directory());
+            assertEquals("folder", picker.state().highlighted());
+            assertEquals(1, changes.stream().filter(c -> c.kind() == Kind.RESOLVED).count());
+            assertEquals(0, changes.stream().filter(c -> c.kind() == Kind.FAILED).count());
+            assertTrue(changes.stream().noneMatch(c -> "old".equals(c.after().highlighted())));
+        }
+    }
+
+    @Test void emptyOversizedAndFailedListingsEachReportOnlyTheActualOutcome() {
+        for (int size : List.of(0, 256, 257, -1)) {
+            var changes = new ArrayList<FilePicker.Change>();
+            try (Resources data = new Resources("fixture");
+                 FilePicker picker = new FilePicker(data, "root", (query, context) ->
+                         Source.Work.direct(size < 0 ? CompletableFuture.failedFuture(new IllegalStateException("private"))
+                                 : CompletableFuture.completedFuture(java.util.Collections.nCopies(size, FILES.getFirst()))),
+                         file -> fail("Unexpected selection"))) {
+                picker.observe(changes::add);
+                drain(data, picker);
+                assertEquals(size < 0 || size > 256 ? Kind.FAILED : Kind.RESOLVED, changes.getFirst().kind());
+                assertEquals(switch (size) {
+                    case 0 -> FilePicker.Status.EMPTY;
+                    case 256 -> FilePicker.Status.READY;
+                    case 257 -> FilePicker.Status.TOO_MANY;
+                    default -> FilePicker.Status.FAILED;
+                }, picker.state().status());
+                assertEquals(size == 256 ? 3 : 2, changes.size());
+                assertFalse(changes.toString().contains("private"));
+                if (size != 256) {
+                    assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+                    assertFalse(picker.hit(1, 0));
+                }
+            }
+        }
+    }
+
+    @Test void failedCallbackPropagatesWithoutCommittingAFile() {
+        var changes = new ArrayList<FilePicker.Change>();
+        var failure = new IllegalStateException("accept");
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) ->
+                     Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> { throw failure; })) {
+            drain(data, picker);
+            picker.observe(changes::add);
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> picker.hit(2, 0)));
+            assertEquals(Kind.ACCEPT_FAILED, changes.getLast().kind());
+            assertNull(picker.state().committed());
+        }
+    }
+
+    @Test void nestedObserverNavigationIsOrderedAndRetiredOnClose() {
+        var changes = new ArrayList<String>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) ->
+                     Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> fail("Unexpected selection"))) {
+            drain(data, picker);
+            picker.observe(change -> {
+                changes.add("first " + change.after().highlighted());
+                if ("day".equals(change.after().highlighted())) {
+                    picker.handle(new Screen.Input(Screen.Key.DOWN));
+                }
+            });
+            picker.observe(change -> changes.add("second " + change.after().highlighted()));
+            picker.handle(new Screen.Input(Screen.Key.DOWN));
+            assertEquals(List.of("first day", "second day", "first week", "second week"), changes);
+            picker.close();
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.UP)));
+            assertThrows(IllegalStateException.class, () -> picker.observe(change -> fail("Closed scope")));
+        }
+    }
+
+    @Test void scopeLossDuringAdoptionSuppressesRemainingOldIdentities() {
+        var delivered = new ArrayList<Kind>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) ->
+                     Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> fail("Unexpected selection"))) {
+            picker.observe(change -> {
+                delivered.add(change.kind());
+                data.scope("other");
+            });
+            picker.observe(change -> delivered.add(change.kind()));
+            drain(data, picker);
+            assertEquals(List.of(Kind.RESOLVED), delivered);
+            assertNull(picker.state().directory());
+            assertNull(picker.state().highlighted());
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+        }
+    }
+
+    @Test void directoryDepthIsBoundedAndBackspaceUsesOnlyKnownParents() {
+        var requests = new AtomicInteger();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 int number = requests.incrementAndGet();
+                 return Source.Work.direct(CompletableFuture.completedFuture(
+                         List.of(new Entry("Folder " + number, "id" + number, true))));
+             }, file -> fail("Unexpected selection"))) {
+            drain(data, picker);
+            for (int i = 0; i < 16; i++) {
+                assertTrue(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+                drain(data, picker);
+            }
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+            assertEquals(17, requests.get());
+            assertTrue(picker.handle(new Screen.Input(Screen.Key.BACKSPACE)));
+            drain(data, picker);
+            assertEquals("id15", picker.state().directory());
+        }
+    }
+
+    @Test void statusPaintAndGlyphChangesDoNotRequestOrCommitFiles() {
+        var requests = new AtomicInteger();
+        var changes = new ArrayList<FilePicker.Change>();
+        String[] chosen = {"None"};
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
+                 requests.incrementAndGet();
+                 return Source.Work.direct(CompletableFuture.completedFuture(FILES));
+             }, file -> chosen[0] = file.name());
+             Root root = new Root(Node.rows("browser", Node.leaf("files", picker),
+                     Node.leaf("status", Controls.status(() -> chosen[0])).size(1, 1, 0)),
+                     "files", 1, 1, Theme.modernDark())) {
+            drain(data, picker);
+            root.glyphs(GlyphSet.MODERN);
+            picker.observe(changes::add);
+            Frame frame = paint(root, false, Palette.RGB);
+            assertTrue(frame.row(3).contains("Status: None"));
+            assertTrue(picker.hit(2, 0));
+            picker.handle(new Screen.Input(Screen.Key.UP));
+            int count = changes.size();
+            for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
+                root.theme(theme);
+                frame = paint(root, false, Palette.RGB);
+                assertTrue(frame.row(1).contains("▸ Reports"), frame.row(1));
+                assertTrue(frame.row(2).contains("✓ • Daily"), frame.row(2));
+                assertNotEquals(frame.ink(1, 1).background(), frame.ink(1, 2).background());
+                assertTrue(frame.row(3).contains("Status: Daily"));
+            }
+            frame = paint(root, true, Palette.MONO);
+            assertTrue(frame.row(1).contains("+ Reports"), frame.row(1));
+            assertTrue(frame.row(2).contains("* . Daily"), frame.row(2));
+            root.enabled("files", false);
+            frame = paint(root, true, Palette.MONO);
+            assertTrue(frame.row(1).startsWith("-"), frame.row(1));
+            root.enabled("files", true);
+            root.glyphs(GlyphSet.LEGACY);
+            frame = paint(root, false, Palette.RGB);
+            assertTrue(frame.row(1).startsWith(">/ Reports"), frame.row(1));
+            assertEquals(count, changes.size());
+            assertEquals(1, requests.get());
+            assertEquals("files", changes.getFirst().target().id());
+            data.scope("other");
+            assertNull(picker.state().committed());
+            assertNull(picker.state().highlighted());
+            assertFalse(picker.hit(2, 0));
+        }
+    }
+
+
     @Test void staleDirectoryCannotActivateAfterScopeChange() {
         ArrayList<FilePicker.Entry> selected = new ArrayList<FilePicker.Entry>();
         try (Resources data = new Resources("fixture");
@@ -62,6 +402,28 @@ class FilePickerTest {
             assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
             assertTrue(selected.isEmpty());
             assertThrows(IllegalArgumentException.class, () -> new FilePicker.Entry("", "report", false));
+        }
+    }
+
+    @Test
+    void closingInAcceptancePreservesDeliveryForTheRestoredScope() {
+        for (boolean mouse : List.of(false, true)) {
+            try (Resources data = new Resources("fixture");
+                 Root root = new Root(Node.leaf("base", Controls.input("Base")),
+                         "base", 1, 1, Theme.modernDark())) {
+                var scopes = new ArrayList<Observation.ScopeChange>();
+                root.observeScope(scopes::add);
+                var picker = new FilePicker(data, "Reports", (key, context) -> Source.Work.direct(
+                        CompletableFuture.completedFuture(List.of(new FilePicker.Entry("Daily", "d", false)))),
+                        file -> root.dismiss());
+                root.show(Node.leaf("picker", picker));
+                root.update(new Rect(0, 0, 24, 6), Palette.RGB);
+                drain(data, picker);
+                root.handle(mouse ? new Screen.Input(Screen.Key.CLICK, 1, 1) : new Screen.Input(Screen.Key.ENTER));
+                assertEquals("base", root.focused());
+                assertEquals(2, scopes.size());
+                assertEquals(root.activeScope(), scopes.getLast().current());
+            }
         }
     }
 }

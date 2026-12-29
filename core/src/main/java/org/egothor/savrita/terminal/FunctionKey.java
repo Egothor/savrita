@@ -39,7 +39,9 @@ package org.egothor.savrita.terminal;
  * A function key and its corresponding Alt gesture produce the same {@link Screen.Input}.
  */
 public enum FunctionKey {
-    /** Maps F1 to the same mnemonic event as Alt+H. */
+    /**
+     * Maps F1 to the same mnemonic event as Alt+H. The event carries the lowercase letter {@code h}.
+     */
     F1('h'),
     /**
      * Maps F2 to the same mnemonic event as Alt+S.

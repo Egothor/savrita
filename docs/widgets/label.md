@@ -17,3 +17,18 @@ A label accepts a nonblank string of at most 128 UTF-16 units. Null raises `Null
 ## Appearance and updates
 
 This is a noninteractive view. It takes no keyboard focus and consumes no pointer input. Allocate one row. The line is clipped to the available width. Use the leaf class to set the foreground and background, for example `.reading { color: #71edcd; background-color: #10243b }`. The default class is the node ID. Set a different class with `.style("surface", "reading")`.
+
+## Presentation and observation
+
+For a changing caption with an optional final truncation marker, use `Controls.text(() -> caption, true)`. The display clips at grapheme boundaries. A fixed label is passive.
+
+## States, listeners and transitions
+
+A fixed caption has no value setter. Replace the leaf to change it and observe attachment or exposure on the root. This view has no independent state-change listener. Repainting never creates a notification.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Model --> Display : render supplied or fixed content / no view event
+```

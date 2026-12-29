@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -46,36 +47,64 @@ import org.egothor.savrita.terminal.Screen.Key;
  * The command controls availability and rechecks it on activation. A deferred
  * click activates only on release inside the face while capture is valid.
  */
-public class Button implements View {
-    /** Notifications for one accepted gesture, in delivery order. */
+public class Button implements View, Profiled {
+    /**
+     * Describes one accepted gesture. A press precedes the corresponding release outcome.
+     */
     public enum Kind {
-        /** The button accepted the press. */
+        /**
+         * The button accepted the gesture. The command has yet to execute.
+         */
         PRESSED,
-        /** The gesture ended without executing the command. */
+        /**
+         * The gesture ended without a successful command. Inspect the reason to distinguish cancellation,
+         * denial and failure.
+         */
         RELEASED_WITHOUT_ACTION,
-        /** The command returned successfully. */
+        /**
+         * The command returned successfully. The notification follows the handler.
+         */
         RELEASED_WITH_ACTION
     }
 
-    /** Input that started a gesture. */
+    /**
+     * Identifies how a gesture began. The release retains that source even if focus changes.
+     */
     public enum Source {
-        /** Pointer press or direct hit. */
+        /**
+         * The gesture began with a pointer press or direct hit. A captured press can end outside the face.
+         */
         POINTER,
-        /** Space or Enter, including default activation. */
+        /**
+         * Space, Enter or default activation initiated the gesture. A pointer release is unnecessary.
+         */
         KEYBOARD
     }
 
-    /** Reason for a release without an action. */
+    /**
+     * Explains why a press did not execute its command. A pending press or successful action uses NONE.
+     */
     public enum Reason {
-        /** The press is pending or the action succeeded. */
+        /**
+         * No failure reason applies. This value accompanies a pending press or successful action.
+         */
         NONE,
-        /** The pointer was released outside the visible face. */
+        /**
+         * The pointer left the visible face before release. The original command was not activated.
+         */
         OUTSIDE,
-        /** Capture ended or focus was lost. */
+        /**
+         * Capture ended or focus was lost. The pending gesture can no longer activate the command.
+         */
         CANCELLED,
-        /** The command became unavailable. */
+        /**
+         * Availability changed before invocation. The command was disabled at the point of execution.
+         */
         DISABLED,
-        /** The command threw an exception. */
+        /**
+         * The command threw an exception. The outcome carries the failure category rather than the
+         * exception.
+         */
         FAILED
     }
 
@@ -89,7 +118,87 @@ public class Button implements View {
      */
     public record Event(Button button, Kind kind, Source source, Reason reason) {}
 
+    /**
+     * Controls semantic emphasis on the button face. The window chooses its default action independently.
+     */
+    public enum Variant {
+        /**
+         * Emphasizes the main action. Keyboard default activation is configured separately.
+         */
+        PRIMARY,
+        /**
+         * Presents an ordinary alternative. The command retains its own availability rules.
+         */
+        SECONDARY,
+        /**
+         * Reduces visual emphasis for a supporting action. Its hit target remains the button face.
+         */
+        TERTIARY,
+        /**
+         * Highlights a potentially destructive operation. The application supplies any confirmation policy.
+         */
+        DESTRUCTIVE
+    }
+
+    /**
+     * Selects the face decoration in current presentation. Theme support and available space determine
+     * whether a shadow fits.
+     */
+    public enum Chrome {
+        /**
+         * Uses fixed padding and a flat face in current presentation. No shadow is allocated.
+         */
+        FLAT,
+        /**
+         * Places brackets around the label. A theme may add a shadow when space permits.
+         */
+        BRACKET,
+        /**
+         * Requests a shadow where supported. Brackets provide the fallback when the shadow cannot fit.
+         */
+        SHADOW
+    }
+
+    private Variant variant = Variant.SECONDARY;
+    private Chrome chrome = Chrome.BRACKET;
+    private Runnable invalidate = () -> {};
+
+    /**
+     * Sets modern emphasis and decoration without changing hit geometry.
+     *
+     * @param variant semantic emphasis
+     * @param chrome face decoration
+     * @return this button
+     * @throws NullPointerException for a null argument
+     */
+    public Button appearance(Variant variant, Chrome chrome) {
+        invocation.mutation();
+        Objects.requireNonNull(variant);
+        Objects.requireNonNull(chrome);
+        if (this.variant != variant || this.chrome != chrome) {
+            this.variant = variant;
+            this.chrome = chrome;
+            invalidate.run();
+        }
+        return this;
+    }
+
+    /**
+     * Receives the redraw signal for an appearance change.
+     *
+     * @param invalidate owner-thread invalidation signal
+     */
+    @Override public void attached(Runnable invalidate) {
+        this.invalidate = Objects.requireNonNull(invalidate);
+    }
+
     static final int DEFAULT_SIDE_CELLS = 3;
+    private final Invocation invocation = new Invocation();
+
+    Invocation invocation() {
+        return invocation;
+    }
+
     private final Command command;
     private final int sideCells;
     private final List<Consumer<Event>> listeners = new ArrayList<>();
@@ -98,6 +207,11 @@ public class Button implements View {
     private boolean pressed;
     private int inset;
     private int width;
+    private boolean ascii;
+
+    @Override public void asciiLayout(boolean ascii) {
+        this.ascii = ascii;
+    }
 
 
     /**
@@ -176,8 +290,15 @@ public class Button implements View {
      *
      * @return true when the command is enabled
      */
+    private boolean available = true;
+
+    boolean available() {
+        return available;
+    }
+
     @Override public boolean focusable() {
-        return command.enabled();
+        available = command.enabled();
+        return available;
     }
 
     void defaultCommand(Command action) {
@@ -190,12 +311,12 @@ public class Button implements View {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(org.egothor.savrita.layout.Rect box) {
-        width = faceWidth(command, primary, sideCells);
+        width = faceWidth(command, primary, sideCells, ascii);
         inset = box.width() >= width + 2 ? 1 : 0;
     }
 
-    static int faceWidth(Command command, boolean primary, int sideCells) {
-        return Editor.cells(command.label()) + 2 * sideCells + (primary ? 2 : 0);
+    static int faceWidth(Command command, boolean primary, int sideCells, boolean ascii) {
+        return Editor.cells(command.label(), ascii) + 2 * sideCells + (primary ? 2 : 0);
     }
 
     /**
@@ -204,25 +325,44 @@ public class Button implements View {
      * @param canvas drawing target valid for this paint call only
      */
     @Override public void paint(Canvas canvas) {
-        paintFace(canvas, command, 0, inset, width, canvas.focused(), pressed, true);
+        paintFace(canvas, command, 0, inset, width, canvas.focused(), pressed, true, false, variant, chrome);
     }
 
     static void paintFace(Canvas canvas, Command command, int row, int start, int width,
-                          boolean focused, boolean pressed, boolean allowShadow) {
+                          boolean focused, boolean pressed, boolean allowShadow, boolean selected,
+                          Variant variant, Chrome chrome) {
         boolean enabled = command.enabled();
         boolean down = enabled && pressed;
         String state = !enabled ? "disabled" : down ? "pressed" : focused ? "focus" : "";
-        View.Canvas face = canvas.strip(row, start, width, "button", state);
-        boolean shadow = !down && allowShadow && face.shadowed() && canvas.buttonShadow(row, start, width);
+        if (!canvas.legacy() && enabled && focused && down) {
+            state = "focus pressed";
+        }
+        if (!canvas.legacy() && enabled && canvas.defaultButton(command)) {
+            state = state.isEmpty() ? "default" : state + " default";
+        }
+        String role = canvas.legacy() ? "button" : "button " + switch (variant) {
+            case PRIMARY -> "primary";
+            case SECONDARY -> "secondary";
+            case TERTIARY -> "tertiary";
+            case DESTRUCTIVE -> "destructive";
+        };
+        // The selection strip styles only the face. The shadow uses the full allocation.
+        View.Canvas face = selected && !canvas.legacy()
+                ? canvas.strip(row, start, width, "actionSelection", "selected").strip(0, 0, width, role, state)
+                : canvas.strip(row, start, width, role, state);
+        boolean flat = !canvas.legacy() && chrome == Chrome.FLAT;
+        boolean shadow = !flat && !down && allowShadow && (face.shadowed() || !canvas.legacy() && chrome == Chrome.SHADOW)
+                && canvas.buttonShadow(row, start, width);
         String label = command.label();
         if (canvas.defaultButton(command)) {
-            label += canvas.ascii() ? " *" : " ↵";
+            label += canvas.asciiGlyphs() || canvas.basicGlyphs() ? " *" : " ↵";
         }
         // Keep the label stationary. The outer padding cells carry the outline.
-        String left = down ? "<" : shadow ? " " : "[";
-        String right = down ? ">" : shadow ? " " : "]";
-        String marker = !enabled ? "-" : focused && !canvas.color() ? ">" : " ";
-        int padding = width - Editor.cells(label);
+        String left = down ? "<" : shadow || flat ? " " : "[";
+        String right = down ? ">" : shadow || flat ? " " : "]";
+        String marker = !enabled ? "-" : focused && (!canvas.color() || !canvas.legacy())
+                ? canvas.glyph(Role.FOCUS) : " ";
+        int padding = width - Editor.cells(label, canvas.ascii());
         int before = padding / 2;
         face.text(0, left + marker + " ".repeat(before - 2) + label + " ".repeat(padding - before - 1));
         // ASCII replaces a wide glyph with a single cell. Keep the edge at the hit boundary.
@@ -230,11 +370,12 @@ public class Button implements View {
     }
 
     private boolean inside(int row, int column) {
-        int face = width == 0 ? faceWidth(command, primary, sideCells) : width;
+        int face = width == 0 ? faceWidth(command, primary, sideCells, ascii) : width;
         return row == 0 && column >= inset && column < inset + face;
     }
 
     private boolean activate(Source source) {
+        invocation.mutation();
         if (!command.enabled()) {
             return false;
         }
@@ -245,7 +386,8 @@ public class Button implements View {
     private boolean invoke(Source source) {
         boolean ran;
         try {
-            ran = command.invoke();
+            ran = invocation.invoke(Observation.Surface.BUTTON, command, source == Source.POINTER
+                    ? Observation.Cause.POINTER : Observation.Cause.KEYBOARD);
         } catch (RuntimeException | Error failure) {
             notifyListeners(Kind.RELEASED_WITHOUT_ACTION, source, Reason.FAILED);
             throw failure;
@@ -274,6 +416,7 @@ public class Button implements View {
      * @return true if the press was captured inside the face
      */
     @Override public boolean press(int row, int column) {
+        invocation.mutation();
         cancelPress();
         captured = inside(row, column) && command.enabled();
         pressed = captured;
@@ -300,6 +443,7 @@ public class Button implements View {
      * @param column release column relative to the content origin
      */
     @Override public void release(int row, int column) {
+        invocation.mutation();
         if (!inside(row, column)) {
             releaseOutside();
         } else if (captured) {
@@ -314,6 +458,7 @@ public class Button implements View {
     }
 
     private void finishWithoutAction(Reason reason) {
+        invocation.mutation();
         if (captured) {
             captured = false;
             pressed = false;

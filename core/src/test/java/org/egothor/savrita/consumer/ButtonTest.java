@@ -49,6 +49,47 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ButtonTest {
     @Test
+    void modernShadowStaysOutsideTheFaceAndRespectsRestrictedProfiles() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var run = new Command("run", "Run", () -> true, calls::incrementAndGet);
+        var theme = new Theme(":root { background-color: white } .button { shadow: true; background-color: blue }"
+                + " .buttonShadow { background-color: black }");
+        var button = new Button(run);
+        try (Root root = new Root(Node.leaf("run", button), "run", 1, 1, theme)) {
+            for (Palette palette : java.util.List.of(Palette.RGB, Palette.ANSI256, Palette.ANSI16, Palette.MONO)) {
+                for (boolean ascii : java.util.List.of(false, true)) {
+                    root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+                    var profile = new Screen.Profile(16, 2, ascii, palette);
+                    root.updateProfile(profile);
+                    var frame = new Frame(profile);
+                    root.paint(frame, new Rect(0, 0, 16, 2));
+                    boolean mono = palette == Palette.MONO;
+                    assertEquals(ascii || mono ? '|' : '▖', frame.row(0).charAt(10));
+                    if (mono) {
+                        assertEquals('_', frame.row(1).charAt(2));
+                    } else if (ascii) {
+                        assertEquals(0, frame.ink(2, 1).background());
+                    } else {
+                        assertEquals('▀', frame.row(1).charAt(2));
+                        assertEquals(0, frame.ink(2, 1).foreground());
+                    }
+                    root.click(10, 0);
+                    root.click(3, 1);
+                    assertEquals(0, calls.get());
+                    assertEquals(' ', frame.row(1).charAt(11));
+                    button.appearance(Button.Variant.PRIMARY, Button.Chrome.FLAT);
+                    root.updateProfile(profile);
+                    frame = new Frame(profile);
+                    root.paint(frame, new Rect(0, 0, 16, 2));
+                    assertEquals(' ', frame.row(0).charAt(10));
+                    assertTrue(frame.row(1).isBlank());
+                    button.appearance(Button.Variant.SECONDARY, Button.Chrome.BRACKET);
+                }
+            }
+        }
+    }
+
+    @Test
     void focusPaintsOnlyTheActionFaceWithAnOrdinaryTheme() {
         Command run = new Command("run", "Run", () -> true, () -> {});
         Node tree = Node.rows("window", Node.leaf("button", new Button(run)),

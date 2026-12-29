@@ -38,7 +38,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.jline.utils.InfoCmp.Capability.*;
 
 import java.io.IOException;
-import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.egothor.savrita.render.Frame;
@@ -174,12 +174,16 @@ public final class JLineBackend implements TerminalBackend {
      * Owns the active JLine terminal and its input reader.
      * The session thread performs decoding and output while the reader transfers raw characters.
      */
-    private static final class Connection implements Screen.Wakeable {
+    private static final class Connection implements Screen.Wakeable, Screen.Confidential {
         private final Terminal terminal;
         private final boolean ascii;
         private final Palette palette;
         private final AtomicBoolean resized = new AtomicBoolean();
-        private final ArrayDeque<Integer> incoming = new ArrayDeque<>();
+        private final int[] incoming = new int[64];
+        private int head;
+        private int queued;
+        private boolean ended;
+        private boolean stopped;
         private Thread reader;
         private boolean signalled;
         private IOException inputFailure;
@@ -197,6 +201,18 @@ public final class JLineBackend implements TerminalBackend {
             terminal = TerminalBuilder.builder().system(true).provider("exec").dumb(false)
                     .systemOutput(TerminalBuilder.SystemOutput.SysOut).devTty(false)
                     .encoding(UTF_8).nativeSignals(true).build();
+        }
+
+        @Override public void confidential(boolean enabled) {
+            decoder.confidential(enabled);
+        }
+
+        @Override public char[] takeSecret() {
+            return decoder.takeSecret();
+        }
+
+        @Override public boolean endOfInput() {
+            return ended;
         }
 
         void start() throws IOException {
@@ -255,10 +271,14 @@ public final class JLineBackend implements TerminalBackend {
                 while (!Thread.currentThread().isInterrupted()) {
                     int character = terminal.reader().read();
                     synchronized (incoming) {
-                        while (incoming.size() >= 64) {
+                        while (!stopped && queued == incoming.length) {
                             incoming.wait();
                         }
-                        incoming.addLast(character);
+                        if (stopped) {
+                            return;
+                        }
+                        incoming[(head + queued) % incoming.length] = character;
+                        queued++;
                         incoming.notifyAll();
                     }
                     if (character == NonBlockingReader.EOF) {
@@ -333,7 +353,7 @@ public final class JLineBackend implements TerminalBackend {
                 throw new IllegalArgumentException("Negative input timeout");
             }
             synchronized (incoming) {
-                if (incoming.isEmpty() && !signalled && inputFailure == null && nanos > 0) {
+                if (queued == 0 && !signalled && inputFailure == null && nanos > 0) {
                     try {
                         if (nanos == Long.MAX_VALUE) {
                             incoming.wait();
@@ -350,10 +370,15 @@ public final class JLineBackend implements TerminalBackend {
                     return new Input(Key.RESIZE);
                 }
                 // Drain only the bounded batch already available, through one decoded event.
-                while (!incoming.isEmpty()) {
-                    int character = incoming.removeFirst();
+                while (queued > 0) {
+                    int character = incoming[head];
+                    incoming[head] = 0;
+                    head = (head + 1) % incoming.length;
+                    queued--;
                     incoming.notifyAll();
                     if (character == NonBlockingReader.EOF) {
+                        ended = true;
+                        decoder.clear();
                         return new Input(Key.QUIT);
                     }
                     Input input = decoder.accept((char) character);
@@ -410,10 +435,24 @@ public final class JLineBackend implements TerminalBackend {
          */
         @Override
         public void close() throws IOException {
-            if (reader != null) {
-                reader.interrupt();
+            synchronized (incoming) {
+                stopped = true;
+                Arrays.fill(incoming, 0);
+                queued = 0;
+                decoder.clear();
+                incoming.notifyAll();
             }
             try (terminal) {
+                if (reader != null) {
+                    reader.interrupt();
+                    // The exec provider can set VMIN and VTIME during a read.
+                    // Let the interrupted reader finish before JLine restores the lease.
+                    try {
+                        reader.join(java.time.Duration.ofSeconds(1));
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 if (active) {
                     active = false;
                     if (mouse) {

@@ -66,6 +66,35 @@ class StatusBarTest {
     }
 
     @Test
+    void rejectsDuplicateShortcutsAcrossGroupsWithoutReorderingItems() {
+        var save = new StatusBar.Action(FunctionKey.F2, new Command("save", "Save", () -> true, () -> {}));
+        var help = new StatusBar.Action(FunctionKey.F1, new Command("help", "Help", () -> true, () -> {}));
+        var duplicate = new StatusBar.Action(FunctionKey.F2, help.command());
+        assertThrows(IllegalArgumentException.class, () -> new StatusBar.Layout(List.of(save), List.of(duplicate)));
+        var bar = new StatusBar(new StatusBar.Layout(List.of(save), List.of(help)));
+        var ids = new ArrayList<String>();
+        bar.addItemListener(event -> ids.add(event.id()));
+        bar.update(new Rect(0, 0, 32, 1));
+        assertEquals(List.of("save", "help"), ids);
+    }
+
+    @Test
+    void removingAnItemListenerStopsLaterNotificationsOnly() {
+        var bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Text("clock", () -> "Now")), List.of()));
+        var events = new ArrayList<StatusBar.Event>();
+        java.util.function.Consumer<StatusBar.Event> listener = events::add;
+        var box = new Rect(0, 0, 32, 1);
+        bar.removeItemListener(listener);
+        bar.addItemListener(listener);
+        bar.update(box);
+        bar.removeItemListener(listener);
+        bar.removeItemListener(listener);
+        bar.layout(new StatusBar.Layout(List.of(), List.of()));
+        bar.update(box);
+        assertEquals(List.of(StatusBar.Kind.ADDED), events.stream().map(StatusBar.Event::kind).toList());
+    }
+
+    @Test
     void keyboardAndMouseUseTheSameCommandAndReportOnlyActualChanges() {
         var calls = new AtomicInteger();
         var command = new Command("save", "Save", () -> calls.get() < 2, calls::incrementAndGet);

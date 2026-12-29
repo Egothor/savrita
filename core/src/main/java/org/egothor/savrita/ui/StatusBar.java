@@ -35,6 +35,7 @@
 package org.egothor.savrita.ui;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,10 +56,16 @@ import org.egothor.savrita.terminal.Screen;
  * traversal stop. Its shortcuts and pointer targets share the same actions.
  * Configure it on the UI owner thread.
  */
-public final class StatusBar implements View {
-    /** One independently identifiable element in a status layout. */
+public final class StatusBar implements View, Profiled {
+    /**
+     * Identifies an element across status layout changes. The identifier must be unique across both
+     * alignment groups.
+     */
     public sealed interface Item permits Action, Text, Popup {
-        /** Identifies this element across layout changes.
+        /**
+         * Identifies the element across layout changes. The same identifier cannot appear in both alignment
+         * groups.
+         *
          * @return unique identifier within the layout
          */
         String id();
@@ -71,13 +78,20 @@ public final class StatusBar implements View {
      * @param command shared action
      */
     public record Action(FunctionKey key, Command command) implements Item {
-        /** Validates the shortcut and command. */
+        /**
+         * Validates the shortcut and command at construction. Reserved keys are rejected before the item
+         * can enter a layout.
+         */
         public Action {
             checkKey(key);
             Objects.requireNonNull(command);
         }
 
-        /** @return the shared command ID */
+        /**
+         * Uses the command identity for status tracking. An action has no independent identifier.
+         *
+         * @return the ID of the shared command
+         */
         @Override public String id() {
             return command.id();
         }
@@ -90,7 +104,10 @@ public final class StatusBar implements View {
      * @param value supplier of up to 4,096 UTF-16 units
      */
     public record Text(String id, Supplier<String> value) implements Item {
-        /** Validates the identifier and supplier. */
+        /**
+         * Checks the identifier and retains the supplier. Its text is sampled during updates rather than
+         * construction.
+         */
         public Text {
             Controls.caption(id);
             Objects.requireNonNull(value);
@@ -106,7 +123,10 @@ public final class StatusBar implements View {
      * @param enabled availability predicate
      */
     public record Popup(String id, FunctionKey key, Controls.Menu menu, BooleanSupplier enabled) implements Item {
-        /** Validates the identifier, shortcut, menu and predicate. */
+        /**
+         * Checks the identifier and shortcut and retains the menu and predicate. Availability is evaluated
+         * when the popup is used.
+         */
         public Popup {
             Controls.caption(id);
             checkKey(key);
@@ -128,7 +148,10 @@ public final class StatusBar implements View {
      * @param right elements aligned to the right
      */
     public record Layout(List<Item> left, List<Item> right) {
-        /** Copies both groups and rejects duplicate IDs, shortcuts and menu instances. */
+        /**
+         * Copies both ordered groups and checks the combined limit of 64 items. Duplicate IDs, shortcuts
+         * and menu instances are rejected.
+         */
         public Layout {
             left = List.copyOf(left);
             right = List.copyOf(right);
@@ -136,7 +159,7 @@ public final class StatusBar implements View {
                 throw new IllegalArgumentException("Too many status items");
             }
             Set<String> ids = new HashSet<>();
-            Set<FunctionKey> keys = new HashSet<>();
+            Set<FunctionKey> keys = EnumSet.noneOf(FunctionKey.class);
             Set<Controls.Menu> menus = new HashSet<>();
             for (List<Item> group : List.of(left, right)) {
                 for (Item item : group) {
@@ -149,11 +172,18 @@ public final class StatusBar implements View {
         }
     }
 
-    /** Source of the current status line. */
+    /**
+     * Identifies the layout supplying the visible status line. A contextual layout temporarily takes
+     * precedence over the normal layout.
+     */
     public enum Mode {
-        /** The bar's own layout. */
+        /**
+         * Displays the bar’s own layout. It remains available when a temporary layout ends.
+         */
         NORMAL,
-        /** The active window's temporary layout. */
+        /**
+         * Displays the active window’s temporary layout. The bar retains its normal layout for restoration.
+         */
         CONTEXTUAL
     }
 
@@ -173,19 +203,34 @@ public final class StatusBar implements View {
      */
     public record LineChange(Optional<LineState> previous, LineState current) {}
 
-    /** Changes reported to an item observer. */
+    /**
+     * Describes changes to a status item by identity. Layout changes and successful actions have separate
+     * notifications.
+     */
     public enum Kind {
-        /** An element appeared in the layout. */
+        /**
+         * An item entered the layout. Its identity can be used to follow subsequent changes.
+         */
         ADDED,
-        /** The text or availability changed. */
+        /**
+         * The text or availability changed. The item retained its identity.
+         */
         CHANGED,
-        /** An element left the layout. */
+        /**
+         * An item left the layout. Its previous identity identifies the removed element.
+         */
         REMOVED,
-        /** A command completed successfully. */
+        /**
+         * The item’s command returned successfully. Opening a popup has a separate outcome.
+         */
         ACTIVATED,
-        /** A menu opened. */
+        /**
+         * The item opened its menu. This does not imply selection of a menu command.
+         */
         MENU_OPENED,
-        /** A menu closed. */
+        /**
+         * The menu stopped displaying. The closure can occur without a command being executed.
+         */
         MENU_CLOSED
     }
 
@@ -208,6 +253,12 @@ public final class StatusBar implements View {
     public record Event(String id, Kind kind, Optional<State> previous, Optional<State> current) {}
 
     private record Slot(Item item, State state, int column, int width) {}
+
+    private final Invocation invocation = new Invocation();
+
+    Invocation invocation() {
+        return invocation;
+    }
 
     private final List<Consumer<Event>> itemListeners = new ArrayList<>();
     private final List<Consumer<LineChange>> lineListeners = new ArrayList<>();
@@ -235,11 +286,15 @@ public final class StatusBar implements View {
      * @param layout replacement layout
      */
     public void layout(Layout layout) {
-        normal = Objects.requireNonNull(layout);
+        invocation.mutation();
+        Objects.requireNonNull(layout);
+        detachMenus(normal, layout);
+        normal = layout;
         invalidate.run();
     }
 
     void context(Layout layout) {
+        detachMenus(context, layout);
         context = layout;
     }
 
@@ -305,6 +360,37 @@ public final class StatusBar implements View {
 
     void attachPopup(BiPredicate<Controls.Menu, Integer> callback) {
         openMenu = callback;
+    }
+
+    void detachPopup() {
+        openMenu = null;
+        detachMenus(normal, null);
+        detachMenus(context, null);
+        opened = null;
+        exposure = null;
+    }
+
+    private void detachMenus(Layout old, Layout retained) {
+        if (old == null || old == retained) {
+            return;
+        }
+        for (List<Item> group : List.of(old.left(), old.right())) {
+            for (Item item : group) {
+                if (item instanceof Popup popup && !contains(retained, popup.menu())) {
+                    if (popup.menu().opened()) {
+                        popup.menu().blur();
+                    }
+                    popup.menu().detachObservers();
+                    popup.menu().invocation().detach();
+                    popup.menu().attached(() -> {});
+                }
+            }
+        }
+    }
+
+    private boolean contains(Layout layout, Controls.Menu menu) {
+        return layout != null && (layout.left().stream().anyMatch(item -> item instanceof Popup p && p.menu() == menu)
+                || layout.right().stream().anyMatch(item -> item instanceof Popup p && p.menu() == menu));
     }
 
     private static State sample(Item item) {
@@ -384,15 +470,40 @@ public final class StatusBar implements View {
         });
     }
 
-    private static int width(Item item, State state) {
-        return Editor.cells(state.text()) + (item instanceof Text ? 0 : 2);
+    private boolean ascii;
+    private org.egothor.savrita.render.Visibility exposure;
+    private Rect allocation;
+
+    void exposure(org.egothor.savrita.render.Visibility mask, Rect box) {
+        exposure = mask;
+        allocation = box;
+    }
+
+    private boolean displayed(Slot slot) {
+        if (exposure == null) {
+            return true;
+        }
+        int start = allocation.x() + slot.column();
+        return exposure.covers(new Rect(start, allocation.y(), slot.width(), 1));
+    }
+
+    @Override public void asciiLayout(boolean ascii) {
+        this.ascii = ascii;
+    }
+
+    private int width(Item item, State state) {
+        return Editor.cells(state.text(), ascii) + (item instanceof Text ? 0 : 2);
     }
 
     @Override public void paint(Canvas canvas) {
         for (Slot slot : slots) {
             State state = slot.state();
             if (slot.item() instanceof Text) {
-                canvas.text(0, slot.column(), slot.width(), state.text());
+                if (canvas.legacy()) {
+                    canvas.text(0, slot.column(), slot.width(), state.text());
+                } else {
+                    canvas.strip(0, slot.column(), slot.width(), "statusHint", "").text(0, state.text());
+                }
             } else {
                 Canvas line = canvas.strip(0, slot.column(), slot.width(), "shortcut", state.enabled() ? "" : "disabled");
                 int separator = state.text().indexOf(' ');
@@ -405,7 +516,7 @@ public final class StatusBar implements View {
         if (row == 0) {
             for (Slot slot : slots) {
                 if (column >= slot.column() && column < slot.column() + slot.width()) {
-                    return activate(slot);
+                    return activate(slot, Observation.Cause.POINTER);
                 }
             }
         }
@@ -423,18 +534,19 @@ public final class StatusBar implements View {
                 case Text ignored -> FunctionKey.NONE;
             };
             if (key != FunctionKey.NONE && key.mnemonic() == input.text().charAt(0)) {
-                activate(slot);
+                activate(slot, Observation.Cause.KEYBOARD);
                 return true;
             }
         }
         return false;
     }
 
-    private boolean activate(Slot slot) {
-        if (!slot.state().enabled()) {
+    private boolean activate(Slot slot, Observation.Cause origin) {
+        invocation.mutation();
+        if (!slot.state().enabled() || !displayed(slot)) {
             return false;
         }
-        if (slot.item() instanceof Action action && action.command().invoke()) {
+        if (slot.item() instanceof Action action && invocation.invoke(Observation.Surface.STATUS, action.command(), origin)) {
             emit(action.id(), Kind.ACTIVATED, slot.state(), slot.state());
             return true;
         }

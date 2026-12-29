@@ -80,7 +80,9 @@ Run `gradle run`. The output is `Budget[name=Daily, limited=true, rows=25]`. The
 flowchart TD
     Edit["Edit draft controls"] --> Save["Request Save"]
     Save --> Refresh["Refresh dependent choices and eligibility"]
-    Refresh --> Local{"Eligible fields valid?"}
+    Refresh --> Choice{"Missing eligible choice?"}
+    Choice -->|Yes| Focus
+    Choice -->|No| Local{"Eligible fields valid?"}
     Local -->|No| Focus["Display error and focus field"]
     Focus --> Edit
     Local -->|Yes| Candidate["Read a new record in component order"]
@@ -114,3 +116,43 @@ For a string component named `team` annotated with `@Choice` and no source, the 
 A fifth argument, `UiOptions`, overrides captions and shortcuts. For example, `new UiOptions(Map.of("report.title", "Daily report"), Map.of("save", FunctionKey.F2))` translates a title marked `@Label("report.title")` and replaces the default F8 save shortcut. Use the original page and group names to identify fields even when their captions are translated.
 
 For a larger example, see [ReportOptions](../examples.md#reportoptions). The [reference](reference.md) lists all supported component types and annotation defaults.
+
+## Observe a generated draft
+
+The returned draft exposes its existing controls by component ID. Use the same interfaces as in a custom editor.
+
+```java
+IntValue rows = draft.control("rows", IntValue.class);
+rows.observeInt(change -> updateSummary(change.current()));
+draft.observeForm(event -> showStatus(event.kind(), event.errors()));
+```
+
+`dirty()` compares controls with their initial values. A preview alone leaves the draft clean. `VALIDATED` reports the draft diagnostic pass, including a missing eligible choice, `ACCEPTED` identifies a valid candidate and `SUBMITTED` means the confirmation opened. `APPLIED` follows a successful application callback. Explicit draft cancellation emits `CANCELLED`. Dismissing a confirmation returns to the draft. The processor retains its existing constructors, signatures and validation rules.
+
+## States, listeners and transitions
+
+The generated open method returns a Draft. Use control(id, capability) to observe the retained control. Input and Memo use TextChanges. Check and Toggle use BooleanValue. Range uses IntValue. Choice uses SelectionChanges and editable options also expose TextChanges. Generated validation and dependent bindings use the same transitions as direct edits. The draft reports dirty state and local submission. Read-only and hidden options do not create an alternate value owner.
+
+**Registration** `FormChanges.observeForm`, `TextChanges.observeText`, `Controls.Field.observeAccess`, `Controls.Field.observeValidation`, `BooleanValue.observeBoolean`, `IntValue.observeInt`, `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `Controls.Choice.observeValidation`. See the exact signatures, event fields and Java examples in [Standalone form and validated drafts](../listeners-fields.md#standalone-form-and-validated-drafts), [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Boolean and three-state controls](../listeners-fields.md#boolean-and-three-state-controls), [Integer values and slider capture](../listeners-fields.md#integer-values-and-slider-capture), [Choice highlights, membership and viewports](../listeners-fields.md#choice-highlights-membership-and-viewports), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Draft --> Invalid : missing eligible choice skips rules / VALIDATED then REJECTED
+    Draft --> Invalid : save fails local or record checks / VALIDATED then REJECTED
+    Invalid --> Invalid : edit field / control event, no automatic revalidation
+    Invalid --> Invalid : save fails again / VALIDATED then REJECTED
+    Invalid --> Confirming : corrected save succeeds / VALIDATED then ACCEPTED then SUBMITTED
+    Draft --> Confirming : valid save / VALIDATED then ACCEPTED then SUBMITTED
+    Draft --> Draft : read or validator throws / FAILED
+    Confirming --> Draft : cancel or dismiss / DialogOutcome only
+    Confirming --> Applied : confirm and apply returns / DialogOutcome then APPLIED
+    Confirming --> Draft : apply throws / DialogOutcome then FAILED
+    Draft --> Closed : cancel draft / CANCELLED then close
+    Invalid --> Closed : cancel draft / CANCELLED then close
+```
+
+```mermaid
+stateDiagram-v2
+    Clean --> Dirty : first tracked difference / DIRTY
+    Dirty --> Clean : restore all original values / DIRTY
+```

@@ -23,24 +23,37 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out the triggering commit and annotated tags
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Validate release tag and configuration
+        shell: bash
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
           CENTRAL_BEARER_TOKEN: ${{ secrets.CENTRAL_BEARER_TOKEN }}
           MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
         run: |
-          [[ "$RELEASE_TAG" =~ ^release@[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+          export LC_ALL=C
+          number='(0|[1-9][0-9]*)'
+          pattern="^release@($number\\.$number\\.$number)$"
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF" == "refs/tags/$GITHUB_REF_NAME" &&
+             "$GITHUB_REF_NAME" =~ $pattern ]] || {
             echo 'Release tags must have the form release@1.2.3' >&2
+            exit 1
+          }
+          version=${BASH_REMATCH[1]}
+          [[ "$(git cat-file -t "$GITHUB_REF")" == tag &&
+             "$(git rev-parse --verify "$GITHUB_REF^{commit}")" == "$GITHUB_SHA" &&
+             "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]] || {
+            echo 'Expected the annotated release tag and its triggering commit' >&2
             exit 1
           }
           test -n "$CENTRAL_BEARER_TOKEN" || { echo 'Missing CENTRAL_BEARER_TOKEN' >&2; exit 1; }
           test -n "$MAVEN_SIGNING_KEY" || { echo 'Missing MAVEN_SIGNING_KEY' >&2; exit 1; }
-          echo "RELEASE_VERSION=${RELEASE_TAG#release@}" >> "$GITHUB_ENV"
-
-      - name: Check out release tag
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+          printf 'RELEASE_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -52,14 +65,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run tests, PMD and Javadoc checks
-        run: ./gradlew clean check processorJavadoc --no-daemon -PreleaseVersion="$RELEASE_VERSION"
+        run: |
+          ./gradlew clean check processorJavadoc --no-daemon \
+            -PreleaseVersion="${RELEASE_VERSION:?}" -PreleaseTag="$GITHUB_REF_NAME"
 
       - name: Build signed Maven repository
         env:
           MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
           MAVEN_SIGNING_PASSWORD: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
         run: |
-          ./gradlew publishAllPublicationsToCentralBundleRepository --no-daemon -PreleaseVersion="$RELEASE_VERSION"
+          ./gradlew publishAllPublicationsToCentralBundleRepository --no-daemon \
+            -PreleaseVersion="${RELEASE_VERSION:?}" -PreleaseTag="$GITHUB_REF_NAME"
 
       - name: Verify and package all three publications
         working-directory: build/central-repository
@@ -73,14 +89,14 @@ jobs:
             done
           done
           find org -type f \( -name 'maven-metadata*' -o -name '*.asc.*' \) -delete
-          zip -q -r ../central-bundle.zip org
+          zip -q -r "../central-bundle-$RELEASE_VERSION.zip" org
 
       - name: Save release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: central-${{ env.RELEASE_VERSION }}
           path: |
-            build/central-bundle.zip
+            build/central-bundle-${{ env.RELEASE_VERSION }}.zip
             build/central-repository/org/egothor/savrita-*/*/*.jar
           if-no-files-found: error
 
@@ -90,7 +106,7 @@ jobs:
         run: |
           deployment_id=$(curl --fail-with-body --silent --show-error \
             --header "Authorization: Bearer $CENTRAL_BEARER_TOKEN" \
-            --form 'bundle=@build/central-bundle.zip' \
+            --form "bundle=@build/central-bundle-$RELEASE_VERSION.zip" \
             "https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC&name=savrita-$RELEASE_VERSION")
           [[ "$deployment_id" =~ ^[0-9a-fA-F-]{36}$ ]] || {
             echo 'Unexpected Central deployment response' >&2

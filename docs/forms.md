@@ -47,7 +47,7 @@ InputForm rules = new InputForm()
 
 The corresponding leaves must use `name` and `code`. Required validation checks the stripped length. It does not modify the field. The template checks the entered value exactly. `A` matches an ASCII letter, `#` a digit, and `?` either. Other printable characters match literally. For example, `AB-0123` passes. `AB-12` fails. The optional wrapper accepts an empty value.
 
-Reserve a second row under each input for feedback. For a password, use a password field and a generic message. Masking protects the displayed value. Reading the field still returns the original text to your application.
+Reserve a second row under each input for feedback. For a password, use a password field and a generic message. Use [confidential operations](widgets/password.md) for mutable storage and explicit copying. Ordinary String access throws on a password. Close standalone validation forms to erase their baselines.
 
 ## Confirm a change
 
@@ -73,6 +73,42 @@ flowchart TD
     Close --> Apply[Apply captured candidate]
 ```
 
+## Observe fields on the UI thread
+
+See [listeners and capabilities](listeners.md) for shared interfaces and the event catalogue.
+
+Register at the capability you use. This example updates the address only when the committed delivery option changes. The preview changes the explanatory text independently.
+
+```java
+var method = Controls.combo("Delivery", java.util.List.of("Inbox", "Courier"), false);
+var address = Controls.input("Address");
+address.enabled(false);
+method.observeSelection(event -> {
+    if (event.kind() == Observation.ChoiceKind.SELECTION) {
+        address.enabled("Courier".equals(event.current()));
+    }
+});
+```
+
+| Capability | Subscription | Payload |
+| --- | --- | --- |
+| `BooleanValue`, `IntValue`, `TriStateChanges` | `observeBoolean`, `observeInt`, `observeState` | Previous and current primitive or explicit three-state value |
+| `TextChanges` | `textChanges().observeText` | Up to 128 UTF-16 units per value, grapheme caret and viewport offsets |
+| `SecretChanges` | `secretChanges().observeSecret` | Source, attachment and cause |
+| Field | `observeAccess`, `observeValidation` | Local availability and read-only state, or safe validation code |
+| `SelectionChanges` | `observeSelection` | Highlight, option changes, bounded caption deltas and popup milestones |
+| Slider | `observeGestures` | Capture start, finish or cancellation |
+| Date picker | `observeDate` | Previous and current highlight, selection and marks |
+| `FormChanges` | `observeForm` | Local milestones, dirty state and invalid field IDs |
+
+Each subscription returns a handle. Call `close()` on the owner thread to remove it. Registration has no initial replay. Repeating the same registration shares membership. A transition captures listeners in registration order. A removal during delivery affects subsequent snapshots. The root retires control registrations on detachment. A callback failure leaves the committed state and remaining delivery intact.
+
+Notifications carry a cause such as keyboard, pointer, application assignment, binding, layout or lifecycle. A nested change queues behind the current snapshot. The root bounds observer-induced mutation to depth 16, 128 admissions and a pending threshold of 1,024 notices. Listener fan-out is independent of the admission budget. Rejected reentrant operations fail before mutation. The existing `Node.onInput` route still handles input.
+
+Use `InputForm.dirty()` to compare registered fields with the original values and `markClean()` after loading a new baseline. A draft tracks its initial controls, including choices and numeric values. Local validation reports field IDs and focuses the first eligible error. A successful submission opens confirmation. Only the application's persistence operation can establish that a record was saved.
+
+Modern fields share a label column across the window, including hidden fields. `labelWidth(cells)` sets an explicit width and zero restores automatic sizing. Reserve two rows for single-line feedback and four or more for a memo with tracks. Narrow allocations can put the label above the value. Placeholders are presentation only. The modern workbench's [reference form](examples.md#reference-form) demonstrates this layout.
+
 ## Choose a window
 
 See [windows and modal dialogs](widgets/window.md) for a runnable inspector, focus restoration, frame controls and sizing limits.
@@ -90,3 +126,40 @@ Use absolute coordinates in cells. Every window requires a fresh tree with a val
 ![Text input, masked password and multiline editor in the gallery](assets/screens/dark-16.webp)
 
 The gallery shows how a short input, a masked input and a multiline field differ in the same window. See [control settings](widgets/input.md) for selection, editing and validation options.
+
+## States, listeners and transitions
+
+Form owns a single ordinary editor. Focus moves between FIELD and BUTTON. Text, caret and rejection belong to that editor. InputForm coordinates validation and dirty state for registered fields. Draft owns the candidate, confirmation and apply path. A field error identifies an eligible field, never its secret. The callback owns persistence.
+
+**Registration** `Form.observeFocus`, `FormChanges.observeForm`, `TextChanges.observeText`, `Form.observeValidation`. See the exact signatures, event fields and Java examples in [Standalone form and validated drafts](listeners-fields.md#standalone-form-and-validated-drafts), [Ordinary text, confidential edits and validation](listeners-fields.md#ordinary-text-confidential-edits-and-validation). [Delivery and removal](listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Field --> Button : Enter or traversal / FocusChange
+    Button --> Field : traversal / FocusChange
+    Button --> Button : Enter calls action / SUBMITTED
+    Button --> Button : action throws / SUBMITTED then FAILED
+```
+
+```mermaid
+stateDiagram-v2
+    Clean --> Dirty : first tracked difference / DIRTY
+    Dirty --> Clean : restore all original values / DIRTY
+    Dirty --> Clean : InputForm markClean / DIRTY
+```
+
+```mermaid
+stateDiagram-v2
+    Draft --> Invalid : missing eligible choice skips rules / VALIDATED then REJECTED
+    Draft --> Invalid : save fails local or record checks / VALIDATED then REJECTED
+    Invalid --> Invalid : edit field / control event, no automatic revalidation
+    Invalid --> Invalid : save fails again / VALIDATED then REJECTED
+    Invalid --> Confirming : corrected save succeeds / VALIDATED then ACCEPTED then SUBMITTED
+    Draft --> Confirming : valid save / VALIDATED then ACCEPTED then SUBMITTED
+    Draft --> Draft : read or validator throws / FAILED
+    Confirming --> Draft : cancel or dismiss / DialogOutcome only
+    Confirming --> Applied : confirm and apply returns / DialogOutcome then APPLIED
+    Confirming --> Draft : apply throws / DialogOutcome then FAILED
+    Draft --> Closed : cancel draft / CANCELLED then close
+    Invalid --> Closed : cancel draft / CANCELLED then close
+```

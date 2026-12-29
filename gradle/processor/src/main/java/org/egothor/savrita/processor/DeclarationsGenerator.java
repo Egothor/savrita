@@ -198,8 +198,25 @@ final class DeclarationsGenerator {
             parameters += ", conflux.shared.SharedContext context";
             arguments += ", context";
         }
-        String body = "    static Root.Window open(Root root, " + type + " owner" + parameters + ") {\n";
+        String docs = """
+                /**
+                 * Opens the declared window on the root owner thread. The window uses
+                 * the supplied instance for its controls and any declared actions.
+                 *
+                 * @param root owner of the window stack
+                 * @param owner application instance supplying the controls
+                """;
+        if (live) {
+            docs += " * @param resources controller for live updates\n";
+        }
+        if (arguments.contains("context")) {
+            docs += " * @param context source of shared values\n";
+        }
+        String result = " * @return the window attached to the root\n */\n";
+        String body = (docs + result).indent(4)
+                + "    static Root.Window open(Root root, " + type + " owner" + parameters + ") {\n";
         body += "        return open(root, owner" + arguments + ", UiOptions.DEFAULT);\n    }\n\n"
+                + (docs + " * @param ui presentation and shortcut settings\n" + result).indent(4)
                 + "    static Root.Window open(Root root, " + type + " owner" + parameters + ", UiOptions ui) {\n";
         if (live) {
             body += "        Root.Window window = " + open + ";\n"
@@ -254,8 +271,18 @@ final class DeclarationsGenerator {
                     + ", " + caption(method, action.menu(), Label::menu) + ", " + action.status() + ", " + action.button()
                     + ", " + action.defaultButton() + ", " + action.context() + ", " + action.cancel() + ")");
         }
-        write(owner, "Actions", "    static ActionSet create(" + owner.getQualifiedName() + " owner) {\n"
+        String docs = """
+                /**
+                 * Binds the declared commands to the supplied instance on the UI owner thread.
+                 * Availability and execution are evaluated when the actions are used.
+                 *
+                 * @param owner application instance receiving the command calls
+                """;
+        String result = " * @return a fresh set of commands and their surface bindings\n */\n";
+        write(owner, "Actions", (docs + result).indent(4)
+                + "    static ActionSet create(" + owner.getQualifiedName() + " owner) {\n"
                 + "        return create(owner, UiOptions.DEFAULT);\n    }\n\n"
+                + (docs + " * @param ui presentation and shortcut settings\n" + result).indent(4)
                 + "    static ActionSet create(" + owner.getQualifiedName() + " owner, UiOptions ui) {\n"
                 + "        return new ActionSet(java.util.List.of(\n                "
                 + String.join(",\n                ", entries) + "));\n    }\n");
@@ -379,7 +406,20 @@ final class DeclarationsGenerator {
                     "org.egothor.savrita.annotation.UpdateKind.CONTENT, " + id));
         }
         String context = keys.isEmpty() ? "" : ", conflux.shared.SharedContext context";
-        write(owner, "Live", "    static Live attach(" + owner.getQualifiedName()
+        String docs = """
+                /**
+                 * Registers the declared live bindings on the root owner thread.
+                 * A failed setup closes the partially installed registrations.
+                 *
+                 * @param owner application instance receiving updates
+                 * @param root owner of the affected views
+                 * @param resources controller for scheduling updates
+                """;
+        if (!context.isEmpty()) {
+            docs += " * @param context source of shared values\n";
+        }
+        docs += " * @return a live scope that can be closed to release the registrations\n */\n";
+        write(owner, "Live", docs.indent(4) + "    static Live attach(" + owner.getQualifiedName()
                 + " owner, Root root, org.egothor.savrita.data.Resources resources" + context + ") {\n"
                 + "        Live live = Live.attach(root, resources);\n        try {\n            "
                 + String.join("\n            ", calls) + "\n            return live;\n"
@@ -403,7 +443,21 @@ final class DeclarationsGenerator {
         try (Writer out = env.getFiler().createSourceFile(prefix + name, owner).openWriter()) {
             FormProcessor.writePreamble(env, out, pkg);
             out.write("import org.egothor.savrita.ui.*;\nimport org.egothor.savrita.terminal.FunctionKey;\n\n");
-            out.write("final class " + name + " {\n" + body + "}\n");
+            out.write("""
+                    /**
+                     * Composes the declared " + suffix + " capabilities on the UI owner thread.
+                     * The generated operations use the supplied application instance and its
+                     * declared controls. The application retains ownership of that instance.
+                     */
+                    """);
+            out.write("final class " + name + " {\n");
+            out.write("""
+                    /**
+                     * Creates an empty companion for package-local callers.
+                     * Construction alone does not attach controls or register actions.
+                     */
+                    """.indent(4));
+            out.write("    " + name + "() {}\n\n" + body + "}\n");
         } catch (IOException failure) {
             error(owner, "Cannot generate " + name + ": " + failure.getMessage());
         }

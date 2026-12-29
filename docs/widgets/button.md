@@ -1,6 +1,6 @@
 # Button
 
-Use a button to run a command. The gallery's Count button increments a counter.
+Use a button to run a command. The gallery's Count button increments a counter. In the modern gallery it uses the primary appearance.
 
 ## Dark and Retro
 
@@ -17,6 +17,12 @@ The same dialog shows a focused default action, a regular button and a disabled 
     ![Retro theme with shadows under all three buttons and no square brackets](../assets/screens/parts/button-retro.webp)
 
     ![Retro theme while Save is held down, with its shadow removed and angle brackets visible](../assets/screens/parts/button-retro-pressed.webp)
+
+The Retro workbench uses the same shadow on the Settings form and its confirmation dialog.
+
+![Retro Settings form with Save and Cancel](../assets/screens/parts/settings-retro.webp)
+
+![Retro confirmation with a focused default and a secondary action](../assets/screens/parts/confirm-retro.webp)
 
 ## Create the control
 
@@ -45,7 +51,7 @@ Pressed                 < Count >       <  Count  >
 Default without shadow  [ Count ↵ ]     [  Count ↵  ]
 ```
 
-A shadow needs a color profile, `shadow: true`, a row below the face and a spare cell to its right. If the shadow cannot be drawn, the face keeps its brackets. Pressing the button hides the shadow. The shadow itself has no hit target.
+Retro requests the shadow through `shadow: true`. The full shadow uses one spare cell on the right and a row below the face. A single row can show the right edge alone. With no spare cell on the right the face keeps its brackets. Restricted profiles use simple edges. The legacy preset retains its original color and space requirements. Pressing the button hides the shadow. The shadow itself has no hit target.
 
 ```css
 .button { shadow: true; color: white; background-color: #20486b }
@@ -90,18 +96,14 @@ Focus and availability are independent of the pointer gesture. The diagram shows
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Ready
-    Ready --> Pressed: Press inside / PRESSED
-    Pressed --> Outside: Drag outside
-    Outside --> Pressed: Drag inside
-    Outside --> Ready: Release outside / OUTSIDE
-    Pressed --> Ready: Release inside / invoke command
-    Pressed --> Ready: Loss of capture / CANCELLED
-    Outside --> Ready: Loss of capture / CANCELLED
-    Ready --> Disabled: Command unavailable
-    Disabled --> Ready: Command enabled
-    Pressed --> Disabled: Disabled before activation
-    Outside --> Disabled: Disabled before activation
+    Idle --> Pressed : enabled press inside / PRESSED
+    Pressed --> Outside : drag outside / no event
+    Outside --> Pressed : drag inside / no event
+    Outside --> Idle : release outside / RELEASED_WITHOUT_ACTION OUTSIDE
+    Pressed --> Idle : release inside / invoke then release outcome
+    Pressed --> Idle : cancel capture / RELEASED_WITHOUT_ACTION CANCELLED
+    Outside --> Idle : cancel capture / RELEASED_WITHOUT_ACTION CANCELLED
+    Idle --> Idle : disabled press / no event
 ```
 
 Space activates the focused button. Enter invokes the window default when one exists. A keyboard activation delivers the press and outcome in one input turn. If multiple buttons share the default command, the focused matching button receives the events. Otherwise the first visible matching button receives them. A menu or shortcut can invoke the same command directly without a button gesture.
@@ -109,3 +111,23 @@ Space activates the focused button. Enter invokes the window default when one ex
 ## Command contract
 
 A command takes an ID, a caption, an availability predicate and an action. Both strings must be nonblank and fit within 128 UTF-16 units. Use `id()` and `label()` to retrieve them. Keep `enabled()` predicates fast and free of side effects. `invoke()` checks availability again and returns true only when the action ran. Invalidate the root when availability changes outside a normal input turn.
+
+## Modern face options
+
+Use `button.appearance(Button.Variant.PRIMARY, Button.Chrome.FLAT)` for a primary action. Secondary with brackets is the default in Modern Dark and Modern Light. Retro requests shadows for regular buttons and action bars. Explicit flat faces stay flat. The modern palettes use amber for primary and default actions. Tertiary and destructive are also available. Bracket and shadow preserve fixed padding and the same hit area. When shadow cannot fit, use the bracketed fallback. The default Enter command is still chosen by the window, independently of emphasis. Legacy faces retain their original presentation.
+
+## States, listeners and transitions
+
+Both factories create a button. The single-argument overload exposes View. Use the overload returning Button for gesture registration. Press is distinct from invocation. Moving outside can cancel release. A disabled initial press starts no gesture. Observe routed outcomes on Root and effective availability through node reconciliation.
+
+**Registration** `Button.addListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Button gestures](../listeners-commands.md#button-gestures), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Idle --> Pressed : enabled pointer press or activation key / PRESSED
+    Pressed --> Idle : invoke succeeds / RELEASED_WITH_ACTION
+    Pressed --> Idle : outside or cancelled / RELEASED_WITHOUT_ACTION
+    Pressed --> Idle : invoke denied or throws / RELEASED_WITHOUT_ACTION
+```

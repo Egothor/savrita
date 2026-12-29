@@ -1,8 +1,8 @@
 # Horizontal bar chart
 
-Compare a short list of percentages. Each row represents one sample and includes its numeric value.
+Compare a short list of percentages. Each row represents one sample and includes its numeric value. The workbench uses a separate label and one-sample chart per queue. Inbox is 20% full, Pending 40% and Archive 95%. Each track runs from empty to full.
 
-![Four bars labeled 20%, 40%, 65% and 95%](../assets/screens/parts/chart-1.webp)
+![Capacity used in Inbox, Pending and Archive](../assets/screens/parts/chart-1.webp)
 
 ## Create the view
 
@@ -14,11 +14,11 @@ TextChart chart = new TextChart(TextChart.Kind.BARS, 20, 40, 65, 95);
 Node view = Node.leaf("rates", chart).size(7, 7, 0);
 ```
 
-Add the leaf to a [layout](../layout.md). The chart does not receive focus or handle input. Give its enclosing tree a focusable control such as a button. The example fixes the plot height at 7 rows. Use a positive weight to allocate surplus space when the surrounding layout permits it.
+Add the leaf to a [layout](../layout.md). The chart does not receive focus or handle input. Give its enclosing tree a focusable control such as a button. This standalone example uses four rows of data in a seven-row allocation. Use a positive weight to allocate surplus space when the surrounding layout permits it.
 
 ## Read the display
 
-The available width determines the number of cells available after the five-cell numeric prefix. At 25 columns a 65% sample fills 13 of the remaining 20 columns. The fill uses `#` and the remainder uses dots in both character modes. The filled length rounds down. Rows beyond the allocation are clipped. The bar length is capped at 4,096 cells.
+In Legacy, the available width determines the number of cells available after the five-cell numeric prefix. At 25 columns a 65% sample fills 13 of the remaining 20 columns. The fill uses `#` and the remainder uses dots in both character modes. The filled length rounds down. Rows beyond the allocation are clipped. The bar length is capped at 4,096 cells.
 
 Use `.bar { color: #154e48; background-color: #83d8c8 }` for the fill. The rest of the line uses the enclosing surface. Give the plot a separate label if the order of samples is meaningful.
 
@@ -37,3 +37,21 @@ Call `chart.values(40, 80, 25, 60)` to replace the rows. A single reading can us
 The constructor and update methods take 1–256 integer percentages from 0 through 100. A null array raises `NullPointerException`. An empty or oversized series or a value outside that range raises `IllegalArgumentException`. The chart copies each series. Update the chart on the session owner thread. A successful update requests a repaint. A worker can hand the samples to that thread with [Resources.post](../data/resources.md#ownership-and-the-event-loop).
 
 The kind is fixed at construction. Calling `second()` raises `IllegalStateException` for this kind. Axes are available only for line and scatter plots.
+
+## Presentation and observation
+
+Modern bars keep the numeric prefix and round to the nearest eighth of a cell on detailed profiles. ASCII and Basic use whole cells. The `bar` and `track` roles separate the reading from the unused span. Use `chart.observeChart` to receive bounded series revisions without sample copies or paint notifications.
+
+## States, listeners and transitions
+
+One series supplies horizontal bars and readings. Stored percentages change through values. The event reports a bounded interval and counts. There is no point selection, paint event or sample array in the payload.
+
+**Registration** `TextChart.observeChart`. See the exact signatures, event fields and Java examples in [Charts and stored gauges](../listeners-displays.md#charts-and-stored-gauges). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Series --> Series : values replaces unequal samples / DataChanged
+    Series --> Series : repeat equal samples / no event
+```

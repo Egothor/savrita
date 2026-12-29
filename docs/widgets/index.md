@@ -2,6 +2,8 @@
 
 The [gallery previews](../gallery.md) show the controls in a running Savrita window. The [state comparisons](states.md) show how changing values and settings affects the same view. Use the reference below to reproduce a view, inspect its state or change its appearance.
 
+See [listeners and capabilities](../listeners.md#event-catalogue) for shared interfaces, payloads and passive views.
+
 ## Find a widget
 
 ### Commands and windows
@@ -59,3 +61,15 @@ The slider starts at 65. The progress view reads the current value during painti
 - **Pointer input.** Clicks, wheel movement and dragging require a mouse-capable screen profile. Widget hit coordinates are relative to the content origin. `root.click(x, y)` uses absolute screen coordinates.
 
 The gallery groups each sample with a caption and a blank row. Its outer vertical scroll region uses a three-cell wheel step. Use keyboard navigation within a sample to exercise its own scrolling behavior.
+
+## States, listeners and transitions
+
+The widget pages describe the actual capabilities. View itself has no general value or activation listener. Observe the specific capability or the root for effective focus and exposure. Attachment and invalidation are lifecycle hooks.
+
+**Registration** `Root.observeFocus`, `Root.observeNodes`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](../listeners-layout.md#root-focus-exposure-and-windows). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Other --> Focused : focus eligible target or traverse / FocusChange if target differs
+    Focused --> Other : move or restore focus / FocusChange if target differs
+```

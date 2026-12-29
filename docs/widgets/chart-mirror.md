@@ -1,6 +1,6 @@
 # Mirrored columns
 
-Compare imports and exports on a shared baseline. Both series contain positive percentages. Their direction identifies the series.
+Compare imports and exports on a shared baseline. Each side spans 0–100%. The center rule represents zero for both series. The gallery aligns hourly readings from 08:00 through 19:00. A column extending down to 45% represents 45% export load. Its direction identifies the series.
 
 ![Import columns above and export columns below a central rule](../assets/screens/parts/chart-5.webp)
 
@@ -20,7 +20,7 @@ Add the leaf to a [layout](../layout.md). The chart does not receive focus or ha
 
 ## Read the display
 
-The first series grows upward from the center and the optional second grows downward. Each pair shares a column. Unequal lengths are legal. The longer series sets the visible extent up to the available width. Each nonzero value rounds up to at least one cell.
+In Legacy, the first series grows upward from the center and the optional second grows downward. Each pair shares a column. Unequal lengths are legal. The longer series sets the visible extent up to the available width. Each nonzero value rounds up to at least one cell.
 
 Use an odd height of at least three rows. Seven rows give three cells to each side and one to the rule. A two-row view uses one row per series without a rule. One row shows only the rule. At even heights above two, one row remains unused.
 
@@ -41,3 +41,26 @@ Call `chart.values(20, 75)` for the upper series and `chart.second(10, 25)` for 
 The constructor and update methods take 1–256 integer percentages from 0 through 100. A null array raises `NullPointerException`. An empty or oversized series or a value outside that range raises `IllegalArgumentException`. The chart copies each series. Update the chart on the session owner thread. A successful update requests a repaint. A worker can hand the samples to that thread with [Resources.post](../data/resources.md#ownership-and-the-event-loop).
 
 The kind is fixed at construction. The second series is independent of the first. Axes are available only for line and scatter plots.
+
+## Presentation and observation
+
+Modern upper columns use eighths. The lower side uses whole and upper-half blocks, so its resolution is half a cell. Restricted profiles use whole cells with distinct shapes. Dense paired series share the same sampled indices. Both directions represent positive percentages. Use `chart.observeChart` to receive bounded series revisions without sample copies or paint notifications.
+
+## States, listeners and transitions
+
+The two series share a baseline and retain independent sample counts. Stored percentages change through values. The event reports a bounded interval and counts. There is no point selection, paint event or sample array in the payload. Use second for series two.
+
+**Registration** `TextChart.observeChart`. See the exact signatures, event fields and Java examples in [Charts and stored gauges](../listeners-displays.md#charts-and-stored-gauges). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Series --> Series : values replaces unequal samples / DataChanged
+    Series --> Series : repeat equal samples / no event
+```
+
+```mermaid
+stateDiagram-v2
+    SeriesTwo --> SeriesTwo : second replaces unequal samples / DataChanged series 2
+```

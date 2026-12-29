@@ -361,3 +361,25 @@ OK
 ```
 
 Use a physical terminal or a pseudo-terminal to test raw mode, decoded escape sequences, resize signals and restoration. See the [operator guide](operator.md) for a manual workflow and the [administrator guide](admin.md) for terminal recovery.
+
+## Generate the documentation captures
+
+From the repository root, use Java 25, Python 3, the Gradle wrapper, librsvg's `rsvg-convert`, WebP's `cwebp`, FFmpeg and a monospace font with the required Unicode glyphs. Run the following command after installing these tools.
+
+```sh
+python3 examples/src/capture/render.py
+```
+
+For a populated local Gradle cache, append `-g /path/to/gradle-cache --offline`. The script builds `:terminal:exampleClasspath`, compiles the examples from the guides and drives the real workbench with local fixtures. It recreates `build/doc-frames/` and replaces the screenshots under `docs/assets/screens/` after generation succeeds. The existing screenshots use lossless WebP. The moving example uses a 20-frame animated PNG.
+
+The workbench uses a fixed UTC clock at 09:30 on 29 December 2026. Its screenshot path paints a settled root into a fresh frame and calls the same SVG exporter as `Automation.screenshot()`. This keeps the static animation phase fixed. The animation fixture advances the spinner every 100 ms and the wave every 160 ms using explicit steps. The other guides use the automation driver, including a deliberate pending read for the loading example.
+
+The gallery uses a 100 × 25 screen. Its 64 × 18 windows and individual samples are located by window bounds and section headings. Numeric suffixes preserve the original asset names. The manifest records actual scroll positions, profile, crop geometry, source and image digests. The generated SVGs and PNGs stay in `build/doc-frames/`. Compare `docs/assets/screens/manifest.json` across runs with the same renderer, font and encoder versions. Check each crop against the full frame for focus, selection, clipping and contrast. Use synthetic values throughout and check that masks and diagnostics expose no confidential data.
+
+After generation, run the smoke checks from the same directory.
+
+```sh
+python3 -B -m unittest discover -s examples/src/capture
+```
+
+The checks compare the manifest against the files, reject out-of-bounds crops and inspect selected cell text within the exported rectangles.

@@ -20,6 +20,7 @@ on:
       - 'gradlew'
       - '.github/workflows/docs.yml'
       - 'README.md'
+      - 'VERSION'
       - 'LICENSE'
   pull_request:
     paths: *documentation

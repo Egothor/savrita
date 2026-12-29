@@ -78,6 +78,37 @@ class ControlsTest {
     }
 
     @Test
+    void configurableCapacityRejectsWholeEditsAndKeepsThePreviousLimit() {
+        var field = new org.egothor.savrita.ui.TextField("Name");
+        var changes = new java.util.ArrayList<org.egothor.savrita.ui.Observation.TextChange>();
+        var warnings = new java.util.ArrayList<org.egothor.savrita.ui.Observation.Validation>();
+        field.textChanges().observeText(changes::add);
+        field.observeValidation(warnings::add);
+        field.maxLength(16);
+        String prefix = "a".repeat(12) + "e\u0301";
+        field.value(prefix);
+        field.handle(new Input(TEXT, "🙂"));
+        assertEquals(16, field.value().length());
+        assertThrows(IllegalArgumentException.class, () -> field.maxLength(15));
+        assertThrows(IllegalArgumentException.class, () -> field.maxLength(0));
+        assertThrows(IllegalArgumentException.class, () -> field.maxLength(129));
+        assertThrows(IllegalArgumentException.class, () -> field.value("a".repeat(17)));
+        field.handle(new Input(TEXT, "x"));
+        assertEquals(2, changes.size());
+        assertTrue(warnings.getLast().rejected());
+        press(field, BACKSPACE);
+        field.handle(new Input(TEXT, "abc"));
+        assertEquals(prefix, field.value());
+        assertEquals(3, changes.size());
+        assertTrue(warnings.getLast().rejected());
+        field.handle(new Input(TEXT, "中界"));
+        assertEquals(prefix + "中界", field.value());
+        assertEquals(4, changes.size());
+        field.maxLength(16);
+        assertEquals(4, changes.size());
+    }
+
+    @Test
     void fieldEditsWholeGraphemesAndRejectsOversizeInputAtomically() {
         Controls.Field field = Controls.input("Name");
         field.value("Ae\u0301B");
@@ -105,13 +136,16 @@ class ControlsTest {
         assertFalse(Controls.input("Text").masked());
         Controls.Field field = Controls.password("Key");
         try (Root root = root(field)) {
-            field.value("abcdef");
+            field.setSecret("abcdef".toCharArray());
             String plain = paint(root, 9, 1).row(0);
-            field.value("中中中中中中");
+            field.setSecret("中中中中中中".toCharArray());
             assertEquals(plain, paint(root, 9, 1).row(0));
-            assertTrue(plain.endsWith("****|"));
-            assertEquals("|", paint(root, 1, 1).row(0));
-            field.validation(field.value());
+            assertTrue(plain.endsWith("**** "));
+            assertTrue(paint(root, 9, 1).ink(8, 0).reverse());
+            Frame narrow = paint(root, 1, 1);
+            assertEquals(" ", narrow.row(0));
+            assertTrue(narrow.ink(0, 0).reverse());
+            field.validation("中");
             assertFalse(paint(root, 40, 1).row(0).contains("中"));
             assertTrue(paint(root, 40, 1).row(0).contains("Invalid input"));
             assertFalse(field.toString().contains("中"));
@@ -130,7 +164,8 @@ class ControlsTest {
             field.validation("Required");
             Frame frame = paint(root, 24, 3);
             assertTrue(frame.row(0).contains("Notes"));
-            assertTrue(frame.row(0).contains("|ne"));
+            assertTrue(frame.row(0).contains("ne"));
+            assertTrue(frame.ink(frame.row(0).indexOf("ne"), 0).reverse());
             assertTrue(frame.row(1).contains("two"));
             assertTrue(frame.row(2).contains("Required"));
             root.click(4, 1);
@@ -138,7 +173,9 @@ class ControlsTest {
             field.validation(null);
             assertThrows(IllegalArgumentException.class, () -> field.validation(""));
             press(field, DOWN, END);
-            assertTrue(paint(root, 24, 1).row(0).contains("two|"));
+            Frame last = paint(root, 24, 1);
+            assertTrue(last.row(0).contains("two "));
+            assertTrue(last.ink(last.row(0).indexOf("two") + 3, 0).reverse());
         }
     }
 

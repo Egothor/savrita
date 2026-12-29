@@ -10,6 +10,7 @@ Savrita uses `java.util.logging` (JUL). Libraries obtain named loggers under `or
 | `ui.Session` | FINE | Normal start and end of an interactive session. |
 | `ui.Session` | SEVERE | Failed phase and original throwable after cleanup. |
 | `ui.Automation` | SEVERE | Failure during an in-memory session, including the throwable. |
+| `ui.Delivery` | WARNING | Typed observer failure and exception class only. |
 | `ui.Root`, `ui.Region` | WARNING | View class and content rectangle for failed update or paint callbacks. |
 | `ui.Live` | WARNING | Failed registration cleanup and its exception. |
 | `data.Resources` | WARNING | Unexpected provider failure, exception class and stack frames. |

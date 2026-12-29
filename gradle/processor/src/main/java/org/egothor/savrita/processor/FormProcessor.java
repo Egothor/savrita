@@ -130,6 +130,7 @@ public final class FormProcessor extends AbstractProcessor {
      */
     @Override public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         new DeclarationsGenerator(processingEnv).process(round);
+        Set<Element> temporary = new HashSet<>();
         for (Element element : round.getElementsAnnotatedWith(BindForm.class)) {
             TypeElement form = (TypeElement) element;
             if (!form.getModifiers().contains(Modifier.PUBLIC) || form.getAnnotation(Region.class) == null
@@ -143,7 +144,12 @@ public final class FormProcessor extends AbstractProcessor {
                 error(form, "Expected a non-generic record model");
                 continue;
             }
-            new BindingPlan(form, model).generate();
+            new BindingPlan(form, model, temporary).generate();
+        }
+        for (Element secret : round.getElementsAnnotatedWith(Secret.class)) {
+            if (!temporary.contains(secret)) {
+                error(secret, "Secret requires a temporary TextField part in a BindForm");
+            }
         }
         return true;
     }
@@ -211,7 +217,10 @@ public final class FormProcessor extends AbstractProcessor {
         private final Set<String> ids = new HashSet<>();
         private boolean valid = true;
 
-        BindingPlan(TypeElement form, TypeElement model) {
+        private final Set<Element> temporary;
+
+        BindingPlan(TypeElement form, TypeElement model, Set<Element> temporary) {
+            this.temporary = temporary;
             this.form = form;
             this.model = model;
             for (RecordComponentElement component : model.getRecordComponents()) {
@@ -266,6 +275,7 @@ public final class FormProcessor extends AbstractProcessor {
                 String name = field.getSimpleName().toString();
                 String target = path + "." + name;
                 if (field.getAnnotation(Secret.class) != null) {
+                    temporary.add(field);
                     checks.add("if (!" + target + ".masked()) {");
                     checks.add("    throw new IllegalArgumentException(\"Secret requires a masked field\");");
                     checks.add("}");
@@ -376,14 +386,50 @@ public final class FormProcessor extends AbstractProcessor {
             try (Writer out = processingEnv.getFiler().createSourceFile(prefix + companion, form, model).openWriter()) {
                 writePreamble(processingEnv, out, pkg);
                 out.write("import org.egothor.savrita.ui.InputForm;\n\n");
+                out.write("""
+                        /**
+                         * Transfers values between a declared region and its record on the UI owner thread.
+                         * Loading checks the controls before assignment. Reading a record does not
+                         * perform validation or include temporary confidential fields.
+                         */
+                        """);
                 out.write("final class " + companion + " {\n");
                 out.write("    private " + companion + "() {}\n\n");
+                out.write("""
+                        /**
+                         * Checks the configured controls before assigning record values.
+                         * Temporary confidential fields remain independent of the model.
+                         *
+                         * @param form region owned by the caller
+                         * @param model source record
+                         */
+                        """.indent(4));
                 out.write("    static void load(" + type + " form, " + record + " model) {\n");
                 statements(out, checks);
                 statements(out, writes);
-                out.write("    }\n\n    static " + record + " read(" + type + " form) {\n");
+                out.write("    }\n\n");
+                out.write("""
+                        /**
+                         * Reads the current bound controls in record order. This operation
+                         * does not validate or include any temporary confidential value.
+                         *
+                         * @param form region to read on the owner thread
+                         * @return a fresh record
+                         */
+                        """.indent(4));
+                out.write("    static " + record + " read(" + type + " form) {\n");
                 out.write("        return new " + record + "(" + String.join(",\n                ", args) + ");\n");
-                out.write("    }\n\n    static InputForm validation(" + type + " form) {\n");
+                out.write("    }\n\n");
+                out.write("""
+                        /**
+                         * Registers declared rules, including safe checks for temporary fields.
+                         * The caller owns the form until it is transferred to a draft or closed.
+                         *
+                         * @param form region containing the registered fields
+                         * @return validation and baseline owner
+                         */
+                        """.indent(4));
+                out.write("    static InputForm validation(" + type + " form) {\n");
                 out.write("        InputForm rules = new InputForm();\n");
                 statements(out, validation);
                 out.write("        return rules;\n    }\n}\n");

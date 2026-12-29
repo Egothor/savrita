@@ -46,7 +46,7 @@ class AutomationIT {
     @Test
     void drivesTheWorkbenchThroughTheExternalAdapterAndCapturesTheDialog() {
         try (Resources data = new Resources("fixture")) {
-            Root root = new Workbench(data, null, false).root();
+            Root root = new Workbench(data, null, false, false).root();
             Screen.Profile profile = new Screen.Profile(100, 25, false, Palette.ANSI256, true);
             try (Automation driver = new Automation(profile, data, root, Automation.Capture.EXTERNAL)) {
                 Automation.External endpoint = driver.external();

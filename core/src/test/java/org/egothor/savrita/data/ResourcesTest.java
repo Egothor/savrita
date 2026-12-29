@@ -393,6 +393,22 @@ class ResourcesTest {
     }
 
     @Test
+    void supersededGenerationCannotAuthorizeMutationsOrReconciliation() {
+        read.bind("q", "private");
+        long generation = read.generation();
+        Resources.Target target = read.select("key", "save");
+        var action = data.mutate(target, false, (key, context) ->
+                Source.Work.direct(CompletableFuture.completedFuture(Resources.Outcome.SUCCEEDED)));
+        until(() -> data.metrics().active() == 0);
+        assertEquals(Resources.Outcome.SUCCEEDED, action.outcome());
+        assertTrue(data.unresolved().isEmpty());
+        assertThrows(IllegalStateException.class, () -> data.reconcile(action, Resources.Outcome.SUCCEEDED));
+        read.bind("q", "replacement");
+        assertTrue(read.generation() > generation);
+        assertThrows(IllegalStateException.class, () -> data.mutate(target, false, (key, context) -> null));
+    }
+
+    @Test
     void scopeAndDenialInvalidateAllAffectedValuesAndTargets() throws Exception {
         read.bind("q", "private");
         Resources.Target target = read.select("key", "save");

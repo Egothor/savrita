@@ -67,7 +67,7 @@ class WorkbenchIT {
         }
 
         Driver(Loopback http, conflux.shared.SharedContext shared) {
-            root = new Workbench(data, http, true, shared).root();
+            root = new Workbench(data, http, true, shared, false).root();
             render();
         }
 
@@ -244,7 +244,8 @@ class WorkbenchIT {
             ui.key(RIGHT);
             ui.key(RIGHT);
             ui.input(new Screen.Input(CLICK, 22, 10));
-            ui.input(new Screen.Input(TEXT, "secret"));
+            ui.root.inputSecret("secret".toCharArray());
+            ui.render();
             ui.key(PREVIOUS);
             ui.key(PREVIOUS);
             ui.key(LEFT);
@@ -257,7 +258,8 @@ class WorkbenchIT {
             for (int i = 0; i < 6; i++) {
                 ui.key(BACKSPACE);
             }
-            ui.input(new Screen.Input(TEXT, "AB-1234"));
+            ui.root.inputSecret("AB-1234".toCharArray());
+            ui.render();
             assertTrue(ui.row(10).contains("*******"));
             ui.input(FunctionKey.F8.input());
             assertEquals(3, ui.root.windows());
@@ -376,8 +378,8 @@ class WorkbenchIT {
             ui.key(NEXT);
             ui.key(RIGHT);
             ui.key(RIGHT);
-            String policy = "Token entry is local and discarded when settings close."
-                    + " ".repeat(3) + "  Preferences apply to this session only.";
+            String policy = "The token is discarded when Settings closes.";
+            policy += " ".repeat(58 - policy.length()) + "  Preferences apply to this session only.";
             assertEquals(policy.substring(0, 52), ui.row(13).substring(5, 57));
             ui.input(new Screen.Input(CLICK, 14, 19));
             assertEquals(0, ui.root.offset("policy"));
@@ -573,7 +575,8 @@ class WorkbenchIT {
             assertTrue(ui.row(9).substring(5, 57).isBlank());
             assertTrue(ui.row(10).contains("Token"));
             ui.input(new Screen.Input(CLICK, 12, 10));
-            ui.input(new Screen.Input(TEXT, "secret"));
+            ui.root.inputSecret("secret".toCharArray());
+            ui.render();
             assertFalse(ui.row(10).contains("secret"));
             assertTrue(ui.row(10).contains("******"));
             ui.key(ESCAPE);
@@ -617,7 +620,9 @@ class WorkbenchIT {
             assertTrue(ui.row(13).contains("(*) Rows: Comfortable"));
             ui.input(new Screen.Input(CLICK, 17, 5));
             ui.input(new Screen.Input(TEXT, "A"));
-            assertTrue(ui.row(5).contains("A|Explorer"));
+            assertTrue(ui.row(5).contains("AExplorer"));
+            int next = ui.row(5).indexOf("Explorer");
+            assertNotEquals(ui.frame.ink(next - 1, 5).reverse(), ui.frame.ink(next, 5).reverse());
             ui.key(ESCAPE);
             int track = ui.row(7).indexOf('#');
             assertTrue(track > 0);
@@ -675,7 +680,7 @@ class WorkbenchIT {
 
     @Test
     void creamForegroundFollowsActivationAndButtonGapIsInert() {
-        try (Resources data = new Resources("fixture"); Root root = new Workbench(data, null, false).root()) {
+        try (Resources data = new Resources("fixture"); Root root = new Workbench(data, null, false, false).root()) {
             Rect box = new Rect(0, 0, 100, 25);
             Screen.Profile profile = new Screen.Profile(100, 25, false, Palette.RGB);
             root.handle(new Screen.Input(MNEMONIC, "s"));
@@ -856,7 +861,8 @@ class WorkbenchIT {
             ui.command("Choose file");
             ui.waitFor(5, "Archive");
             ui.key(ENTER);
-            ui.waitFor(5, "Previous.csv");
+            ui.waitFor(6, "Previous.csv");
+            assertTrue(ui.row(5).contains("..  Backspace up"), ui.row(5));
             ui.key(ENTER);
             assertTrue(ui.row(4).contains("Previous.csv"));
             ui.command("Text charts");
@@ -957,7 +963,7 @@ class WorkbenchIT {
 
     @Test
     void effectiveWorkbenchColorsFollowEveryProfile() {
-        try (Resources data = new Resources("fixture"); Root root = new Workbench(data, null, false).root()) {
+        try (Resources data = new Resources("fixture"); Root root = new Workbench(data, null, false, false).root()) {
             Rect box = new Rect(0, 0, 100, 25);
             for (Palette palette : List.of(Palette.RGB, Palette.ANSI256, Palette.ANSI16, Palette.MONO)) {
                 root.update(box, palette);
@@ -1284,6 +1290,32 @@ class WorkbenchIT {
             ui.input(new Screen.Input(TEXT, " "));
             assertTrue(ui.row(11).contains("Clicks: 0"));
             assertTrue(ui.row(13).contains("Count adds one click."));
+        }
+    }
+
+    @Test
+    void galleryFileStatusFollowsConfirmationAndExpiresWithScope() {
+        try (Driver ui = new Driver(null)) {
+            ui.resize(100, 25);
+            ui.command("Widget gallery");
+            ui.root.focus("file");
+            ui.render();
+            ui.settle();
+            int offset = ui.root.offset("gallery");
+            ui.root.scroll("gallery", offset + 4);
+            ui.render();
+            assertEquals("file", ui.root.focused());
+            int status = java.util.stream.IntStream.range(0, ui.box.height())
+                    .filter(row -> ui.row(row).contains("Status: No file selected")).findFirst().orElseThrow();
+            ui.key(DOWN);
+            assertTrue(ui.row(status).contains("Status: No file selected"));
+            ui.key(ENTER);
+            assertTrue(ui.row(status).contains("Status: Weekly.csv"));
+            ui.key(UP);
+            assertTrue(ui.row(status).contains("Status: Weekly.csv"));
+            ui.data.scope("other");
+            ui.render();
+            assertTrue(ui.row(status).contains("Status: No file selected"));
         }
     }
 

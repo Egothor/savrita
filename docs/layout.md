@@ -87,3 +87,27 @@ final class Counter implements View {
 ```
 
 Input dispatch schedules presentation. For a state change outside input handling, retain the owner-thread signal supplied to `attach(Invalidation)`. Call `run()` for a full update, `content()` for paint-only changes or `region(rect)` for a local rectangle. Include both cells of any changed wide glyph. Use a full update when layout or focus eligibility changes. Never block or mutate the hierarchy while painting.
+
+## States, listeners and transitions
+
+Rows, columns, group, flow, grid, dock and canvas allocate children. Their geometry and style have no independent event. Observe effective focus, availability and exposure on Root. A stack changes its active page without a tab strip. A split pane reports the effective first-pane length after allocation. Tabs and scroll regions have their own channels. Changing a responsive variant can change exposure without changing the model.
+
+**Registration** `Root.observeFocus`, `Root.observeScope`, `Root.observeNodes`, `Root.observeTabs`, `Root.observeScroll`, `Root.observeStack`, `Root.observeDivider`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](listeners-layout.md#root-focus-exposure-and-windows), [Tabs, stacks, dividers and scroll regions](listeners-layout.md#tabs-stacks-dividers-and-scroll-regions). [Delivery and removal](listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    PageA --> PageB : select or focus different stack page / StackChange
+    PageB --> PageA : fallback changes page / StackChange
+```
+
+```mermaid
+stateDiagram-v2
+    Position --> Position : keyboard or drag then layout / DividerChange if moved
+    Position --> Clamped : resize changes allocation / DividerChange
+```
+
+```mermaid
+stateDiagram-v2
+    Exposed --> Covered : layout loses last visible cell / NodeChange
+    Covered --> Exposed : layout restores visible cells / NodeChange
+```

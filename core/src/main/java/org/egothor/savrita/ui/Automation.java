@@ -134,6 +134,25 @@ public final class Automation implements AutoCloseable {
     }
 
     /**
+     * Inserts synthetic confidential input in the active masked editor on the
+     * owner thread. The caller retains the array and must erase it after use.
+     * The driver presents only the masked cells.
+     *
+     * @param units mutable test data
+     * @throws IllegalStateException for a closed driver, wrong thread or ordinary focus
+     * @throws NullPointerException for null input
+     */
+    public void sendSecret(char[] units) {
+        live();
+        Objects.requireNonNull(units);
+        if (!(view instanceof Root root) || !root.confidentialFocus()) {
+            throw new IllegalStateException("Expected a confidential field");
+        }
+        root.inputSecret(units);
+        tick();
+    }
+
+    /**
      * Dispatches one validated input and presents the resulting state.
      * Quit closes the driver. Use resize for a geometry change.
      *

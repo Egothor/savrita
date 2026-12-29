@@ -19,7 +19,7 @@ To compare the HTTP fixture, exit with Ctrl+Q and run the same entry point with 
 java -cp "$classpath" org.egothor.savrita.example.Example --http
 ```
 
-The header identifies the mode as **Local** or **HTTP**. Use Ctrl+G to open the menu. A wide terminal shows the table, cursor list and tree together. The workbench also supports a compact layout. Use **Browse** to focus a collection.
+The default presentation is Modern Dark. Choose **Alt+Y → Appearance** to change it. The header identifies the mode as **Local** or **HTTP**. Use Ctrl+G to open the menu. A wide terminal shows the table, cursor list and tree together. The workbench also supports a compact layout. Use **Browse** to focus a collection.
 
 ## Inspect a large collection
 
@@ -31,6 +31,16 @@ The workbench instantiates three `Records` sources and shares one `Virtual.Selec
 4. Select **Query → Even**. The fixture keeps records whose path components are even. A selected odd record is cleared.
 5. Select **Query → Empty**. The collection reports an empty result. Restore **All** before exploring the tree.
 6. Focus the tree and press Right to enter the focused branch. Each unfiltered child group contains 64 records. Press Left to return to the saved parent position.
+
+The two cursor panels show at most 16 records per page. In a taller viewport, focus highlights the header and active record. The space below the page keeps the panel background.
+
+=== "List"
+
+    ![Local Modern Dark with focus in the list and blank rows below R15](../assets/screens/parts/panel-list.webp)
+
+=== "Tree"
+
+    ![Local Modern Dark with focus in the tree and blank rows below R15](../assets/screens/parts/panel-tree.webp)
 
 The generated root collection contains ten million records. A query changes the mapping from positions to keys. For example, the first row in **Reverse** is `R9999999`, while the first row in **Even** is `R0`. The controller retains at most six page reservations across the session.
 
@@ -53,7 +63,7 @@ The local adapter returns `Local OK` for a successful read. The HTTP adapter ret
 
 ## Confirm and resolve a save
 
-Select a visible row and press F10 or choose **Action → Save selected**. The confirmation dialog shows the captured key. Choose **Save** and observe `UNKNOWN` in the status area. The fixture deliberately withholds an authoritative result.
+Select a visible row and press F10 or choose **Action → Save selected**. The confirmation dialog shows the captured key. Highlighting a row alone leaves the committed key unchanged. A loading or stale page cannot supply a fresh target. Choose **Save** and observe `UNKNOWN` in the status area. The fixture deliberately withholds an authoritative result.
 
 When **Action → Resolve** becomes available, choose it to consume the receipt. The workbench reports the saved key if the receipt matches. A missing receipt leaves the action unresolved. This exercise illustrates [guarded mutations](mutations.md) without a persistent database.
 

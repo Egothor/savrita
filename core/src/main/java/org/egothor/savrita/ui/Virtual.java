@@ -34,18 +34,24 @@
 
 package org.egothor.savrita.ui;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.egothor.savrita.data.PageSource.Entry;
 import org.egothor.savrita.data.PageSource.Request;
 import org.egothor.savrita.data.PageSource;
 import org.egothor.savrita.data.Resources.PageLease;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Input;
+import org.egothor.savrita.ui.Observation.Cause;
+import org.egothor.savrita.ui.Observation.Subscription;
 
 /**
  * Session-owned fixed-height list, table or drill-down tree. One header precedes
@@ -83,11 +89,210 @@ public final class Virtual implements View {
     }
 
     /**
+     * Identifies changes to a virtual viewport and its retained pages. Request admission and adoption of a
+     * current result are separate milestones.
+     */
+    public enum Kind {
+        /**
+         * The highlighted entry changed. The shared selection can remain unchanged.
+         */
+        ACTIVE_ENTRY,
+        /**
+         * The shared key changed. The key represents selection independently of the visible row position.
+         */
+        SELECTION,
+        /**
+         * The visible range, allocation or cursor anchor changed. The resulting range describes what the
+         * view can display.
+         */
+        VIEWPORT,
+        /**
+         * A retained page started loading or adopted a result. Only retained pages participate in the
+         * current viewport.
+         */
+        PAGE,
+        /**
+         * A new indexed position was requested. The target is pending until the current request completes.
+         */
+        SEEK_REQUESTED,
+        /**
+         * A current indexed request resolved to an entry. The current request supplied the target entry.
+         */
+        SEEK_RESOLVED,
+        /**
+         * The requested entry was unavailable or its page failed. The requested position could not be
+         * adopted.
+         */
+        SEEK_FAILED,
+        /**
+         * The application replaced the query. The new query defines a separate generation of results.
+         */
+        QUERY,
+        /**
+         * The previous authorization scope ended. Results from the retired scope cannot be adopted.
+         */
+        SCOPE,
+        /**
+         * A visible page reload began. The previous reading can remain visible as stale data.
+         */
+        REFRESH,
+        /**
+         * A failed page was retried. The new request targets the failed page.
+         */
+        RETRY,
+        /**
+         * A tree branch was entered. The parent level is saved for return navigation.
+         */
+        DESCENDED,
+        /**
+         * A saved parent level was restored. The restored level supplies the navigation context.
+         */
+        ASCENDED,
+        /**
+         * Column metadata changed. The current layout uses the updated column definitions.
+         */
+        COLUMNS,
+        /**
+         * The thumb was captured. Subsequent pointer movement can change the viewport.
+         */
+        DRAG_STARTED,
+        /**
+         * The captured thumb was released. The last applied position remains effective.
+         */
+        DRAG_FINISHED,
+        /**
+         * Thumb capture was lost. Cancellation preserves movement already applied.
+         */
+        DRAG_CANCELLED
+    }
+
+    /**
+     * Opaque cursor position within one view. Only equality is meaningful.
+     * Each navigation to a new cursor receives a new identity.
+     */
+    public static final class Anchor {
+        private Anchor() {}
+    }
+
+    /**
+     * Bounded metadata for one retained page.
+     *
+     * @param generation session-local page request identity
+     * @param offset absolute page start for indexed sources only
+     * @param anchor cursor position for cursor sources only
+     * @param total exact count supplied by the source, if any
+     * @param state current read state
+     * @param stale whether a previous result is still shown
+     * @param problem safe failure category or null
+     * @param count rows in the retained result, zero when unavailable
+     * @param previous whether a previous cursor was supplied
+     * @param next whether a next cursor was supplied
+     */
+    public record PageState(long generation, OptionalLong offset, Anchor anchor, OptionalLong total,
+                            Resources.State state, boolean stale, Resources.Problem problem,
+                            int count, boolean previous, boolean next) {}
+
+    /**
+     * Snapshot of the highlighted position and committed key, independent of keyboard focus.
+     *
+     * @param mode collection presentation
+     * @param scope authorization epoch
+     * @param queryRevision local sequence of query changes
+     * @param parent current tree parent key or null
+     * @param depth number of descents
+     * @param offset absolute first visible row for indexed sources only
+     * @param anchor opaque cursor position for cursor sources only
+     * @param row zero-based highlight within the viewport
+     * @param rows number of allocated data rows
+     * @param width allocated width in cells
+     * @param activeKey highlighted entry key or null
+     * @param selectedKey committed key or null
+     * @param canTarget whether the committed key resolves to a fresh visible entry
+     * @param page focused page, null without a retained page
+     * @param columns table presentation or null
+     * @param blocked whether page capacity is exhausted
+     */
+    public record Position(Mode mode, long scope, long queryRevision, String parent, int depth,
+                           OptionalLong offset, Anchor anchor, int row, int rows, int width,
+                           String activeKey, String selectedKey, boolean canTarget, PageState page,
+                           Columns columns, boolean blocked) {
+        /**
+         * Identifies the retained request for the focused page. A replacement request has a distinct
+         * generation.
+         *
+         * @return focused page generation, zero without a page
+         */
+        public long generation() {
+            return page == null ? 0 : page.generation();
+        }
+
+        /**
+         * Reads the exact count supplied with the focused page. An absent count cannot be inferred from the
+         * number of retained rows.
+         *
+         * @return exact total when supplied, empty otherwise
+         */
+        public OptionalLong total() {
+            return page == null ? OptionalLong.empty() : page.total();
+        }
+
+        /**
+         * Reports the focused page’s read lifecycle. The absence of page metadata is represented by IDLE.
+         *
+         * @return current read state, idle without a page
+         */
+        public Resources.State state() {
+            return page == null ? Resources.State.IDLE : page.state();
+        }
+
+        /**
+         * Checks whether the focused page still displays an older snapshot. Stale rows can remain visible
+         * during loading or failure but cannot be mutation targets.
+         *
+         * @return whether the focused page shows retained stale rows
+         */
+        public boolean stale() {
+            return page != null && page.stale();
+        }
+    }
+
+    /**
+     * Transition of a single viewport. Page-specific details accompany only page changes.
+     *
+     * @param source owning collection
+     * @param target node identity or null before attachment
+     * @param kind semantic transition
+     * @param before previous position, null on authorization loss
+     * @param after current position at the transition
+     * @param oldPage previous page metadata or null
+     * @param newPage current page metadata or null
+     * @param cause origin of the transition
+     */
+    public record Change(Virtual source, Observation.Target target, Kind kind, Position before,
+                         Position after, PageState oldPage, PageState newPage, Cause cause) {}
+
+    /**
      * One stable key shared by related views in a single authorization scope.
      * A change in authorization scope invalidates the previous key.
      */
     public static final class Selection {
+        /**
+         * A single commitment shared by all related views.
+         *
+         * @param source owning selection
+         * @param before former key or null, redacted after authorization loss
+         * @param after new key or null
+         * @param scope current authorization epoch
+         * @param retired true if authorization loss cleared the commitment
+         * @param cause origin of the commitment or invalidation
+         */
+        public record Change(Selection source, String before, String after, long scope, boolean retired, Cause cause) {}
+
         private final Resources resources;
+        private final Delivery local = new Delivery();
+        private final Delivery.Signal<Change> signal = new Delivery.Signal<>(local);
+        private final List<WeakReference<Virtual>> views = new ArrayList<>();
+        private Delivery delivery = local;
         private long epoch;
         private String key;
 
@@ -112,28 +317,116 @@ public final class Virtual implements View {
         }
 
         /**
+         * Observes key changes once per shared selection, without initial replay.
+         * Close the subscription when the consumer ends. Scope loss is adopted on the
+         * next collection update, with the old identity redacted.
+         *
+         * @param listener owner-thread consumer
+         * @return idempotent subscription
+         * @throws IllegalStateException for another thread or a closed controller
+         * @throws NullPointerException for a null consumer
+         */
+        public Subscription observe(Consumer<Change> listener) {
+            if (resources.closed()) {
+                throw new IllegalStateException("Session closed");
+            }
+            return signal.subscribe(listener);
+        }
+
+        /**
          * Clears selection after confirmed deletion or exclusion.
          * All views sharing this selection subsequently observe a null key.
          */
         public void clear() {
-            key = null;
+            choose(null, Cause.PROGRAMMATIC);
         }
 
-        private void choose(String key) {
-            epoch = resources.epoch();
-            this.key = key;
+        private void attach(Virtual view) {
+            views.removeIf(reference -> reference.get() == null);
+            views.add(new WeakReference<>(view));
+        }
+
+        private void detach(Virtual view) {
+            views.removeIf(reference -> reference.get() == null || reference.get() == view);
+            for (WeakReference<Virtual> reference : views) {
+                Virtual peer = reference.get();
+                if (peer != null && peer.events.target() != null) {
+                    bind(peer.events.delivery());
+                    return;
+                }
+            }
+            bind(local);
+        }
+
+        private void bind(Delivery owner) {
+            delivery = owner;
+            signal.bind(owner);
+        }
+
+        private void adoptScope() {
+            if (epoch != resources.epoch()) {
+                choose(null, Cause.LIFECYCLE);
+            }
+        }
+
+        private void choose(String next, Cause cause) {
+            long currentEpoch = resources.epoch();
+            boolean retired = epoch != currentEpoch;
+            String before = retired ? null : key;
+            if (!retired && Objects.equals(key, next)) {
+                return;
+            }
+            Cause previous = delivery.begin(cause);
+            try {
+                boolean changed = key != null || next != null;
+                epoch = currentEpoch;
+                key = next;
+                if (changed && signal.active()) {
+                    signal.emit(new Change(this, before, next, epoch, retired, cause),
+                            () -> !resources.closed() && resources.epoch() == currentEpoch);
+                }
+                if (changed) {
+                    for (WeakReference<Virtual> reference : List.copyOf(views)) {
+                        Virtual view = reference.get();
+                        if (view != null && !view.closed) {
+                            view.selectionChanged(cause);
+                        }
+                    }
+                }
+            } finally {
+                delivery.end(previous);
+            }
         }
     }
 
-    private record Slot(long offset, PageLease lease) {}
-    private record Level(String parent, long first, int row, String cursor, List<String> history) {}
+    private static final class Slot {
+        final long offset;
+        final PageLease lease;
+        PageState observed;
 
+        Slot(long offset, PageLease lease) {
+            this.offset = offset;
+            this.lease = lease;
+        }
+    }
+    private record Level(String parent, long first, int row, String cursor, Anchor anchor, List<String> history) {}
+
+    final ControlEvents events = new ControlEvents();
+    private final Delivery.Signal<Change> observations = events.signal();
     private final Resources resources;
     private final PageSource source;
     private final PageSource.Capabilities caps;
     private final Selection selection;
     private final Mode mode;
     private final int[] widths;
+    private Columns columns;
+    private Position observed;
+    private Anchor anchor;
+    private long queryRevision;
+    private long seekGeneration;
+    private long seekOffset;
+    private boolean seeking;
+    private boolean modern;
     private final List<Slot> slots = new ArrayList<>();
     private final ArrayDeque<Level> path = new ArrayDeque<>();
     private final ArrayDeque<String> history = new ArrayDeque<>();
@@ -176,6 +469,7 @@ public final class Virtual implements View {
         this.resources = resources;
         this.source = source;
         this.caps = Objects.requireNonNull(source.capabilities());
+        anchor = caps.indexed() ? null : new Anchor();
         this.selection = selection;
         this.mode = Objects.requireNonNull(mode);
         if (selection.resources != resources || widths.length > 8 || (mode == Mode.TABLE) != (widths.length > 0)) {
@@ -187,9 +481,12 @@ public final class Virtual implements View {
             }
         }
         this.widths = widths.clone();
+        columns = mode == Mode.TABLE ? new Columns(widths.length) : null;
         new Request(query, null, 0, null, SIZE);
         this.query = query;
         epoch = resources.epoch();
+        events.bind(selection.local, null);
+        selection.attach(this);
     }
 
     /**
@@ -199,6 +496,9 @@ public final class Virtual implements View {
      */
     @Override public void attached(Runnable invalidate) {
         this.invalidate = invalidate;
+        if (events.target() != null && selection.delivery == selection.local) {
+            selection.bind(events.delivery());
+        }
     }
 
     /**
@@ -209,6 +509,194 @@ public final class Virtual implements View {
     @Override public void attach(View.Invalidation changes) {
         this.changes = changes;
         attached(changes);
+    }
+
+    /**
+     * Observes navigation, selection, page adoption and thumb gestures without replay.
+     * Each change is delivered on the owner thread. Closing the view retires its subscriptions.
+     *
+     * @param listener non-consuming semantic observer
+     * @return idempotent subscription
+     * @throws IllegalStateException for another thread or a closed view or controller
+     * @throws NullPointerException for a null consumer
+     */
+    public Subscription observe(Consumer<Change> listener) {
+        if (closed || resources.closed()) {
+            throw new IllegalStateException("Collection closed");
+        }
+        boolean initial = !observations.active();
+        Subscription registration = observations.subscribe(listener);
+        if (initial) {
+            observed = position();
+            for (Slot slot : slots) {
+                slot.observed = pageState(slot);
+            }
+        }
+        return () -> {
+            registration.close();
+            if (!observations.active()) {
+                observed = null;
+                for (Slot slot : slots) {
+                    slot.observed = null;
+                }
+            }
+        };
+    }
+
+    /**
+     * Reads the current position from retained pages without starting demand.
+     *
+     * @return bounded metadata, with keys and navigation redacted after scope loss
+     * @throws IllegalStateException for a call outside the owner thread
+     */
+    public Position position() {
+        long currentEpoch = resources.epoch();
+        boolean valid = !closed && currentEpoch == epoch && !resources.denied();
+        Slot slot = valid ? focused() : null;
+        Entry entry = at(slot, (int) ((first + row) % SIZE));
+        return new Position(mode, currentEpoch, queryRevision, valid ? parent : null, valid ? path.size() : 0,
+                valid && caps.indexed() ? OptionalLong.of(first) : OptionalLong.empty(), valid ? anchor : null,
+                valid ? row : 0, valid ? height : 0, width, entry == null ? null : entry.key(),
+                selection.key(), valid && canTarget(), pageState(slot), columns, valid && blocked);
+    }
+
+    private PageState pageState(Slot slot) {
+        if (slot == null) {
+            return null;
+        }
+        var snapshot = slot.lease.snapshot();
+        var page = snapshot.value();
+        return new PageState(slot.lease.generation(),
+                caps.indexed() ? OptionalLong.of(slot.offset) : OptionalLong.empty(), anchor,
+                page == null ? OptionalLong.empty() : page.total(), snapshot.state(), snapshot.stale(),
+                snapshot.problem(), page == null ? 0 : page.entries().size(),
+                page != null && page.previous() != null, page != null && page.next() != null);
+    }
+
+    /**
+     * Configures captions, alignment, separators and application-supplied sort metadata.
+     * The widths and source order are unchanged.
+     *
+     * @param columns metadata for exactly the configured number of columns
+     * @throws IllegalStateException for non-table views, a closed view or another thread
+     * @throws IllegalArgumentException for a different column count
+     * @throws NullPointerException for null metadata
+     */
+    public void columns(Columns columns) {
+        if (closed || mode != Mode.TABLE) {
+            throw new IllegalStateException("Expected an open table");
+        }
+        if (columns.count() != widths.length) {
+            throw new IllegalArgumentException("Invalid column count");
+        }
+        if (!columns.equals(this.columns)) {
+            change(Cause.PROGRAMMATIC, Kind.COLUMNS, () -> {
+                this.columns = columns;
+                invalidate.run();
+                return true;
+            });
+        }
+    }
+
+    private boolean change(Cause cause, Kind action, BooleanSupplier mutation) {
+        Cause prior = events.begin(cause);
+        try {
+            boolean changed = mutation.getAsBoolean();
+            publish(changed ? action : null);
+            return changed;
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private void selectionChanged(Cause cause) {
+        Cause prior = events.begin(cause);
+        try {
+            invalidate.run();
+            publish(null);
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private void publish(Kind action) {
+        if (!observations.active()) {
+            return;
+        }
+        Position before = observed;
+        Position after = position();
+        observed = after;
+        boolean retired = before.scope() != after.scope();
+        Position prior = retired ? null : before;
+        if (retired) {
+            emit(Kind.SCOPE, null, after, null, null);
+        }
+        if (action != null) {
+            emit(action, prior, after, null, null);
+        }
+        if (viewportChanged(before, after)) {
+            emit(Kind.VIEWPORT, prior, after, null, null);
+        }
+        if (!Objects.equals(before.activeKey(), after.activeKey()) || before.row() != after.row()) {
+            emit(Kind.ACTIVE_ENTRY, prior, after, null, null);
+        }
+        if (!Objects.equals(before.selectedKey(), after.selectedKey())) {
+            emit(Kind.SELECTION, prior, after, null, null);
+        }
+        if (epoch == after.scope()) {
+            publishPages(prior, after);
+            resolveSeek(prior, after);
+        }
+    }
+
+    private boolean viewportChanged(Position before, Position after) {
+        return !before.offset().equals(after.offset()) || before.anchor() != after.anchor()
+                || before.rows() != after.rows() || before.width() != after.width()
+                || !Objects.equals(before.parent(), after.parent()) || before.blocked() != after.blocked();
+    }
+
+    private void publishPages(Position before, Position after) {
+        for (Slot slot : slots) {
+            PageState page = pageState(slot);
+            if (!page.equals(slot.observed)) {
+                PageState old = slot.observed;
+                slot.observed = page;
+                emit(Kind.PAGE, before, after, old, page);
+            }
+        }
+    }
+
+    private void resolveSeek(Position before, Position after) {
+        if (!seeking) {
+            return;
+        }
+        Slot slot = slot(seekOffset - seekOffset % SIZE);
+        if (first != seekOffset || row != 0 || slot == null
+                || seekGeneration != 0 && slot.lease.generation() != seekGeneration) {
+            seeking = false;
+            return;
+        }
+        seekGeneration = slot.lease.generation();
+        Resources.State state = slot.lease.snapshot().state();
+        if (state != Resources.State.LOADING) {
+            seeking = false;
+            Entry result = at(slot, (int) (seekOffset % SIZE));
+            Kind outcome = state == Resources.State.READY && result != null ? Kind.SEEK_RESOLVED : Kind.SEEK_FAILED;
+            emit(outcome, before, after, null, pageState(slot));
+        }
+    }
+
+    private void emit(Kind kind, Position before, Position after, PageState oldPage, PageState newPage) {
+        Change event = new Change(this, events.target(), kind, before, after, oldPage, newPage, events.cause());
+        observations.emit(event, () -> !closed && !resources.closed() && resources.epoch() == after.scope()
+                && (newPage == null || retains(newPage))
+                && (kind != Kind.SEEK_RESOLVED && kind != Kind.SEEK_FAILED
+                    || first == after.offset().orElse(-1) && row == after.row()));
+    }
+
+    private boolean retains(PageState page) {
+        Slot slot = slot(page.offset().orElse(0));
+        return slot != null && slot.lease.generation() == page.generation();
     }
 
     /**
@@ -238,9 +726,20 @@ public final class Virtual implements View {
         if (closed) {
             return;
         }
-        width = box.width();
+        change(Cause.LAYOUT, null, () -> {
+            allocate(box);
+            return true;
+        });
+    }
+
+    private void allocate(Rect box) {
         int rows = box.width() == 0 ? 0 : Math.max(0, box.height() - 1);
-        if (epoch != resources.epoch()) {
+        if (grab >= 0 && (width != box.width() || height != rows || epoch != resources.epoch())) {
+            cancelPress();
+        }
+        width = box.width();
+        boolean retired = epoch != resources.epoch();
+        if (retired) {
             reset();
             epoch = resources.epoch();
             height = 0;
@@ -252,6 +751,19 @@ public final class Virtual implements View {
             row = Math.min(row, Math.max(0, rows - 1));
             reconcile();
         }
+        if (grab >= 0 && (!active() || trackLength() == 0)) {
+            cancelPress();
+        }
+        if (retired) {
+            selection.adoptScope();
+        }
+    }
+
+    void presentation(boolean modern) {
+        if (this.modern != modern) {
+            cancelPress();
+            this.modern = modern;
+        }
     }
 
     private void reset() {
@@ -260,6 +772,7 @@ public final class Virtual implements View {
         history.clear();
         parent = null;
         cursor = null;
+        anchor = caps.indexed() ? null : new Anchor();
         first = 0;
         row = 0;
     }
@@ -269,6 +782,7 @@ public final class Virtual implements View {
             slot.lease.close();
         }
         slots.clear();
+        seeking = false;
         blocked = false;
         known = OptionalLong.empty();
         boundary = Long.MAX_VALUE;
@@ -377,12 +891,17 @@ public final class Virtual implements View {
     public void query(String query) {
         new Request(query, null, 0, null, SIZE);
         if (!query.equals(this.query)) {
-            reset();
-            this.query = query;
-            if (active()) {
-                reconcile();
-            }
-            invalidate.run();
+            change(Cause.PROGRAMMATIC, Kind.QUERY, () -> {
+                cancelPress();
+                reset();
+                this.query = query;
+                queryRevision++;
+                if (active()) {
+                    reconcile();
+                }
+                invalidate.run();
+                return true;
+            });
         }
     }
 
@@ -392,10 +911,14 @@ public final class Virtual implements View {
      */
     public void refresh() {
         if (active()) {
-            for (Slot slot : slots) {
-                slot.lease.reload(true);
-            }
-            invalidate.run();
+            change(Cause.PROGRAMMATIC, Kind.REFRESH, () -> {
+                boolean started = false;
+                for (Slot slot : slots) {
+                    started |= slot.lease.reload(true);
+                }
+                invalidate.run();
+                return started;
+            });
         }
     }
 
@@ -405,12 +928,14 @@ public final class Virtual implements View {
      * @return true if the focused failed page was retried
      */
     public boolean retry() {
-        Slot slot = focused();
-        if (slot == null || slot.lease.snapshot().state() != Resources.State.FAILED || !slot.lease.reload(true)) {
-            return false;
-        }
-        invalidate.run();
-        return true;
+        return change(Cause.PROGRAMMATIC, Kind.RETRY, () -> {
+            Slot slot = focused();
+            if (slot == null || slot.lease.snapshot().state() != Resources.State.FAILED || !slot.lease.reload(true)) {
+                return false;
+            }
+            invalidate.run();
+            return true;
+        });
     }
 
     private Slot focused() {
@@ -431,7 +956,18 @@ public final class Virtual implements View {
         if (mode == Mode.TREE || !caps.indexed()) {
             return false;
         }
-        return position(offset);
+        Kind action = first == offset && row == 0 ? null : Kind.SEEK_REQUESTED;
+        return change(Cause.PROGRAMMATIC, action, () -> {
+            if (!position(offset)) {
+                return false;
+            }
+            if (action != null && observations.active()) {
+                seeking = true;
+                seekOffset = offset;
+                seekGeneration = 0;
+            }
+            return true;
+        });
     }
 
     private boolean position(long offset) {
@@ -523,7 +1059,7 @@ public final class Virtual implements View {
      * @return true if a forward page movement was accepted
      */
     public boolean next() {
-        return navigate(true);
+        return change(Cause.PROGRAMMATIC, null, () -> navigate(true));
     }
 
     /**
@@ -532,7 +1068,7 @@ public final class Virtual implements View {
      * @return true if a backward page movement was accepted
      */
     public boolean previous() {
-        return navigate(false);
+        return change(Cause.PROGRAMMATIC, null, () -> navigate(false));
     }
 
     private boolean navigate(boolean forward) {
@@ -558,6 +1094,7 @@ public final class Virtual implements View {
         }
         release();
         cursor = token;
+        anchor = new Anchor();
         first = 0;
         row = 0;
         reconcile();
@@ -598,14 +1135,19 @@ public final class Virtual implements View {
      * @return true if the focused node was expanded within the eight-level limit
      */
     public boolean expand() {
+        return change(Cause.PROGRAMMATIC, Kind.DESCENDED, this::descend);
+    }
+
+    private boolean descend() {
         Entry entry = current();
         if (mode != Mode.TREE || entry == null || cycle(entry) || path.size() == DEPTH) {
             return false;
         }
-        path.push(new Level(parent, first, row, cursor, List.copyOf(history)));
+        path.push(new Level(parent, first, row, cursor, anchor, List.copyOf(history)));
         release();
         parent = entry.key();
         cursor = null;
+        anchor = caps.indexed() ? null : new Anchor();
         history.clear();
         first = 0;
         row = 0;
@@ -620,6 +1162,10 @@ public final class Virtual implements View {
      * @return true if the previous tree level was restored
      */
     public boolean collapse() {
+        return change(Cause.PROGRAMMATIC, Kind.ASCENDED, this::ascend);
+    }
+
+    private boolean ascend() {
         if (!active() || path.isEmpty()) {
             return false;
         }
@@ -627,6 +1173,7 @@ public final class Virtual implements View {
         release();
         parent = level.parent;
         cursor = level.cursor;
+        anchor = level.anchor;
         history.clear();
         history.addAll(level.history);
         first = level.first;
@@ -642,12 +1189,19 @@ public final class Virtual implements View {
      * @return true if the focused visible row was selected
      */
     public boolean select() {
+        return change(Cause.PROGRAMMATIC, null, this::commit);
+    }
+
+    private boolean commit() {
         Entry entry = current();
         if (entry == null || cycle(entry)) {
             return false;
         }
-        selection.choose(entry.key());
-        invalidate.run();
+        if (Objects.equals(selection.key(), entry.key())) {
+            invalidate.run();
+        } else {
+            selection.choose(entry.key(), events.cause());
+        }
         return true;
     }
 
@@ -755,7 +1309,7 @@ public final class Virtual implements View {
         if (direction != -1 && direction != 1) {
             throw new IllegalArgumentException("Expected one row");
         }
-        return move(direction);
+        return change(Cause.POINTER, null, () -> move(direction));
     }
 
     /**
@@ -765,6 +1319,10 @@ public final class Virtual implements View {
      * @return true if the requested operation succeeded
      */
     @Override public boolean handle(Input input) {
+        return change(Cause.KEYBOARD, null, () -> navigate(input));
+    }
+
+    private boolean navigate(Input input) {
         return switch (input.key()) {
             case UP -> move(-1);
             case DOWN -> move(1);
@@ -781,7 +1339,20 @@ public final class Virtual implements View {
     }
 
     private int trackLength() {
-        return width < 4 || height < 3 ? 0 : height - 2;
+        if (width < 4 || height < 3 || modern && fitsViewport()) {
+            return 0;
+        }
+        return height - 2;
+    }
+
+    private boolean fitsViewport() {
+        if (caps.indexed()) {
+            return first == 0 && boundary <= height;
+        }
+        Slot slot = slot(0);
+        PageSource.Page page = slot == null ? null : slot.lease.snapshot().value();
+        return first == 0 && page != null && page.previous() == null && page.next() == null
+                && page.entries().size() <= height;
     }
 
     private long lastStart() {
@@ -798,7 +1369,7 @@ public final class Virtual implements View {
 
     private int thumbStart() {
         int travel = trackLength() - thumbSize();
-        if (!caps.indexed()) {
+        if (!caps.indexed() || modern && known.isEmpty()) {
             return Math.min(travel, row * travel / Math.max(1, Math.min(height, SIZE) - 1));
         }
         long last = lastStart();
@@ -815,6 +1386,7 @@ public final class Virtual implements View {
             grab = relative - start;
             dragStart = y;
             dragMaximum = lastStart();
+            publish(Kind.DRAG_STARTED);
             return true;
         }
         if (!canEnd()) {
@@ -840,12 +1412,19 @@ public final class Virtual implements View {
      * @param column pointer column relative to the content origin
      */
     @Override public void drag(int row, int column) {
+        change(Cause.POINTER, null, () -> {
+            dragTo(row);
+            return true;
+        });
+    }
+
+    private void dragTo(int row) {
         if (grab < 0 || !active() || trackLength() == 0) {
             return;
         }
         if (caps.indexed() && dragMaximum > 0) {
             seekTrack(row - 2 - grab, dragMaximum);
-        } else if (!caps.indexed() && row != dragStart) {
+        } else if ((!caps.indexed() || modern && known.isEmpty()) && row != dragStart) {
             int steps = Math.min(SIZE, Math.abs(row - dragStart));
             int direction = Integer.signum(row - dragStart);
             for (int i = 0; i < steps; i++) {
@@ -865,7 +1444,11 @@ public final class Virtual implements View {
      * @return whether a valid row was selected or expanded
      */
     @Override public boolean hit(int row, int column) {
-        grab = -1;
+        return change(Cause.POINTER, null, () -> point(row, column));
+    }
+
+    private boolean point(int row, int column) {
+        cancelPress();
         if (active() && row >= 1 && row <= height && column == width - 1 && trackLength() > 0) {
             return trackPress(row);
         }
@@ -884,6 +1467,59 @@ public final class Virtual implements View {
             return expand();
         }
         return select();
+    }
+
+    /**
+     * Begins a hit and captures the thumb only when the press reaches it.
+     *
+     * @param row content row including the header
+     * @param column content column
+     * @return whether the thumb is captured
+     */
+    @Override public boolean press(int row, int column) {
+        hit(row, column);
+        return grab >= 0;
+    }
+
+    /**
+     * Completes an outstanding thumb gesture without an extra seek.
+     *
+     * @param row release row
+     * @param column release column
+     */
+    @Override public void release(int row, int column) {
+        stopDrag(Kind.DRAG_FINISHED);
+    }
+
+    /**
+     * Completes a captured thumb gesture outside the collection. Without capture there is no transition.
+     */
+    @Override public void releaseOutside() {
+        stopDrag(Kind.DRAG_FINISHED);
+    }
+
+    /**
+     * Cancels active thumb capture without reversing applied movement. Only a captured gesture reports
+     * DRAG_CANCELLED.
+     */
+    @Override public void cancelPress() {
+        stopDrag(Kind.DRAG_CANCELLED);
+    }
+
+    /**
+     * Cancels thumb capture when focus leaves the collection. An idle viewport emits no drag event.
+     */
+    @Override public void blur() {
+        cancelPress();
+    }
+
+    private void stopDrag(Kind action) {
+        if (grab >= 0) {
+            change(action == Kind.DRAG_CANCELLED ? Cause.LIFECYCLE : Cause.POINTER, action, () -> {
+                grab = -1;
+                return true;
+            });
+        }
     }
 
     /**
@@ -931,18 +1567,17 @@ public final class Virtual implements View {
         }
         int start = thumbStart() + 2;
         int end = start + thumbSize();
+        ScrollBar.TrackInk inks = canvas.scrollInk();
         for (int y = 1; y <= height; y++) {
             if (!canvas.visible(y, width - 1, 1)) {
                 continue;
             }
             boolean thumb = y >= start && y < end;
-            View.Canvas cell = canvas.strip(y, width - 1, 1, thumb ? "thumb" : "track", "");
             String glyph = switch (y) {
-                case 1 -> canvas.ascii() ? "^" : "▲";
-                default -> y == height ? canvas.ascii() ? "v" : "▼"
-                        : ScrollBar.glyph(canvas.ascii(), y, start, end);
+                case 1 -> canvas.glyph(Role.UP);
+                default -> y == height ? canvas.glyph(Role.DOWN) : canvas.track(false, y, start, end);
             };
-            cell.text(0, glyph);
+            canvas.scrollCell(y, width - 1, glyph, inks.cell(thumb));
         }
     }
 
@@ -953,8 +1588,7 @@ public final class Virtual implements View {
      */
     @Override public void paint(Canvas canvas) {
         if (canvas.visible(0, 0, canvas.box().width())) {
-            View.Canvas heading = canvas.strip(0, 0, width, "columnHeader", canvas.focused() ? "focus" : "");
-            heading.text(0, (canvas.focused() && !canvas.color() ? ">" : " ") + status());
+            paintHeader(canvas);
         }
         if (!active()) {
             return;
@@ -986,33 +1620,117 @@ public final class Virtual implements View {
             int index = (int) (position % SIZE);
             PageSource.Page page = snapshot.value();
             Entry entry = page != null && index < page.entries().size() ? page.entries().get(index) : null;
+            if (page != null && entry == null && !canvas.legacy()) {
+                break;
+            }
             boolean chosen = entry != null && entry.key().equals(selected);
             boolean cursorRow = row == i && canvas.focused();
-            String state = cursorRow ? "focus" : chosen ? "selected" : "";
-            View.Canvas line = canvas.strip(i + 1, 0, bodyWidth, "record", state);
-            String marker = (row == i && (canvas.focused() || !canvas.color()) ? ">" : " ") + (chosen ? "*" : " ");
-            if (snapshot.stale()) {
-                marker += "~";
-            }
+            View.Canvas line = recordLine(canvas, i + 1, bodyWidth, row == i, cursorRow, chosen);
+            String marker = marker(line, row == i, chosen, snapshot.stale(), entry);
             line.text(0, marker);
             int start = marker.length();
             if (page == null) {
-                line.text(0, 2, snapshot.problem() == null ? "Loading" : "Retry " + snapshot.problem());
+                line.text(0, start, snapshot.problem() == null ? "Loading" : "Retry " + snapshot.problem());
             } else if (entry == null) {
                 break;
             } else if (cycle(entry)) {
                 line.text(0, start, "Invalid cycle");
             } else if (mode == Mode.TABLE) {
-                int x = start;
-                for (int j = 0; j < Math.min(widths.length, entry.cells().size()) && x < bodyWidth; j++) {
-                    if (line.visible(0, x, widths[j])) {
-                        line.text(0, x, widths[j], entry.cells().get(j));
-                    }
-                    x += widths[j] + 1;
-                }
+                paintColumns(line, start, bodyWidth, entry);
             } else {
                 line.text(0, start, entry.cells().getFirst());
             }
+        }
+    }
+
+    private void paintHeader(Canvas canvas) {
+        if (canvas.legacy()) {
+            Canvas heading = canvas.strip(0, 0, width, "columnHeader", canvas.focused() ? "focus" : "");
+            heading.text(0, (canvas.focused() && !canvas.color() ? ">" : " ") + status());
+            return;
+        }
+        String state = canvas.disabled() ? "disabled" : canvas.focused() ? "focus" : "";
+        String role = canvas.monochrome() ? "columnHeader tableHeader monoFocus" : "columnHeader tableHeader";
+        Canvas heading = canvas.strip(0, 0, width, role, state);
+        String mark = canvas.disabled() ? "-" : canvas.focused() ? heading.glyph(Role.FOCUS) : " ";
+        String text = status();
+        Slot slot = focused();
+        if (slot != null && slot.lease.snapshot().stale() && slot.lease.snapshot().state() == Resources.State.FAILED) {
+            text += " Stale";
+        }
+        if (mode == Mode.TREE && !path.isEmpty() && !canvas.disabled()) {
+            mark = canvas.glyph(Role.COLLAPSE);
+        }
+        heading.text(0, mark);
+        int start = width - text.length();
+        if (columns != null && start > 5 && hasCaptions()) {
+            paintColumns(heading, 3, start - 1, null);
+            heading.text(0, start, text);
+        } else {
+            heading.text(0, 1, text);
+        }
+    }
+
+    private boolean hasCaptions() {
+        for (int i = 0; i < widths.length; i++) {
+            if (!columns.caption(i).isEmpty() || columns.direction(i) != Columns.Direction.NONE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Canvas recordLine(Canvas canvas, int y, int bodyWidth, boolean current, boolean cursorRow, boolean chosen) {
+        String state = cursorRow ? "focus" : chosen ? "selected" : "";
+        String role = "record";
+        if (!canvas.legacy()) {
+            if (canvas.disabled()) {
+                state = "disabled";
+            } else if (cursorRow && chosen) {
+                state = "focus selected";
+            } else if (current && !chosen) {
+                role = "record optionPreview";
+            }
+            if (canvas.monochrome()) {
+                role += " monoFocus";
+            }
+        }
+        return canvas.strip(y, 0, bodyWidth, role, state);
+    }
+
+    private String marker(Canvas line, boolean current, boolean chosen, boolean stale, Entry entry) {
+        if (line.legacy()) {
+            return (current && (line.focused() || !line.color()) ? ">" : " ")
+                    + (chosen ? "*" : " ") + (stale ? "~" : "");
+        }
+        String focus = line.disabled() ? "-" : current && line.focused() ? line.glyph(Role.FOCUS) : " ";
+        String selectionMark = chosen ? line.glyph(Role.COMMITTED) : current ? line.glyph(Role.PREVIEW) : " ";
+        String branch = "";
+        if (mode == Mode.TREE) {
+            boolean descend = entry != null && path.size() < DEPTH && !cycle(entry);
+            branch = line.glyph(descend ? Role.EXPAND : Role.LEAF);
+        }
+        return branch + focus + selectionMark + (stale ? "~" : " ");
+    }
+
+    private void paintColumns(Canvas line, int x, int limit, Entry entry) {
+        boolean header = entry == null;
+        int count = header ? widths.length : Math.min(widths.length, entry.cells().size());
+        for (int j = 0; j < count && x < limit; j++) {
+            int cells = Math.min(widths[j], limit - x);
+            if (line.visible(0, x, cells)) {
+                if (line.legacy()) {
+                    line.text(0, x, cells, entry.cells().get(j));
+                } else {
+                    String text = header ? columns.caption(j) : entry.cells().get(j);
+                    columns.draw(line, x, cells, j, text, header);
+                }
+            }
+            x += widths[j];
+            if (!line.legacy() && columns.rules() && j < count - 1 && x < limit) {
+                line.text(0, x, line.glyph(Role.VERTICAL));
+            }
+            x++;
         }
     }
 
@@ -1021,7 +1739,15 @@ public final class Virtual implements View {
      * The shared selection remains available to other views.
      */
     @Override public void close() {
-        closed = true;
-        reset();
+        if (!closed) {
+            closed = true;
+            selection.detach(this);
+            events.detach();
+            observed = null;
+            grab = -1;
+            reset();
+            invalidate = () -> {};
+            changes = null;
+        }
     }
 }

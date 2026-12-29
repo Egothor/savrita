@@ -54,7 +54,7 @@ import org.egothor.savrita.terminal.FunctionKey;
  *
  * @param <T> immutable model type
  */
-public final class Draft<T> {
+public final class Draft<T> implements FormChanges {
     /**
      * Describes one field in model order.
      *
@@ -77,6 +77,106 @@ public final class Draft<T> {
     private final Consumer<T> apply;
     private final Root.Window window;
     private String error = "";
+    private final ControlEvents events = new ControlEvents();
+    private Delivery.Signal<Observation.FormChange> changes;
+    private final Map<View, Object> initial = new LinkedHashMap<>();
+    private char[] pendingSecret;
+    private List<String> diagnostics = List.of();
+    private boolean dirty;
+
+    /**
+     * Reads whether a field differs from its initial value.
+     *
+     * @return whether a field differs from its initial value
+     */
+    public boolean dirty() {
+        return dirty;
+    }
+
+    /**
+     * Observes local draft milestones. Application means that the callback
+     * returned normally. Persistence belongs to the application.
+     *
+     * @param listener observer
+     * @return registration for this draft
+     */
+    @Override public Observation.Subscription observeForm(Consumer<Observation.FormChange> listener) {
+        if (!window.open()) {
+            throw new IllegalStateException("Closed draft");
+        }
+        if (changes == null) {
+            changes = events.signal();
+        }
+        return changes.subscribe(listener);
+    }
+
+    /**
+     * Reads a generated or programmatic control through a supported capability.
+     *
+     * @param id field identifier
+     * @param capability requested type
+     * @param <C> capability type
+     * @return the existing control or its validated text capability
+     */
+    public <C> C control(String id, Class<C> capability) {
+        if (!window.open()) {
+            throw new IllegalStateException("Closed draft");
+        }
+        for (Part part : parts) {
+            if (part.node().id.equals(id)) {
+                View view = part.node().view;
+                if (capability == TextChanges.class) {
+                    if (view instanceof Controls.Field field) {
+                        return capability.cast(field.textChanges());
+                    }
+                    if (view instanceof Controls.Choice choice) {
+                        return capability.cast(choice.textChanges());
+                    }
+                }
+                if (capability == SecretChanges.class && view instanceof Controls.Field field) {
+                    return capability.cast(field.secretChanges());
+                }
+                return capability.cast(view);
+            }
+        }
+        throw new IllegalArgumentException("Unknown field");
+    }
+
+    private void publish(Observation.FormKind kind) {
+        if (changes != null && changes.active()) {
+            changes.emit(new Observation.FormChange(this, kind, dirty, diagnostics, events.cause()));
+        }
+    }
+
+    private static Object snapshot(View view) {
+        return switch (view) {
+            case Controls.Field field -> field.masked() ? field.copySecret() : field.value();
+            case Controls.Choice choice -> choice.draftValue();
+            case BooleanValue check -> check.checked();
+            case IntValue number -> number.value();
+            case DatePicker date -> date.value();
+            case TriStateChanges check -> check.state();
+            default -> null;
+        };
+    }
+
+    private void changed() {
+        boolean next = initial.entrySet().stream().anyMatch(entry -> entry.getValue() instanceof char[] secret
+                ? !((Controls.Field) entry.getKey()).matchesSecret(secret)
+                : !Objects.equals(entry.getValue(), snapshot(entry.getKey())));
+        if (next != dirty) {
+            dirty = next;
+            publish(Observation.FormKind.DIRTY);
+        }
+    }
+
+    private void diagnostics(List<String> errors) {
+        if (!diagnostics.equals(errors)) {
+            diagnostics = List.copyOf(errors);
+            publish(Observation.FormKind.DIAGNOSTICS);
+        }
+        publish(Observation.FormKind.VALIDATED);
+    }
 
     /**
      * Opens a fresh draft in the active root on its owner thread.
@@ -169,6 +269,24 @@ public final class Draft<T> {
         window = root.open(tree, null, new Rect(2, 1, width, height), false).title(title)
                 .defaultButton(save).footer(options.text("draft.footer", "Tab  Space select  Enter save  Ctrl-G cancel"));
         window.commands(actions);
+        events.bind(root.delivery(), null);
+        for (Part part : this.parts) {
+            View view = part.node().view;
+            ControlEvents owner = ControlEvents.of(view);
+            if (owner != null) {
+                initial.put(view, snapshot(view));
+                owner.track(this::changed, () -> erase(initial.remove(view)));
+            }
+        }
+        window.onClose(() -> {
+            initial.values().forEach(Draft::erase);
+            initial.clear();
+            discardCandidate();
+            rules.detach();
+            if (changes != null) {
+                changes.release();
+            }
+        });
     }
 
     private void refresh() {
@@ -216,6 +334,11 @@ public final class Draft<T> {
 
     /**
      * Validates the active draft before opening a confirmation dialog.
+     * For a confidential draft, a char[] candidate must be a fresh copy.
+     * The draft owns it until the apply callback returns successfully.
+     * A rejected, cancelled, failed or abandoned candidate is erased.
+     * Application-owned aggregates must exclude secrets or manage their own
+     * copies explicitly. Generated temporary secrets stay outside the record.
      * The first eligible field with an error receives focus. Diagnostics for
      * ineligible fields are ignored. Confirmation publishes the candidate
      * and closes the draft after the consumer returns.
@@ -226,6 +349,15 @@ public final class Draft<T> {
         if (!window.open() || !root.active(window)) {
             throw new IllegalStateException("Inactive draft");
         }
+        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        try {
+            submit();
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private void submit() {
         error = "";
         refresh();
         for (Part part : parts) {
@@ -233,25 +365,99 @@ public final class Draft<T> {
                 if (choice.missingChoice() && root.eligible(part.node().id)) {
                     error = options.text("draft.choice", "Select an available option");
                     root.focus(part.node().id);
+                    diagnostics(List.of(part.node().id));
+                    publish(Observation.FormKind.REJECTED);
                     return;
                 }
             }
         }
         if (!rules.validate(root)) {
+            diagnostics(rules.diagnostics());
+            publish(Observation.FormKind.REJECTED);
             return;
         }
-        T candidate = read.get();
-        for (FieldError issue : validate.apply(candidate)) {
-            if (root.eligible(issue.id())) {
-                error = issue.message();
-                root.focus(issue.id());
-                return;
+        T candidate;
+        try {
+            candidate = read.get();
+        } catch (RuntimeException failure) {
+            throw failed(failure, "Confidential draft validation failed");
+        }
+        if (confidential() && candidate instanceof char[] units) {
+            pendingSecret = units;
+        }
+        boolean confirming = false;
+        try {
+            confirming = review(candidate);
+        } finally {
+            if (!confirming) {
+                discardCandidate();
             }
         }
-        root.confirm(new Rect(4, 3, 36, 6), options.text("draft.confirm", "Apply changes?"), () -> {
-            apply.accept(candidate);
-            window.close();
+    }
+
+    private static void erase(Object value) {
+        if (value instanceof char[] units) {
+            java.util.Arrays.fill(units, '\0');
+        }
+    }
+
+    private void discardCandidate() {
+        erase(pendingSecret);
+        pendingSecret = null;
+    }
+
+    private RuntimeException failed(RuntimeException failure, String message) {
+        publish(Observation.FormKind.FAILED);
+        return confidential() ? ControlEvents.confidentialFailure(message, failure) : failure;
+    }
+
+    private boolean review(T candidate) {
+        List<FieldError> issues;
+        try {
+            issues = validate.apply(candidate);
+        } catch (RuntimeException failure) {
+            throw failed(failure, "Confidential draft validation failed");
+        }
+        for (FieldError issue : issues) {
+            if (confidential() && parts.stream().noneMatch(part -> part.node().id.equals(issue.id()))) {
+                throw new IllegalStateException("Unknown confidential draft field");
+            }
+            if (root.eligible(issue.id())) {
+                error = confidential() ? "Invalid input" : issue.message();
+                root.focus(issue.id());
+                diagnostics(List.of(issue.id()));
+                publish(Observation.FormKind.REJECTED);
+                return false;
+            }
+        }
+        diagnostics(List.of());
+        publish(Observation.FormKind.ACCEPTED);
+        root.confirmResult(new Rect(4, 3, 36, 6), options.text("draft.confirm", "Apply changes?"), result -> {
+            if (result == Observation.DialogResult.CONFIRMED) {
+                applyCandidate(candidate);
+            } else {
+                discardCandidate();
+            }
         });
+        publish(Observation.FormKind.SUBMITTED);
+        return true;
+    }
+
+    private void applyCandidate(T candidate) {
+        try {
+            apply.accept(candidate);
+            pendingSecret = null;
+        } catch (RuntimeException failure) {
+            throw failed(failure, "Confidential draft application failed");
+        } finally {
+            discardCandidate();
+        }
+        publish(Observation.FormKind.APPLIED);
+        window.close();
+    }
+
+    private boolean confidential() {
+        return parts.stream().anyMatch(part -> part.node().view instanceof Controls.Field field && field.masked());
     }
 
     /**
@@ -261,7 +467,14 @@ public final class Draft<T> {
      */
     public void cancel() {
         if (window.open()) {
-            window.close();
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                window.check();
+                publish(Observation.FormKind.CANCELLED);
+                window.close();
+            } finally {
+                events.end(prior);
+            }
         }
     }
 

@@ -45,9 +45,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.egothor.savrita.ui.Observation.*;
+import org.egothor.savrita.ui.Delivery.Signal;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.render.Visibility;
@@ -70,6 +73,19 @@ public final class Root implements Session.View {
             new java.util.concurrent.ScheduledThreadPoolExecutor(1,
                     Thread.ofVirtual().name("savrita-live").factory());
     private java.lang.ref.Cleaner.Cleanable timerCleanup;
+    private final Delivery delivery = new Delivery();
+    private final Object identity = new Object();
+    private long identitySequence;
+    private Signal<FocusChange> focusChanges;
+    private Signal<ScopeChange> scopeChanges;
+    private Signal<NodeChange> nodeChanges;
+    private Signal<WindowChange> windowChanges;
+    private Signal<DialogOutcome> dialogOutcomes;
+    private Signal<Activation> activations;
+    private Target lastFocus;
+    private ScopeId lastScope;
+    private boolean exitRequested;
+    private Runnable quitPolicy;
     private final int minimumWidth;
     private final int minimumHeight;
     private final Scope base;
@@ -78,6 +94,7 @@ public final class Root implements Session.View {
     private final Set<Character> explicitShortcuts = new HashSet<>();
     private final List<Scope> layers = new ArrayList<>();
     private Scope selected;
+    private Scope layingOut;
     private Rect viewport;
     private int zoomTop;
     private int zoomRight;
@@ -90,6 +107,7 @@ public final class Root implements Session.View {
     private char operation;
     private Region captured;
     private int thumbGrab = -1;
+    private Rect grabTrack;
     private boolean deferredPress;
     private Rect dragOrigin;
     private TitlePress titlePress;
@@ -100,6 +118,9 @@ public final class Root implements Session.View {
     private int pressY;
     private boolean resizing;
     private Theme theme;
+    private GlyphSet glyphs = GlyphSet.LEGACY;
+    private boolean repaint;
+    private boolean asciiLayout;
     private boolean dirty = true;
     private final List<Damage> changes = new ArrayList<>();
     private List<Damage> painting = List.of();
@@ -131,12 +152,289 @@ public final class Root implements Session.View {
         selected = base;
         timer.setRemoveOnCancelPolicy(true);
         base.attach();
+        lastScope = base.id;
     }
 
     private void live() {
         if (closed || owner != Thread.currentThread()) {
             throw new IllegalStateException("Root closed or wrong thread");
         }
+    }
+
+    /**
+     * Identifies the current input scope.
+     *
+     * @return root-qualified scope identity
+     */
+    public ScopeId activeScope() {
+        live();
+        return scope().id;
+    }
+
+    /**
+     * Reads the current focus, including an active popup.
+     *
+     * @return qualified target or null when there is no focus
+     */
+    public Target focusTarget() {
+        live();
+        Scope active = scope();
+        Region target = active.popup == null ? active.focus : active.popup;
+        return target == null ? null : target.identity;
+    }
+
+    /**
+     * Reads the active floating window.
+     *
+     * @return active window or empty for the base
+     */
+    public java.util.Optional<Window> activeWindow() {
+        live();
+        return java.util.Optional.ofNullable(scope().handle);
+    }
+
+    /**
+     * Requests a normal session exit after this turn. Applications decide
+     * whether to call this method after their own confirmation and save checks.
+     *
+     * @throws IllegalStateException for a closed root, wrong thread or active modal
+     */
+    public void requestExit() {
+        live();
+        delivery.mutation();
+        if (scope().modal) {
+            throw new IllegalStateException("Modal barrier");
+        }
+        exitRequested = true;
+    }
+
+    boolean exitRequested() {
+        return exitRequested;
+    }
+
+    void quitPolicy(Runnable policy) {
+        live();
+        quitPolicy = policy;
+    }
+
+    boolean requestUserQuit() {
+        if (quitPolicy == null) {
+            return false;
+        }
+        quitPolicy.run();
+        return true;
+    }
+
+    boolean confidentialFocus() {
+        Scope active = scope();
+        return active.popupView() == null && active.focus != null
+                && active.focus.node.view instanceof Controls.Field field && field.masked();
+    }
+
+    /**
+     * Inserts a confidential keystroke or paste into the exposed, focused
+     * password editor. The owner retains the supplied array and must erase
+     * it after dispatch. Ordinary text events cannot carry confidential values.
+     * Disabled, read-only or covered controls do not accept edits.
+     *
+     * @param units mutable input for this turn
+     * @throws IllegalStateException for a closed root, wrong thread or ordinary focus
+     * @throws NullPointerException for null units
+     */
+    public void inputSecret(char[] units) {
+        live();
+        Objects.requireNonNull(units);
+        if (!confidentialFocus()) {
+            throw new IllegalStateException("Expected a confidential field");
+        }
+        Cause prior = delivery.begin(Cause.KEYBOARD);
+        try {
+            Scope active = scope();
+            if (active.focus.focusable() && (!prepared || fits(viewport))
+                    && (active != base || layers.size() == 1 || active.mask == null
+                        || active.mask.intersects(active.focus.content))) {
+                cancelCapture();
+                dragOrigin = null;
+                titlePress = null;
+                dirty = true;
+                active.eligibilityChanged = true;
+                ((Controls.Field) active.focus.node.view).insertSecret(units);
+            }
+        } finally {
+            finish(prior);
+        }
+    }
+
+    /**
+     * Observes qualified focus changes on the owner thread, without replay.
+     * The event compares the previous and new focus targets. A repeated focus operation is silent. Close the
+     * registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeFocus(Consumer<FocusChange> listener) {
+        live();
+        if (focusChanges == null || !focusChanges.active()) {
+            focusChanges = new Signal<>(delivery);
+            lastFocus = focusTarget();
+        }
+        return focusChanges.subscribe(listener);
+    }
+
+    /**
+     * Observes active scope transitions on the owner thread, without replay.
+     * Scope changes follow deactivation and precede the new window activation. A modal prevents switching to
+     * the underlying scope. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeScope(Consumer<ScopeChange> listener) {
+        live();
+        if (scopeChanges == null) {
+            scopeChanges = new Signal<>(delivery);
+        }
+        return scopeChanges.subscribe(listener);
+    }
+
+    /**
+     * Observes effective availability and exposure changes on the owner thread, without replay.
+     * Layout compares effective enablement and visible cells. The first sample establishes the baseline.
+     * Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeNodes(Consumer<NodeChange> listener) {
+        live();
+        if (nodeChanges == null || !nodeChanges.active()) {
+            nodeChanges = new Signal<>(delivery);
+            for (Scope layer : layers) {
+                layer.observeNodes(false);
+            }
+        }
+        return nodeChanges.subscribe(listener);
+    }
+
+    /**
+     * Observes window lifetime and zoom changes on the owner thread, without replay.
+     * Window lifetime and activation are independent of geometry changes. A closed window no longer accepts
+     * commands. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeWindows(Consumer<WindowChange> listener) {
+        live();
+        if (windowChanges == null) {
+            windowChanges = new Signal<>(delivery);
+        }
+        return windowChanges.subscribe(listener);
+    }
+
+    /**
+     * Observes built-in dialog dispositions on the owner thread, without replay.
+     * Only built-in dialog outcomes carry a disposition. Generic modal windows have ordinary window lifetime
+     * events. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeDialogs(Consumer<DialogOutcome> listener) {
+        live();
+        if (dialogOutcomes == null) {
+            dialogOutcomes = new Signal<>(delivery);
+        }
+        return dialogOutcomes.subscribe(listener);
+    }
+
+    /**
+     * Observes routed command attempts across owned surfaces on the owner thread, without replay.
+     * A routed attempt reports its outcome after invocation. Direct calls to a command bypass this channel.
+     * Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener callback registered once
+     * @return scoped removal handle
+     * @throws IllegalStateException for a closed root or wrong thread
+     * @throws NullPointerException for a null listener
+     */
+    public Subscription observeCommands(Consumer<Activation> listener) {
+        live();
+        if (activations == null) {
+            activations = new Signal<>(delivery);
+        }
+        return activations.subscribe(listener);
+    }
+
+    private void transitions() {
+        if (closed) {
+            return;
+        }
+        ScopeId current = scope().id;
+        if (!current.equals(lastScope)) {
+            ScopeId previous = lastScope;
+            lastScope = current;
+            if (windowChanges != null && windowChanges.active()) {
+                for (Scope layer : layers) {
+                    if (layer != base && layer.id.equals(previous)) {
+                        windowEvent(layer, WindowKind.DEACTIVATED, layer.bounds, layer.bounds);
+                    }
+                }
+            }
+            if (scopeChanges != null && scopeChanges.active()) {
+                scopeChanges.emit(new ScopeChange(previous, current, delivery.cause()));
+            }
+            if (scope() != base) {
+                windowEvent(scope(), WindowKind.ACTIVATED, scope().bounds, scope().bounds);
+            }
+        }
+        if (focusChanges != null && focusChanges.active()) {
+            Target currentFocus = focusTarget();
+            if (!Objects.equals(lastFocus, currentFocus)) {
+                Target previous = lastFocus;
+                lastFocus = currentFocus;
+                focusChanges.emit(new FocusChange(previous, currentFocus, delivery.cause()));
+            }
+        }
+    }
+
+    private void windowEvent(Scope layer, WindowKind kind, Rect before, Rect after) {
+        if (windowChanges != null && windowChanges.active()) {
+            windowChanges.emit(new WindowChange(layer.id, kind, before, after, delivery.cause()));
+        }
+    }
+
+    private void finish(Cause prior) {
+        try {
+            transitions();
+        } finally {
+            delivery.end(prior);
+        }
+    }
+
+    boolean observesCommands() {
+        return activations != null && activations.active();
+    }
+
+    void commandEvent(Activation result) {
+        if (observesCommands()) {
+            activations.emit(result);
+        }
+    }
+
+    private void invoke(Command command, Observation.Surface source) {
+        Invocation.run(this, scope().tree.identity, source, command, delivery.cause(), null);
     }
 
     private Scope scope() {
@@ -161,6 +459,7 @@ public final class Root implements Session.View {
      */
     public void invalidate() {
         live();
+        delivery.mutation();
         dirty = true;
         layers.forEach(layer -> layer.eligibilityChanged = true);
     }
@@ -172,7 +471,7 @@ public final class Root implements Session.View {
      */
     @Override
     public boolean invalidated() {
-        return dirty || !changes.isEmpty();
+        return dirty || repaint || !changes.isEmpty();
     }
 
     /**
@@ -185,11 +484,76 @@ public final class Root implements Session.View {
      * @throws IllegalStateException if the root is closed or the caller is not its owner
      */
     public void invalidate(String id, Rect area) {
+        delivery.mutation();
         Region leaf = region(id);
         if (leaf.node.view == null) {
             throw new IllegalArgumentException("Expected a leaf");
         }
         damage(scope(), leaf, area);
+    }
+
+    /**
+     * Returns the selected immutable glyph catalogue independently of screen restrictions.
+     *
+     * @return the current decoration policy
+     * @throws IllegalStateException if closed or called off the owner thread
+     */
+    public GlyphSet glyphs() {
+        live();
+        return glyphs;
+    }
+
+    /**
+     * Switches the single-cell catalogue. A legacy/modern change can require
+     * layout for window chrome and collection tracks.
+     *
+     * @param set immutable decorations for all owned layers
+     * @throws IllegalStateException if closed or called off the owner thread
+     * @throws NullPointerException for a null catalogue
+     */
+    public void glyphs(GlyphSet set) {
+        delivery.mutation();
+        live();
+        if (glyphs != Objects.requireNonNull(set)) {
+            if (glyphs.legacy() != set.legacy()) {
+                cancelCapture();
+                for (Scope layer : layers) {
+                    if (layer.caption != null || layer.regions.values().stream().anyMatch(region ->
+                            region.node.kind == Node.Kind.SCROLL || region.node.kind == Node.Kind.TABS
+                                    || region.node.view instanceof ScrollBar || region.node.view instanceof Virtual)) {
+                        layer.layoutChanged = true;
+                        dirty = true;
+                    }
+                }
+                dirty |= scope().popupView() != null;
+            }
+            glyphs = set;
+            for (Scope layer : layers) {
+                layer.tree.border = layer.frameShape();
+            }
+            repaint = true;
+        }
+    }
+
+    /**
+     * Prepares layout using the actual terminal character policy.
+     * Sessions call this automatically. Direct callers may use it before painting.
+     *
+     * @param profile current dimensions and display policy
+     * @throws IllegalStateException if closed or called off the owner thread
+     * @throws NullPointerException for a null profile
+     */
+    public void updateProfile(Screen.Profile profile) {
+        live();
+        delivery.mutation();
+        if (asciiLayout != profile.ascii()) {
+            asciiLayout = profile.ascii();
+            dirty = true;
+            for (Scope layer : layers) {
+                layer.layoutChanged = true;
+            }
+        }
+        update(new Rect(0, 0, profile.columns(), profile.rows()), profile.palette());
     }
 
     private void damage(Scope layer, Region leaf, Rect area) {
@@ -215,6 +579,16 @@ public final class Root implements Session.View {
     }
 
     /**
+     * Reads the current stylesheet on the owner thread.
+     *
+     * @return installed theme
+     */
+    public Theme theme() {
+        live();
+        return theme;
+    }
+
+    /**
      * Switches skin while preserving retained controls and selection.
      *
      * @param theme validated skin
@@ -222,6 +596,7 @@ public final class Root implements Session.View {
      * @throws IllegalStateException for a closed root or wrong thread
      */
     public void theme(Theme theme) {
+        delivery.mutation();
         live();
         this.theme = Objects.requireNonNull(theme);
         if (deferredPress) {
@@ -290,10 +665,17 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void visible(String id, boolean visible) {
+        delivery.mutation();
         Region region = region(id);
         if (region.shown != visible) {
-            region.shown = visible;
-            scope().changed();
+            Cause prior = delivery.batch(delivery.cause());
+            try {
+                region.shown = visible;
+                scope().changed();
+                region.availability(region.enabled, !visible, delivery.cause());
+            } finally {
+                delivery.end(prior);
+            }
         }
     }
 
@@ -306,10 +688,17 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void enabled(String id, boolean enabled) {
+        delivery.mutation();
         Region region = region(id);
         if (region.enabled != enabled) {
-            region.enabled = enabled;
-            scope().changed();
+            Cause prior = delivery.batch(delivery.cause());
+            try {
+                region.enabled = enabled;
+                scope().changed();
+                region.availability(!enabled, region.shown, delivery.cause());
+            } finally {
+                delivery.end(prior);
+            }
         }
     }
 
@@ -323,6 +712,7 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void select(String id, int index) {
+        delivery.mutation();
         Region container = region(id);
         if (!container.pages() || index < 0 || index >= container.children.size()) {
             throw new IllegalArgumentException("Expected a stack and a valid page index");
@@ -332,12 +722,107 @@ public final class Root implements Session.View {
             throw new IllegalArgumentException("Page unavailable");
         }
         if (container.active != page) {
-            container.active = page;
-            scope().changed();
-            if (scope().focus != container && inside(scope().focus, container)) {
-                scope().focus(scope().first(page));
+            Cause prior = delivery.batch(delivery.cause());
+            try {
+                container.selectPage(page);
+                scope().changed();
+                if (scope().focus != container && inside(scope().focus, container)) {
+                    scope().focus(scope().first(page));
+                }
+            } finally {
+                finish(prior);
             }
         }
+    }
+
+    /**
+     * Observes stack page changes, including fallback after a page becomes unavailable.
+     * The old and new pages identify an actual selection change. Replacement retires the subscription. Close
+     * the registration on the owner thread. Detachment retires it.
+     *
+     * @param id stack in the active scope
+     * @param listener owner-thread observer without replay
+     * @return scoped removal handle retired with the stack
+     * @throws IllegalArgumentException for a missing ID or a non-stack
+     */
+    public Subscription observeStack(String id, Consumer<Observation.StackChange> listener) {
+        Region stack = region(id);
+        if (stack.node.kind != Node.Kind.STACK) {
+            throw new IllegalArgumentException("Expected a stack");
+        }
+        return stack.observeStack(listener);
+    }
+
+    /**
+     * Observes effective split positions after layout, excluding unchanged or clamped moves.
+     * The new position is the effective allocation after clamping. The first allocation establishes the
+     * baseline. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param id split pane in the active scope
+     * @param listener owner-thread observer without replay
+     * @return scoped removal handle retired with the pane
+     * @throws IllegalArgumentException for a missing ID or a non-divider
+     */
+    public Subscription observeDivider(String id, Consumer<Observation.DividerChange> listener) {
+        Region pane = region(id);
+        if (pane.node.kind != Node.Kind.DIVIDER) {
+            throw new IllegalArgumentException("Expected a split pane");
+        }
+        return pane.observeDivider(listener);
+    }
+
+    /**
+     * Observes selection and page availability on this attachment. No replay.
+     * Page availability and selection are distinct events. Changing eligibility may trigger a subsequent
+     * fallback. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param id active scope tab strip
+     * @param listener owner-thread observer
+     * @return scoped removal handle
+     */
+    public Subscription observeTabs(String id, Consumer<Observation.TabChange> listener) {
+        return tabs(id).observeTabs(listener);
+    }
+
+    /**
+     * Reads the current tab selection.
+     *
+     * @param id active scope tab strip
+     * @return selected page attachment or null
+     */
+    public Target selectedTab(String id) {
+        return tabs(id).activeId();
+    }
+
+    private Region tabs(String id) {
+        Region strip = region(id);
+        if (strip.node.kind != Node.Kind.TABS) {
+            throw new IllegalArgumentException("Expected a tab strip");
+        }
+        return strip;
+    }
+
+    /**
+     * Observes local viewport and thumb changes without replay.
+     * Viewport changes and capture milestones are separate. A rejected or ineffective move leaves the range
+     * unchanged. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param id active scope scroll region
+     * @param listener owner-thread observer
+     * @return scoped removal handle
+     */
+    public Subscription observeScroll(String id, Consumer<Observation.ScrollChange> listener) {
+        return scrollRegion(id).observeScroll(listener);
+    }
+
+    /**
+     * Reads the current measured local range.
+     *
+     * @param id active scope scroll region
+     * @return viewport in cells
+     */
+    public Observation.Viewport viewport(String id) {
+        return scrollRegion(id).range();
     }
 
     /**
@@ -350,6 +835,7 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void scroll(String id, int position) {
+        delivery.mutation();
         Region target = scrollRegion(id);
         if (target.scroll(position)) {
             scope().scrolled(target);
@@ -405,6 +891,15 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void replace(String id, Node replacement) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyReplace(id, replacement);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyReplace(String id, Node replacement) {
         scope().replace(region(id), Objects.requireNonNull(replacement));
     }
 
@@ -417,6 +912,15 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void remove(String id) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyRemove(id);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyRemove(String id) {
         Region branch = region(id);
         if (branch.parent == null || branch.parent.children.size() == 1 || branch.parent.node.kind == Node.Kind.DIVIDER
                 || !branch.parent.node.variants.isEmpty()
@@ -435,6 +939,55 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void openMenu(String id) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyMenu(id);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    /**
+     * Opens a configured system heading from the base bar without moving a
+     * floating window behind the base. A modal always blocks the request.
+     *
+     * @param id base menu ID
+     * @throws IllegalArgumentException for an unavailable or non-system heading
+     * @throws IllegalStateException for a modal barrier or invalid owner
+     */
+    public void openSystemMenu(String id) {
+        live();
+        if (scope().modal) {
+            throw new IllegalStateException("Modal barrier");
+        }
+        Region heading = base.regions.get(id);
+        if (heading == null || !heading.enabled() || !(heading.node.view instanceof Controls.Menu menu)
+                || !menu.system()) {
+            throw new IllegalArgumentException("Expected an available system menu");
+        }
+        if (scope() == base) {
+            openMenu(id);
+        } else {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                openSystemPopup(heading, menu);
+            } finally {
+                finish(prior);
+            }
+        }
+    }
+
+    private void openSystemPopup(Region heading, Controls.Menu menu) {
+        Scope active = scope();
+        active.cancelPopup();
+        active.popup = heading;
+        active.popupAnchor = heading.content;
+        menu.open();
+        active.projectionChanged = true;
+        dirty = true;
+    }
+
+    private void applyMenu(String id) {
         Region target = region(id);
         if (!(target.node.view instanceof Controls.Menu menu) || !target.focusable()) {
             throw new IllegalArgumentException("Expected an available menu");
@@ -468,6 +1021,9 @@ public final class Root implements Session.View {
         Region overlay = new Region(Node.leaf(id, menu), null);
         active.contexts.put(target, overlay);
         active.views.put(menu, overlay);
+        overlay.identity = new Target(active.id, id, identitySequence++);
+        menu.invocation().attach(this, delivery, overlay.identity);
+        menu.bindObservers(delivery);
         menu.attached(this::invalidate);
     }
 
@@ -478,6 +1034,15 @@ public final class Root implements Session.View {
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void popup() {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyPopup();
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyPopup() {
         live();
         Scope active = scope();
         for (Region target = active.focus; target != null; target = target.parent) {
@@ -507,6 +1072,15 @@ public final class Root implements Session.View {
      * @throws IllegalArgumentException for a missing or noninteractive leaf
      */
     public void focus(String id) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyFocus(id);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyFocus(String id) {
         live();
         Region target = scope().regions.get(id);
         if (target == null || !target.focusable()) {
@@ -525,6 +1099,15 @@ public final class Root implements Session.View {
      * @throws IllegalArgumentException for an unavailable control
      */
     public void focusBase(String id) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyBaseFocus(id);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyBaseFocus(String id) {
         live();
         if (scope().modal) {
             throw new IllegalStateException("Modal barrier");
@@ -557,6 +1140,42 @@ public final class Root implements Session.View {
      * @throws IllegalStateException for a closed root or a call from another thread
      */
     public void cycleWindows() {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyCycle();
+        } finally {
+            finish(prior);
+        }
+    }
+
+    void traverseWindows(boolean forward) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            live();
+            if (scope().modal || layers.size() <= 1) {
+                return;
+            }
+            // Raising a window changes stacking order, not creation order.
+            Scope adjacent = null;
+            Scope wrap = null;
+            long current = scope().id.serial();
+            for (Scope candidate : layers) {
+                long serial = candidate.id.serial();
+                if (wrap == null || (forward ? serial < wrap.id.serial() : serial > wrap.id.serial())) {
+                    wrap = candidate;
+                }
+                if ((forward ? serial > current : serial < current)
+                        && (adjacent == null || (forward ? serial < adjacent.id.serial() : serial > adjacent.id.serial()))) {
+                    adjacent = candidate;
+                }
+            }
+            activate(adjacent == null ? wrap : adjacent);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyCycle() {
         live();
         if (scope().modal || layers.size() == 1) {
             return;
@@ -653,17 +1272,32 @@ public final class Root implements Session.View {
         }
     }
 
-    /** Pointer actions on a window frame. */
+    /**
+     * Identifies an action initiated on a window frame. A drag starts at the frame control and subsequent
+     * movement determines the final geometry.
+     */
     public enum FrameAction {
-        /** The close icon closed the window. */
+        /**
+         * The close icon closed the window. The action removes the window from the stack.
+         */
         CLOSE,
-        /** The move icon started a drag. */
+        /**
+         * The move icon started a drag. Subsequent pointer movement determines the new position.
+         */
         MOVE,
-        /** A resize icon or the corner started a drag. */
+        /**
+         * A resize icon or the corner started a drag. The gesture changes the window allocation.
+         */
         RESIZE,
-        /** The zoom icon enlarged or restored the window. */
+        /**
+         * The zoom icon enlarged or restored the window. The previous zoom state determines the direction
+         * of the change.
+         */
         ZOOM,
-        /** Two presses on the same title bar cell, outside the icons. */
+        /**
+         * Two presses on the same title bar cell, outside the icons. The second press invokes the title bar
+         * zoom action.
+         */
         TITLE_DOUBLE_CLICK
     }
 
@@ -684,6 +1318,11 @@ public final class Root implements Session.View {
     public final class Window implements AutoCloseable {
         private Scope layer;
         private Rect finalBounds;
+        private Runnable onClose;
+
+        void onClose(Runnable callback) {
+            onClose = callback;
+        }
         private final List<Consumer<GeometryChange>> geometryListeners = new ArrayList<>();
         private final List<Consumer<FrameEvent>> frameListeners = new ArrayList<>();
 
@@ -784,6 +1423,7 @@ public final class Root implements Session.View {
          * @throws IllegalStateException if the window is unavailable or the base has no status bar
          */
         public Window statusBar(StatusBar.Layout layout) {
+            delivery.mutation();
             check();
             if (base.statusLeaf() == null) {
                 throw new IllegalStateException("Expected a status bar in the base tree");
@@ -820,6 +1460,7 @@ public final class Root implements Session.View {
          * @throws IllegalStateException for a closed or blocked window
          */
         public Window defaultButton(Command command) {
+            delivery.mutation();
             check();
             layer.defaultButton = command;
             dirty = true;
@@ -843,7 +1484,7 @@ public final class Root implements Session.View {
         }
 
         /**
-         * Shows a title and mouse controls in an existing line border.
+         * Shows a title and mouse controls. Modern windows reserve a frame for the title.
          *
          * @param caption nonblank title of at most 128 UTF-16 units
          * @return this window
@@ -852,6 +1493,20 @@ public final class Root implements Session.View {
         public Window title(String caption) {
             check();
             layer.caption = Controls.caption(caption);
+            dirty = true;
+            return this;
+        }
+
+        /**
+         * Explicitly opts a panel out of automatic modern window chrome.
+         *
+         * @param frameless true for a panel without automatic framing
+         * @return this window
+         */
+        public Window frameless(boolean frameless) {
+            check();
+            layer.frameless = frameless;
+            layer.layoutChanged = true;
             dirty = true;
             return this;
         }
@@ -978,6 +1633,16 @@ public final class Root implements Session.View {
          * @throws IllegalStateException for a closed or blocked window
          */
         public Window zoom() {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                return applyZoom();
+            } finally {
+                finish(prior);
+            }
+        }
+
+        private Window applyZoom() {
+            delivery.mutation();
             check();
             if (!layer.allowed.contains(FrameControl.ZOOM) || layer.bounds == null) {
                 throw new IllegalStateException("Zoom unavailable");
@@ -994,6 +1659,16 @@ public final class Root implements Session.View {
          * @throws IllegalStateException for a closed or blocked window
          */
         public Window unzoom() {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                return applyUnzoom();
+            } finally {
+                finish(prior);
+            }
+        }
+
+        private Window applyUnzoom() {
+            delivery.mutation();
             check();
             setZoom(layer, false);
             return this;
@@ -1058,7 +1733,28 @@ public final class Root implements Session.View {
             return open() && layer.mask != null ? layer.mask.cells() : 0;
         }
 
-        private void check() {
+        /**
+         * Checks whether this active window permits zoom and restoration.
+         *
+         * @return true for an unblocked, bounded, zoomable window
+         */
+        public boolean canZoom() {
+            live();
+            return open() && scope() == layer && !layer.modal && layer.bounds != null
+                    && layer.allowed.contains(FrameControl.ZOOM);
+        }
+
+        /**
+         * Checks whether the active window exposes the close action.
+         *
+         * @return true for an unblocked, closable modeless window
+         */
+        public boolean canClose() {
+            live();
+            return open() && scope() == layer && !layer.modal && layer.shows(FrameControl.CLOSE);
+        }
+
+        void check() {
             live();
             if (!open() || scope().modal && scope() != layer) {
                 throw new IllegalStateException("Closed or blocked window");
@@ -1071,6 +1767,15 @@ public final class Root implements Session.View {
          * @throws IllegalStateException for a closed or blocked window or a call from another thread
          */
         public void raise() {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                applyRaise();
+            } finally {
+                finish(prior);
+            }
+        }
+
+        private void applyRaise() {
             check();
             activate(layer);
         }
@@ -1083,6 +1788,15 @@ public final class Root implements Session.View {
          * @throws IllegalStateException for a forbidden change or unavailable window
          */
         public void place(Rect bounds) {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                applyPlace(bounds);
+            } finally {
+                finish(prior);
+            }
+        }
+
+        private void applyPlace(Rect bounds) {
             check();
             Rect next = validate(bounds);
             Rect previous = zoomed() ? layer.restoreBounds : layer.bounds;
@@ -1100,8 +1814,12 @@ public final class Root implements Session.View {
                 cancelCapture();
             }
             Rect before = layer.bounds;
+            boolean restored = layer.restoreBounds != null;
             layer.restoreBounds = null;
             layer.bounds = next;
+            if (restored) {
+                windowEvent(layer, WindowKind.RESTORED, before, next);
+            }
             dirty = true;
             layer.notifyGeometry(before);
         }
@@ -1113,6 +1831,15 @@ public final class Root implements Session.View {
          */
         @Override
         public void close() {
+            Cause prior = delivery.begin(delivery.cause());
+            try {
+                closeWindow();
+            } finally {
+                finish(prior);
+            }
+        }
+
+        private void closeWindow() {
             if (open()) {
                 check();
                 removeLayer(layer);
@@ -1177,6 +1904,7 @@ public final class Root implements Session.View {
             layer.restoreBounds = null;
         }
         dirty = true;
+        windowEvent(layer, zoom ? WindowKind.ZOOMED : WindowKind.RESTORED, before, layer.bounds);
         layer.notifyGeometry(before);
     }
 
@@ -1200,6 +1928,15 @@ public final class Root implements Session.View {
      * @throws IllegalArgumentException for invalid content or geometry
      */
     public Window open(Node content, String fallbackId, Rect bounds, boolean modal) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            return openWindow(content, fallbackId, bounds, modal);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private Window openWindow(Node content, String fallbackId, Rect bounds, boolean modal) {
         return add(content, fallbackId, validate(bounds), modal);
     }
 
@@ -1215,6 +1952,9 @@ public final class Root implements Session.View {
         titlePress = null;
         next.modal = modal;
         if (modal) {
+            next.id = new ScopeId(identity, next.id.serial(), true);
+        }
+        if (modal) {
             next.controls.remove(FrameControl.ZOOM);
         }
         scope().cancelPopup();
@@ -1225,6 +1965,7 @@ public final class Root implements Session.View {
         operation = 0;
         dirty = true;
         next.handle = new Window(next);
+        windowEvent(next, WindowKind.OPENED, null, next.bounds);
         return next.handle;
     }
 
@@ -1234,6 +1975,15 @@ public final class Root implements Session.View {
      * @param dialog fresh tree for a full-allocation modal, nestable up to the tree limit
      */
     public void show(Node dialog) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            showDialog(dialog);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void showDialog(Node dialog) {
         add(dialog, null, null, true);
     }
 
@@ -1246,11 +1996,31 @@ public final class Root implements Session.View {
      * @return modal handle
      */
     public Window message(Rect bounds, String message, boolean error) {
-        View title = Controls.label((error ? "Error: " : "Message: ") + message);
-        Command ok = new Command("ok", "OK", () -> true, this::dismiss);
-        return open(Node.rows("message", Node.leaf("text", title).style("surface", error ? "error" : "notice"),
-                Node.leaf("ok", Controls.button(ok))).style("split", "dialog"), "ok", bounds, true)
-                .title(error ? "Error" : "Message").defaultButton(ok);
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            return openMessage(bounds, message, error);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private Window openMessage(Rect bounds, String message, boolean error) {
+        String caption = Controls.caption((error ? "Error: " : "Message: ") + message);
+        View title = new View() {
+            @Override public boolean focusable() {
+                return false;
+            }
+
+            @Override public void paint(Canvas canvas) {
+                canvas.text(0, canvas.legacy() ? caption : canvas.glyph(error ? GlyphSet.Role.STATUS_ERROR
+                        : GlyphSet.Role.STATUS_INFO) + " " + caption);
+            }
+        };
+        DialogAction disposition = new DialogAction();
+        Command ok = new Command("ok", "OK", disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
+        return disposition.bind(open(Node.rows("message", Node.leaf("text", title).style("surface", error ? "error" : "notice"),
+                Node.leaf("ok", new Button(ok).appearance(Button.Variant.PRIMARY, Button.Chrome.FLAT))).style("split", "dialog"), "ok", bounds, true)
+                .title(error ? "Error" : "Message").defaultButton(ok));
     }
 
     /**
@@ -1265,6 +2035,15 @@ public final class Root implements Session.View {
      * @throws NullPointerException for a null argument
      */
     public Window error(Rect bounds, String category, ErrorDisplay report) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            return openError(bounds, category, report);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private Window openError(Rect bounds, String category, ErrorDisplay report) {
         Controls.caption(category);
         if (category.indexOf('\n') >= 0 || category.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Expected a single-line category");
@@ -1273,7 +2052,8 @@ public final class Root implements Session.View {
             report.expanded(!report.expanded());
             focus("report");
         });
-        Command close = new Command("close", "Close", () -> true, this::dismiss);
+        DialogAction disposition = new DialogAction();
+        Command close = new Command("close", "Close", disposition::active, () -> disposition.finish(DialogResult.DISMISSED));
         Node text = Node.columns("diagnostic", Node.leaf("report", report),
                 Node.leaf("track", new ScrollBar(ScrollBar.Axis.VERTICAL, report)).size(1, 1, 0));
         Node dialog = Node.rows("errorDialog",
@@ -1283,7 +2063,7 @@ public final class Root implements Session.View {
                 text,
                 Node.leaf("actions", Controls.bar(List.of(details, close))).size(1, 1, 0))
                 .style("split", "dialog");
-        return open(dialog, "actions", bounds, true).title("Error details");
+        return disposition.bind(open(dialog, "actions", bounds, true).title("Error details"));
     }
 
     /**
@@ -1296,14 +2076,37 @@ public final class Root implements Session.View {
      */
     public Window confirm(Rect bounds, String question, Runnable accept) {
         Objects.requireNonNull(accept);
-        Command yes = new Command("yes", "Confirm", () -> true, () -> {
-            dismiss();
-            accept.run();
+        return confirmResult(bounds, question, result -> {
+            if (result == DialogResult.CONFIRMED) {
+                accept.run();
+            }
         });
-        Command no = new Command("no", "Cancel", () -> true, this::dismiss);
-        return open(Node.rows("confirmation", Node.leaf("prompt", Controls.label(question)),
+    }
+
+    Window confirmResult(Rect bounds, String question, Consumer<DialogResult> callback) {
+        return promptResult(bounds, Controls.label(question), "actions", "Confirm", callback);
+    }
+
+    Window promptResult(Rect bounds, View content, String focus, String title, Consumer<DialogResult> callback) {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            return openConfirmation(bounds, content, focus, title, callback);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private Window openConfirmation(Rect bounds, View content, String focus, String title,
+                                    Consumer<DialogResult> callback) {
+        Objects.requireNonNull(callback);
+        DialogAction disposition = new DialogAction();
+        Command yes = new Command("yes", "Confirm", disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
+        Command no = new Command("no", "Cancel", disposition::active, () -> disposition.finish(DialogResult.CANCELLED));
+        Window handle = disposition.bind(open(Node.rows("confirmation", Node.leaf("prompt", content),
                 Node.leaf("actions", Controls.bar(List.of(yes, no)))).style("split", "dialog"),
-                "actions", bounds, true).title("Confirm").defaultButton(yes);
+                focus, bounds, true).title(title).defaultButton(yes));
+        handle.layer.result = callback;
+        return handle;
     }
 
     /**
@@ -1312,23 +2115,71 @@ public final class Root implements Session.View {
      * @throws IllegalStateException for a closed root or a call from another thread
      */
     public void dismiss() {
+        Cause prior = delivery.begin(delivery.cause());
+        try {
+            applyDismiss();
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void applyDismiss() {
         live();
         if (scope().modal) {
             removeLayer(scope());
         }
     }
 
+    private final class DialogAction {
+        private Window window;
+
+        Window bind(Window handle) {
+            window = handle;
+            handle.layer.dialog = true;
+            return handle;
+        }
+
+        boolean active() {
+            return window == null || window.open() && (window.layer == scope() || window.layer == layingOut);
+        }
+
+        boolean finish(DialogResult result) {
+            if (window == null || window.layer != scope()) {
+                return false;
+            }
+            removeLayer(window.layer, result);
+            return true;
+        }
+    }
+
     private void removeLayer(Scope layer) {
+        removeLayer(layer, DialogResult.DISMISSED);
+    }
+
+    private void removeLayer(Scope layer, DialogResult outcome) {
         cancelCapture();
         dragOrigin = null;
         titlePress = null;
+        if (selected == layer && lastScope.equals(layer.id)) {
+            windowEvent(layer, WindowKind.DEACTIVATED, layer.bounds, layer.bounds);
+        }
+        layer.cancelPopup();
         layers.remove(layer);
         if (selected == layer) {
             selected = layer.modal && layers.contains(layer.restore) ? layer.restore : layers.getLast();
         }
         operation = 0;
         dirty = true;
+        Consumer<DialogResult> callback = layer.result;
+        layer.result = null;
         layer.close();
+        windowEvent(layer, WindowKind.CLOSED, layer.bounds, null);
+        if (layer.dialog && dialogOutcomes != null && dialogOutcomes.active()) {
+            dialogOutcomes.emit(new DialogOutcome(layer.id, outcome, delivery.cause()));
+        }
+        if (callback != null) {
+            callback.accept(outcome);
+        }
     }
 
     private void activate(Scope layer) {
@@ -1412,10 +2263,39 @@ public final class Root implements Session.View {
      */
     @Override
     public void update(Rect box, Palette palette) {
+        Cause prior = delivery.begin(Cause.LAYOUT);
+        try {
+            layout(box, palette);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void layoutLayer(Scope layer, Rect box, Palette palette) {
+        Scope previous = layingOut;
+        layingOut = layer;
+        try {
+            layingOut.update(box, palette);
+        } finally {
+            layingOut = previous;
+        }
+    }
+
+    private void layout(Rect box, Palette palette) {
         live();
         painting = List.of();
+        if (repaint && !dirty && changes.isEmpty() && prepared && box.equals(viewport) && base.palette == palette) {
+            repaint = false;
+            changes.clear();
+            return;
+        }
+        if (repaint) {
+            dirty = true;
+            repaint = false;
+        }
         if (!dirty && prepared && !changes.isEmpty() && box.equals(viewport)
-                && base.palette == palette && scope().popupView() == null) {
+                && base.palette == palette && (scope().popupView() == null
+                || !glyphs.legacy() && scope().popupView() instanceof Controls.Choice)) {
             painting = List.copyOf(changes);
             changes.clear();
             return;
@@ -1434,7 +2314,10 @@ public final class Root implements Session.View {
         Set<Integer> shadows = new HashSet<>();
         Region status = base.statusLeaf();
         if (status != null) {
-            ((StatusBar) status.node.view).context(scope().statusLayout);
+            StatusBar bar = (StatusBar) status.node.view;
+            bar.context(scope().statusLayout);
+            bar.invocation().attach(this, delivery, scope().statusLayout == null ? status.identity
+                    : new Target(scope().id, status.node.id, status.identity.generation()));
         }
         List<GeometryChange> zoomChanges = null;
         for (Scope layer : layers) {
@@ -1451,7 +2334,8 @@ public final class Root implements Session.View {
             }
             layer.tree.border = layer.frameShape();
             Rect area = clip(layer.bounds);
-            layer.update(area, palette);
+            // Suspended dialogs retain their own eligible focus during reconciliation.
+            layoutLayer(layer, area, palette);
             rectangles.add(area);
             layer.shadow = layer != base && layer.restoreBounds == null && layer.tree.bordered() && layer.tree.style.shadow()
                     && palette != Palette.MONO && palette != Palette.UNKNOWN
@@ -1483,6 +2367,13 @@ public final class Root implements Session.View {
         int index = 0;
         for (Scope layer : layers) {
             layer.mask = masks.get(index++);
+            Region statusRegion = layer.statusLeaf();
+            if (statusRegion != null) {
+                ((StatusBar) statusRegion.node.view).exposure(layer.mask, statusRegion.content);
+            }
+            if (nodeChanges != null && nodeChanges.active()) {
+                layer.observeNodes(true);
+            }
             for (Region leaf : layer.animations) {
                 ((AnimatedView) leaf.node.view).exposed(animates(layer, leaf));
             }
@@ -1512,7 +2403,17 @@ public final class Root implements Session.View {
      */
     @Override
     public void paint(Frame frame, Rect box) {
+        Cause prior = delivery.begin(Cause.BINDING);
+        try {
+            draw(frame, box);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void draw(Frame frame, Rect box) {
         live();
+        frame.glyphs(glyphs);
         if (!fits(box)) {
             frame.text(box, 0, box.width() < 6 ? "Quit" : "Ctrl-Q quit", false);
             frame.text(box.below(1), 0, "Resize to " + minimumWidth + "x" + minimumHeight, false);
@@ -1524,13 +2425,13 @@ public final class Root implements Session.View {
         }
         if (!painting.isEmpty() && frame.restore()) {
             for (Damage damage : painting) {
-                Visibility part = damage.scope.mask.restrict(damage.area);
-                if (part.cells() > 0) {
+                Rect area = damage.area;
+                if (damage.scope.mask.intersects(area)) {
                     Region focus = damage.scope == active ? active.focus : null;
-                    frame.clipped(part, () -> damage.leaf.repaintLeaf(frame, theme, focus, damage.scope.defaultButton));
+                    frame.clippedDamage(damage.scope.mask, area, () -> damage.leaf.repaintLeaf(frame, theme, focus, damage.scope.defaultButton));
                     for (int index : shadowIndices) {
-                        if (masks.get(index).intersects(damage.area)) {
-                            paintShadow(frame, index, damage.area);
+                        if (masks.get(index).intersects(area)) {
+                            paintShadow(frame, index, area);
                         }
                     }
                 }
@@ -1544,7 +2445,8 @@ public final class Root implements Session.View {
             }
             if (layer.mask != null && layer.mask.cells() > 0) {
                 frame.clipped(layer.mask, () -> {
-                    Region focus = layer == active && active.overlays.isEmpty() ? layer.focus : null;
+                    Region focus = layer == active && (active.overlays.isEmpty()
+                            || !glyphs.legacy() && active.popupView() instanceof Controls.Choice) ? layer.focus : null;
                     layer.tree.paint(frame, theme, focus, layer.defaultButton);
                     paintFrame(frame, layer);
                 });
@@ -1585,7 +2487,8 @@ public final class Root implements Session.View {
 
     private boolean framed(Scope layer) {
         Rect box = layer.tree.box;
-        return layer.tree.bordered() && layer.caption != null && layer.bounds != null && box.width() >= 8 && box.height() >= 3
+        return layer.tree.bordered() && layer.caption != null && layer.bounds != null
+                && box.width() >= (glyphs.legacy() ? 8 : 3) && box.height() >= 3
                 && layer.tree.content.x() > box.x() && layer.tree.content.y() > box.y();
     }
 
@@ -1605,7 +2508,7 @@ public final class Root implements Session.View {
         int move = -1;
         int zoom = -1;
         int resize = -1;
-        if (layer.shows(FrameControl.CLOSE)) {
+        if (layer.shows(FrameControl.CLOSE) && (glyphs.legacy() || width >= 8)) {
             close = inset;
             start = close + 3;
         }
@@ -1613,7 +2516,7 @@ public final class Root implements Session.View {
             resize = width - inset - 3;
             end = resize;
         }
-        if (layer.shows(FrameControl.ZOOM) && (enlarged || end - start >= 8)) {
+        if (layer.shows(FrameControl.ZOOM) && (enlarged && (glyphs.legacy() || end - start >= 5) || end - start >= 8)) {
             zoom = Math.min(end, width - inset) - 3;
             end = zoom;
         }
@@ -1630,32 +2533,46 @@ public final class Root implements Session.View {
         }
         Rect box = layer.tree.box;
         Set<String> state = Set.of(layer == scope() ? "selected" : "disabled");
-        Theme.Style caption = theme.resolve(new Theme.Node("surface", "", "caption", state), layer.tree.style);
+        String captionRole = glyphs.legacy() ? "caption" : "caption windowTitle";
+        Theme.Style caption = theme.resolve(new Theme.Node("surface", "", captionRole, state), layer.tree.style);
         Ink ink = Surface.ink(caption);
+        if (!glyphs.legacy()) {
+            if (frame.profile().palette() == Palette.MONO || frame.profile().palette() == Palette.UNKNOWN) {
+                ink = new Ink(ink.foreground(), ink.background(), layer == scope() ? 5 : 0);
+            }
+            Rect band = box.top(1).split(1)[1].split(box.width() - 2)[0];
+            Surface.horizontalLine(frame, band, ink, layer.tree.border);
+        }
         String controls = layer.modal ? "frameControl dialogControl" : "frameControl";
         Ink icon = Surface.ink(theme.resolve(new Theme.Node("surface", "", controls, state), caption));
+        if (!glyphs.legacy() && ink.reverse()) {
+            icon = ink;
+        }
         FrameSlots slots = slots(layer);
-        boolean ascii = frame.profile().ascii();
         if (slots.close() >= 0) {
-            frame.text(box, slots.close(), ascii ? "[X]" : "[■]", icon);
+            Ink close = glyphs.legacy() || ink.reverse() ? icon : Surface.ink(
+                    theme.resolve(new Theme.Node("surface", "", controls + " windowClose", state), caption));
+            frame.text(box, slots.close(), "[" + frame.glyph(GlyphSet.Role.CLOSE) + "]", close);
         }
         if (slots.move() >= 0) {
-            frame.text(box, slots.move(), ascii ? "[M]" : "[↔]", icon);
+            frame.text(box, slots.move(), "[" + frame.glyph(GlyphSet.Role.MOVE) + "]", icon);
         }
-        frameLabel(frame, box, slots.start(), slots.end(), layer.caption, ink);
+        frameLabel(frame, box, slots.start(), slots.end(), glyphs.legacy() ? layer.caption : layer.caption.strip(), ink);
         if (slots.zoom() >= 0) {
-            String glyph = layer.restoreBounds == null ? ascii ? "[Z]" : "[↑]" : ascii ? "[U]" : "[↕]";
+            String glyph = "[" + frame.glyph(layer.restoreBounds == null ? GlyphSet.Role.ZOOM : GlyphSet.Role.RESTORE) + "]";
             frame.text(box, slots.zoom(), glyph, icon);
         }
         if (slots.resize() >= 0) {
-            frame.text(box, slots.resize(), ascii ? "[+]" : "[↘]", icon);
+            frame.text(box, slots.resize(), "[" + frame.glyph(GlyphSet.Role.RESIZE) + "]", icon);
         }
         Rect bottom = box.below(box.height() - 1);
         if (!layer.footer.isEmpty()) {
-            frameLabel(frame, bottom, 1, box.width() - 1, layer.footer, ink);
+            Ink footer = glyphs.legacy() ? ink : Surface.ink(
+                    theme.resolve(new Theme.Node("surface", "", "windowFooter", state), layer.tree.style));
+            frameLabel(frame, bottom, 1, box.width() - 1, layer.footer, footer);
         }
         if (layer.restoreBounds == null && layer.shows(FrameControl.RESIZE)) {
-            frame.text(bottom, box.width() - 1, ascii ? "/" : "◢", icon);
+            frame.text(bottom, box.width() - 1, frame.glyph(GlyphSet.Role.RESIZE_CORNER), icon);
         }
     }
 
@@ -1668,6 +2585,22 @@ public final class Root implements Session.View {
         int width = Editor.cells(label, frame.profile().ascii());
         int padding = space >= 3 && (width > space || space - width >= 2) ? 1 : 0;
         int length = Math.min(space - 2 * padding, width);
+        if (!frame.glyphs().legacy() && length < width) {
+            var clusters = org.egothor.savrita.render.Cells.clusters(label);
+            int used = 0;
+            while (clusters.find()) {
+                int cells = org.egothor.savrita.render.Cells.width(label, clusters.start(), clusters.end(),
+                        frame.profile().ascii());
+                if (used + cells > length) {
+                    break;
+                }
+                used += cells;
+            }
+            length = used;
+        }
+        if (length == 0) {
+            return;
+        }
         int offset = Math.clamp((box.width() - length) / 2, start + padding, end - padding - length);
         Rect text = box.split(offset)[1].split(length)[0];
         frame.text(text, 0, label, ink);
@@ -1769,6 +2702,15 @@ public final class Root implements Session.View {
      */
     @Override
     public void handle(Screen.Input input) {
+        Cause prior = delivery.begin(input.x() >= 0 ? Cause.POINTER : Cause.KEYBOARD);
+        try {
+            process(input);
+        } finally {
+            finish(prior);
+        }
+    }
+
+    private void process(Screen.Input input) {
         live();
         Scope active = scope();
         if (input.key() != Screen.Key.CLICK && input.key() != Screen.Key.RELEASE) {
@@ -1831,10 +2773,18 @@ public final class Root implements Session.View {
         active.restoreMenu();
     }
 
+    Delivery delivery() {
+        return delivery;
+    }
+
     private void cancelCapture() {
+        if (thumbGrab >= 0) {
+            captured.gesture(ScrollBar.Kind.DRAG_CANCELLED);
+        }
         Region pending = deferredPress ? captured : null;
         captured = null;
         thumbGrab = -1;
+        grabTrack = null;
         deferredPress = false;
         if (pending != null) {
             dirty = true;
@@ -1847,9 +2797,13 @@ public final class Root implements Session.View {
             titlePress = null;
         }
         Region target = captured;
+        if (thumbGrab >= 0) {
+            target.gesture(ScrollBar.Kind.DRAG_FINISHED);
+        }
         boolean deferred = deferredPress;
         captured = null;
         thumbGrab = -1;
+        grabTrack = null;
         deferredPress = false;
         dragOrigin = null;
         if (!deferred || target == null) {
@@ -1938,7 +2892,7 @@ public final class Root implements Session.View {
                     return;
                 }
             }
-            active.defaultButton.invoke();
+            invoke(active.defaultButton, Observation.Surface.DEFAULT);
             return;
         }
         switch (input.key()) {
@@ -1953,7 +2907,7 @@ public final class Root implements Session.View {
                     Command binding = input.key() == Screen.Key.MNEMONIC
                             ? mnemonics.get(input.text().charAt(0)) : bindings.get(input.key());
                     if (binding != null) {
-                        binding.invoke();
+                        invoke(binding, Observation.Surface.SHORTCUT);
                     }
                 }
             }
@@ -1972,7 +2926,9 @@ public final class Root implements Session.View {
         live();
         if (x >= 0 && y >= 0 && x < 65536 && y < 65536) {
             handle(new Screen.Input(Screen.Key.CLICK, x, y));
-            if (deferredPress) {
+            // The one-shot helper historically starts thumb tracking for a subsequent drag.
+            if (deferredPress && !(captured.node.view instanceof ScrollBar)
+                    && !(captured.node.view instanceof Virtual)) {
                 handle(new Screen.Input(Screen.Key.RELEASE, x, y));
             }
         }
@@ -2008,7 +2964,7 @@ public final class Root implements Session.View {
         if (input.key() != Screen.Key.MNEMONIC) {
             return false;
         }
-        if (active.commands != null && active.commands.handle(input)) {
+        if (active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
             return true;
         }
         char key = input.text().charAt(0);
@@ -2018,7 +2974,7 @@ public final class Root implements Session.View {
             return true;
         }
         if (!active.modal && active != base && explicitShortcuts.contains(key)) {
-            mnemonics.get(key).invoke();
+            invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
             return true;
         }
         if (key == 'w' && !active.modal && layers.size() > 1) {
@@ -2047,7 +3003,7 @@ public final class Root implements Session.View {
             return true;
         }
         if (!active.modal && active != base && mnemonics.containsKey(key)) {
-            mnemonics.get(key).invoke();
+            invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
             return true;
         }
         return false;
@@ -2095,6 +3051,15 @@ public final class Root implements Session.View {
                 }
             }
             return;
+        }
+        if (input.key() == Screen.Key.CLICK && active != base && !active.modal && base.mask != null
+                && base.mask.intersects(new Rect(x, y, 1, 1))) {
+            for (Region leaf : base.leaves) {
+                if (leaf.hit(x, y) && leaf.enabled() && leaf.node.view instanceof Controls.Menu menu && menu.system()) {
+                    openSystemPopup(leaf, menu);
+                    return;
+                }
+            }
         }
         Region status = activeStatus(active);
         if (input.key() == Screen.Key.CLICK && status != null && status.hit(x, y)
@@ -2152,6 +3117,8 @@ public final class Root implements Session.View {
                     thumbGrab = bar.grabThumb(x, y);
                     if (thumbGrab >= 0) {
                         captured = bar;
+                        grabTrack = bar.track;
+                        bar.gesture(ScrollBar.Kind.DRAG_STARTED);
                         return;
                     }
                 }
@@ -2228,9 +3195,23 @@ public final class Root implements Session.View {
             return;
         }
         live();
-        cancelCapture();
-        closed = true;
+        delivery.mutation();
         RuntimeException failure = null;
+        try {
+            cancelCapture();
+        } catch (RuntimeException error) {
+            // A synchronous capture listener must not prevent disposal.
+            failure = error;
+        }
+        closed = true;
+        quitPolicy = null;
+        delivery.close();
+        for (Signal<?> signal : java.util.Arrays.asList(focusChanges, scopeChanges, nodeChanges,
+                windowChanges, dialogOutcomes, activations)) {
+            if (signal != null) {
+                signal.retire();
+            }
+        }
         for (Scope layer : layers.reversed()) {
             try {
                 layer.close();
@@ -2275,7 +3256,7 @@ public final class Root implements Session.View {
         if (timerCleanup == null) {
             timerCleanup = Live.releaseTimer(this, timer);
         }
-        Live updates = new Live(resources, timer, (id, update) -> {
+        Live updates = new Live(resources, timer, delivery, (id, update) -> {
             Region leaf = layer.regions.get(id);
             if (leaf == null || leaf.node.view == null) {
                 throw new IllegalArgumentException("Expected a leaf: " + id);
@@ -2299,6 +3280,32 @@ public final class Root implements Session.View {
     }
 
     private final class Scope implements AutoCloseable {
+        private ScopeId id;
+        private boolean dialog;
+        private Consumer<DialogResult> result;
+
+        private void observeNodes(boolean notify) {
+            for (Region region : regions.values()) {
+                boolean visible = region.visible() && mask != null && mask.intersects(region.content);
+                boolean enabled = region.enabled();
+                if (enabled && (region.node.view instanceof Controls.Check || region.node.view instanceof Controls.Field
+                        || region.node.view instanceof Controls.Choice)) {
+                    enabled = region.node.view.focusable();
+                } else if (enabled && region.node.view instanceof Button button) {
+                    enabled = button.available();
+                }
+                NodeState old = region.observed;
+                if (old == null || old.enabled() != enabled || old.visible() != visible) {
+                    region.observed = new NodeState(enabled, visible);
+                    if (notify && old != null) {
+                        nodeChanges.emit(new NodeChange(region.identity, old, region.observed,
+                                region.bindingChanged ? Cause.BINDING : delivery.cause()));
+                    }
+                }
+                region.bindingChanged = false;
+            }
+        }
+
         private final List<Live> updates = new ArrayList<>();
         private final Map<String, Region> regions = new HashMap<>();
         private final Map<View, Region> views = new IdentityHashMap<>();
@@ -2341,6 +3348,9 @@ public final class Root implements Session.View {
             if (border != null) {
                 return border;
             }
+            if (!glyphs.legacy()) {
+                return Surface.Border.ROUNDED;
+            }
             boolean prominent = modal || caption != null && this == scope();
             return prominent ? Surface.Border.DOUBLE : Surface.Border.PLAIN;
         }
@@ -2367,6 +3377,7 @@ public final class Root implements Session.View {
         }
         private boolean modal;
         private String caption;
+        private boolean frameless;
         private String footer = "";
         private boolean shadow;
         private int shadowIndex;
@@ -2383,6 +3394,7 @@ public final class Root implements Session.View {
         private int traversalBuilds;
 
         Scope(Node root, String fallbackId) {
+            id = new ScopeId(identity, identitySequence++, false);
             Scope.Candidate candidate = new Candidate(null);
             tree = candidate.register(root, null, 1);
             regions.putAll(candidate.nodes);
@@ -2455,10 +3467,30 @@ public final class Root implements Session.View {
 
         private void attach(Map<String, Region> nodes, Map<View, Region> additions) {
             for (Region region : nodes.values()) {
+                region.delivery = delivery;
                 region.node.owned = true;
+                region.identity = new Target(id, region.node.id, identitySequence++);
+                if (nodeChanges != null && nodeChanges.active()) {
+                    region.observed = new NodeState(region.enabled(), false);
+                }
             }
             for (View view : additions.keySet()) {
                 Region leaf = additions.get(view);
+                DisplayEvents<?> display = DisplayEvents.of(view);
+                if (display != null) {
+                    display.bind(delivery, leaf.identity);
+                }
+                ControlEvents events = ControlEvents.of(view);
+                if (events != null) {
+                    events.bind(delivery, leaf.identity);
+                }
+                Invocation invocation = Invocation.of(view);
+                if (invocation != null) {
+                    invocation.attach(Root.this, delivery, leaf.identity);
+                    if (view instanceof Controls.Menu menu) {
+                        menu.bindObservers(delivery);
+                    }
+                }
                 if (view instanceof StatusBar bar) {
                     bar.attachPopup((menu, offset) -> {
                         if (viewport == null || viewport.height() < 2 || !leaf.visible()) {
@@ -2468,6 +3500,9 @@ public final class Root implements Session.View {
                         active.popupBar = bar;
                         active.popupAnchor = new Rect(leaf.content.x() + offset, leaf.content.y(), 1, 1);
                         active.popup = new Region(Node.leaf("status-menu", menu), null);
+                        active.popup.identity = new Target(active.id, "status-menu", identitySequence++);
+                        menu.invocation().attach(Root.this, delivery, active.popup.identity);
+                        menu.bindObservers(delivery);
                         menu.attached(Root.this::invalidate);
                         menu.open();
                         return true;
@@ -2498,6 +3533,11 @@ public final class Root implements Session.View {
                 depth++;
             }
             Region next = replacement == null ? null : candidate.register(replacement, branch.parent, depth);
+            for (Scope layer : layers) {
+                if (layer.popupBar != null && inside(views.get(layer.popupBar), branch)) {
+                    layer.cancelPopup();
+                }
+            }
             Region owner = branch.parent;
             if (owner == null) {
                 tree = next;
@@ -2516,14 +3556,13 @@ public final class Root implements Session.View {
                     owner.children.set(index, next);
                     owner.node.children.set(index, replacement);
                 }
-                if (owner.active == branch) {
-                    owner.active = next;
-                }
+
             }
             String prior = focus == null ? null : focus.node.id;
             ArrayList<View> removed = new ArrayList<>();
             for (Region region : List.copyOf(regions.values())) {
                 if (inside(region, branch)) {
+                    region.retireNavigation();
                     regions.remove(region.node.id);
                     if (region.node.view != null) {
                         removed.add(region.node.view);
@@ -2542,6 +3581,10 @@ public final class Root implements Session.View {
             }
             regions.putAll(candidate.nodes);
             views.putAll(candidate.views);
+            attach(candidate.nodes, candidate.views);
+            if (owner != null && owner.active == branch) {
+                owner.selectPage(next);
+            }
             changed();
             if (inside(focus, branch)) {
                 Region target = regions.get(prior);
@@ -2556,7 +3599,6 @@ public final class Root implements Session.View {
             if (inside(previous, branch)) {
                 previous = null;
             }
-            attach(candidate.nodes, candidate.views);
             closeViews(removed);
         }
 
@@ -2573,6 +3615,7 @@ public final class Root implements Session.View {
             projectionChanged = true;
             reveal = false;
             dirty = true;
+            target.reportScroll();
         }
 
         void focus(Region target) {
@@ -2606,6 +3649,7 @@ public final class Root implements Session.View {
         void restoreMenu() {
             if (popup != null && !((Controls.Menu) popup.node.view).opened()) {
                 popup = null;
+                popupAnchor = null;
                 if (popupBar != null) {
                     popupBar.popupClosed();
                     popupBar = null;
@@ -2721,16 +3765,45 @@ public final class Root implements Session.View {
         private void preparePopup() {
             overlays.clear();
             View view = popupView();
-            if (view == null || viewport.height() == 0
-                    || popupAnchor == null && (focus == null || !focus.visible())) {
+            if (view == null) {
+                return;
+            }
+            if (viewport.height() == 0 || popupAnchor == null && (focus == null || !focus.visible() || !focus.enabled())) {
+                cancelPopup();
                 return;
             }
             Rect anchor = popupAnchor == null ? focus.content : popupAnchor;
             int width = Math.min(viewport.width(), view instanceof Controls.Menu ? 32 : Math.max(32, anchor.width()));
             int x = Math.min(anchor.x(), viewport.x() + viewport.width() - width);
             int y = anchor.y();
-            int rows = view instanceof Controls.Menu menu ? menu.rows() : ((Controls.Choice) view).rows();
-            if (popupAnchor != null) {
+            boolean outline = !glyphs.legacy();
+            int rows = view instanceof Controls.Menu menu ? menu.rows(outline) : ((Controls.Choice) view).rows();
+            if (view instanceof Controls.Choice choice && !glyphs.legacy()) {
+                int offset = choice.valueOffset();
+                int valueWidth = anchor.width() - offset;
+                int availableWidth = viewport.x() + viewport.width() - anchor.x() - offset;
+                width = Math.min(availableWidth >= 3 ? availableWidth : viewport.width(), Math.max(32, valueWidth));
+                x = Math.min(anchor.x() + offset, viewport.x() + viewport.width() - width);
+                int above = anchor.y() - viewport.y();
+                int below = viewport.y() + viewport.height() - anchor.y() - 1;
+                Region overlay = new Region(Node.leaf("popup", choice.overlay()).style("surface", "popup comboPopup"), null);
+                overlay.backdrop = tree.style;
+                overlay.compactBoundary = width <= 2 || Math.max(above, below) <= 2;
+                overlay.measure(theme, palette);
+                int edges = Surface.overhead(overlay.style);
+                boolean useAbove = below < rows + edges && above > below;
+                int available = useAbove ? above : below;
+                if (available <= edges || width <= edges) {
+                    cancelPopup();
+                    return;
+                }
+                rows = Math.min(rows + edges, available);
+                y = useAbove ? anchor.y() - rows : anchor.y() + 1;
+                Rect area = new Rect(Math.max(viewport.x(), x), y, width, rows);
+                addOverlay(overlay, area);
+                return;
+            }
+            if (popupAnchor != null && popupBar != null) {
                 if (viewport.height() < 2) {
                     cancelPopup();
                     return;
@@ -2757,7 +3830,7 @@ public final class Root implements Session.View {
                 int limit = viewport.x() + viewport.width() - width;
                 int nextX = right <= limit ? right : left >= viewport.x() ? left
                         : Math.clamp(area.x() + 2, viewport.x(), limit);
-                int nextHeight = Math.min(menu.child().rows(), viewport.height());
+                int nextHeight = Math.min(menu.child().rows(outline), viewport.height());
                 int nextY = Math.min(area.y() + menu.selectedRow(), viewport.height() - nextHeight);
                 area = new Rect(nextX, nextY, width, nextHeight);
                 view = menu.child();
@@ -2767,12 +3840,19 @@ public final class Root implements Session.View {
 
         private void addOverlay(View view, Rect area) {
             Region overlay = new Region(Node.leaf("popup", view).style("surface", "popup"), null);
-            overlays.add(overlay);
+            overlay.compactBoundary = view instanceof Controls.Menu menu && menu.outlined(!glyphs.legacy())
+                    && (area.height() < 3 || area.width() < 3);
             overlay.measure(theme, palette);
+            addOverlay(overlay, area);
+        }
+
+        private void addOverlay(Region overlay, Rect area) {
+            overlays.add(overlay);
+            View view = overlay.node.view;
             overlay.arrange(area, palette, new ArrayList<>());
             overlay.project(area, 0, 0, new ArrayList<>(), new ArrayList<>());
             if (view instanceof Controls.Menu menu) {
-                menu.resize(overlay.content);
+                menu.resize(overlay.content, !glyphs.legacy());
             } else {
                 view.update(overlay.content);
             }
@@ -2785,18 +3865,31 @@ public final class Root implements Session.View {
             for (Region region : regions.values()) {
                 Node node = region.node;
                 if (node.enabledWhen != null && region.enabled != node.enabledWhen.getAsBoolean()) {
+                    region.bindingChanged = true;
                     region.enabled = !region.enabled;
+                    region.availability(!region.enabled, region.shown, Cause.BINDING);
                     eligibilityChanged = true;
                 }
                 if (node.visibleWhen != null && region.shown != node.visibleWhen.getAsBoolean()) {
+                    region.bindingChanged = true;
                     region.shown = !region.shown;
+                    region.availability(region.enabled, !region.shown, Cause.BINDING);
                     layoutChanged = true;
                 }
+            }
+            boolean titled = caption != null && !frameless && !glyphs.legacy();
+            if (tree.titled != titled) {
+                tree.titled = titled;
+                layoutChanged = true;
             }
             layoutChanged |= tree.foreground(this == scope());
             if (layoutChanged || skin != theme || this.palette != palette || !box.equals(tree.box)) {
                 skin = theme;
                 this.palette = palette;
+                tree.modern = !glyphs.legacy();
+                tree.asciiLayout = asciiLayout;
+                tree.frameless = frameless;
+                tree.backdrop = tree.node.adaptiveBoundary && this != base ? base.tree.style : null;
                 tree.measure(theme, palette);
                 candidates = new ArrayList<>();
                 tree.arrange(box, palette, candidates);
@@ -2822,15 +3915,49 @@ public final class Root implements Session.View {
             reveal = false;
             if (projectionChanged) {
                 project(box);
+                for (Region region : regions.values()) {
+                    region.reportScroll();
+                }
+            }
+            if (this == scope() && captured != null && thumbGrab >= 0 && (!tracks.contains(captured) || !captured.enabled()
+                    || captured.maximum == 0 || !captured.track.equals(grabTrack))) {
+                cancelCapture();
+            }
+            boolean modern = !glyphs.legacy();
+            int shared = 0;
+            if (modern) {
+                for (View view : views.keySet()) {
+                    if (view instanceof Controls.Field field) {
+                        shared = Math.max(shared, field.promptWidth(asciiLayout));
+                    } else if (view instanceof Controls.Choice choice && choice.combo()) {
+                        shared = Math.max(shared, choice.promptWidth(asciiLayout));
+                    }
+                }
             }
             for (Region leaf : leaves) {
                 if (leaf.node.view != null) {
+                    if (leaf.node.view instanceof Controls.Field field) {
+                        field.presentation(modern, shared);
+                    } else if (leaf.node.view instanceof Controls.Choice choice) {
+                        choice.presentation(modern, shared, asciiLayout);
+                    } else if (leaf.node.view instanceof Virtual collection) {
+                        collection.presentation(modern);
+                    } else if (leaf.node.view instanceof ScrollBar bar) {
+                        bar.presentation(modern);
+                    } else if (leaf.node.view instanceof ErrorDisplay error) {
+                        error.presentation(modern, asciiLayout);
+                    } else if (leaf.node.view instanceof DatePicker date) {
+                        date.presentation(modern);
+                    }
                     if (leaf.node.view instanceof Button button) {
                         button.defaultCommand(defaultButton);
                     } else if (leaf.node.view instanceof Controls.ManagedBar bar) {
                         bar.defaultCommand(defaultButton);
                     }
                     try {
+                        if (leaf.node.view instanceof Profiled profiled) {
+                            profiled.asciiLayout(asciiLayout);
+                        }
                         leaf.node.view.update(leaf.content);
                     } catch (RuntimeException | Error failure) {
                         java.util.logging.Logger.getLogger(Root.class.getName()).warning(() ->
@@ -2869,9 +3996,22 @@ public final class Root implements Session.View {
 
         @Override
         public void close() {
+            result = null;
+            if (popupBar != null && popup != null) {
+                Controls.Menu menu = (Controls.Menu) popup.node.view;
+                menu.detachObservers();
+                menu.invocation().detach();
+            }
             if (handle != null) {
                 handle.finalBounds = bounds;
                 handle.layer = null;
+                if (handle.onClose != null) {
+                    handle.onClose.run();
+                    handle.onClose = null;
+                }
+            }
+            for (Region region : regions.values()) {
+                region.retireNavigation();
             }
             List<AutoCloseable> owned = new ArrayList<>(updates.reversed());
             owned.addAll(views.keySet());
@@ -2882,6 +4022,22 @@ public final class Root implements Session.View {
             RuntimeException failure = null;
             for (AutoCloseable view : owned) {
                 try {
+                    ControlEvents events = view instanceof View control ? ControlEvents.of(control) : null;
+                    if (view instanceof Controls.Choice choice) {
+                        choice.detachPopup();
+                    }
+                    if (events != null) {
+                        events.detach();
+                    }
+                    Invocation invocation = Invocation.of(view);
+                    if (invocation != null) {
+                        if (view instanceof Controls.Menu menu) {
+                            menu.detachObservers();
+                        } else if (view instanceof StatusBar bar) {
+                            bar.detachPopup();
+                        }
+                        invocation.detach();
+                    }
                     view.close();
                 } catch (RuntimeException error) {
                     if (failure == null) {

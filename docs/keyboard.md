@@ -30,6 +30,8 @@ F1 through F10 generate the same mnemonic events as Alt plus the letters below. 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Letter | h | s | i | w | m | r | x | a | c | d |
 
+In the modern workbench, **Alt+Y** opens the leading system menu. A modal blocks access. Navigate with arrows, activate with Enter and return with Ctrl+G. See [menu navigation](widgets/menu.md).
+
 Window management can consume W, M, R, X and Z. An open context menu handles C as dismissal. See [window controls](widgets/window.md) for the applicable conditions.
 
 ## Bind a command and test Enter
@@ -72,3 +74,27 @@ Primary press produces `CLICK`, motion with the button held produces `DRAG`, and
 | Paste triggers commands | Check bracketed paste support across the connection. Retry with a short single-line value. |
 | Mouse selects terminal text | Check the backend flag and SGR support. Try keyboard navigation to isolate the pointer path. |
 | A shortcut works in a test but fails interactively | [Automation](automation.md) injects logical events directly. Repeat on a pseudo-terminal to exercise decoding, resize and terminal restoration. |
+
+## Semantic observation
+
+Use [typed observations](listeners.md) for focus, selection and invocation outcomes. They cannot intercept input. Use `Node.onInput(Predicate<Screen.Input>)` or `View.handle` for existing input handling.
+
+## States, listeners and transitions
+
+Observe accepted routing and resulting focus. Input handlers remain the only interception path. Direct command calls and a rejected key that never attempts a command produce no root activation.
+
+**Registration** `Root.observeCommands`, `Root.observeFocus`. See the exact signatures, event fields and Java examples in [Commands and action bars](listeners-commands.md#commands-and-action-bars), [Root focus, exposure and windows](listeners-layout.md#root-focus-exposure-and-windows). [Delivery and removal](listeners.md#delivery-and-lifetime) apply to these channels.
+
+```mermaid
+stateDiagram-v2
+    Ready --> Ready : routed invocation returns / Activation COMPLETED
+    Ready --> Ready : command throws / Activation FAILED
+    Blocked --> Blocked : routed invocation rejects / Activation DENIED
+    Blocked --> Blocked : disabled menu leaf ignored / no invocation
+```
+
+```mermaid
+stateDiagram-v2
+    Other --> Focused : focus eligible target or traverse / FocusChange if target differs
+    Focused --> Other : move or restore focus / FocusChange if target differs
+```

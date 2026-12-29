@@ -2,6 +2,17 @@
 
 Build a small handover form. The operator enters a team name, reviews a confirmation dialog and sees the accepted name in a status row. The same view tree will run in an interactive terminal and in an automated test.
 
+## Choose an application configuration
+
+| What the operator needs | Start with | What you provide |
+| --- | --- | --- |
+| Commands over a work area | [Event-driven menu](applications.md#event-driven-menu) | A content tree, focus ID and command groups |
+| A sequence of decisions | [Sequential dialogs](applications.md#sequential-dialogs) | A text prompt or confirmation and a callback for each result |
+| A workspace with floating windows | [Standard desktop](applications.md#standard-desktop) | Optional application metadata, menus and [system policies](applications.md#replace-a-system-handler-and-defer-exit) |
+| Full control of the screen | [Custom canvas](applications.md#custom-canvas) | A view or tree, focus ID and your own actions |
+
+All four use the same event loop. For password entry use [confidential fields](widgets/password.md) and erase application-owned arrays after use. You can also construct a root directly, as in the handover example below. Use the same environment for the five complete programs in the application guide.
+
 ## Prepare the environment
 
 Use a JDK 25 installation and Gradle 9.9.4. The example uses a Linux terminal with UTF-8, an xterm-compatible profile and a terminal on both standard input and standard output. Run the application directly from a shell so it can acquire the terminal. The [automation guide](automation.md) covers environments without a terminal.
@@ -12,15 +23,18 @@ Check the toolchain from the Savrita source directory.
 java -version
 ./gradlew --version
 ./gradlew :core:jar :terminal:jar
+version=$(./gradlew -q printVersion)
 ```
 
-The version in this checkout is `0.9.0`. Create a separate Gradle application and copy the two artifacts into its local library directory. The following commands assume a new directory and a POSIX shell.
+The build reads the root `VERSION` file. For an explicit release, pass the same `-PreleaseVersion=MAJOR.MINOR.PATCH` to both Gradle commands. The second command reports the effective version. Create a separate Gradle application and copy the two artifacts into its local library directory. The following commands assume a new directory and a POSIX shell.
+
+For a Maven repository containing the release, replace `VERSION` in the coordinates below with its published version and use `org.egothor:savrita-terminal:VERSION` for interactive sessions. It brings in `org.egothor:savrita-core:VERSION` and the JLine runtime. For in-memory use, core alone suffices. For generated bindings, place `org.egothor:savrita-processor:VERSION` on the compiler’s annotation processor path and select the processor explicitly as shown in the [processor guide](annotations/processor.md).
 
 ```sh
 APP="$HOME/savrita-handover"
 mkdir -p "$APP/libs" "$APP/src/main/java/demo"
-cp core/build/libs/savrita-core-0.9.0.jar "$APP/libs/"
-cp terminal/build/libs/savrita-terminal-0.9.0.jar "$APP/libs/"
+cp core/build/libs/savrita-core-"$version".jar "$APP/libs/savrita-core.jar"
+cp terminal/build/libs/savrita-terminal-"$version".jar "$APP/libs/savrita-terminal.jar"
 cd "$APP"
 ```
 
@@ -48,8 +62,8 @@ java {
 }
 
 dependencies {
-    implementation files('libs/savrita-core-0.9.0.jar',
-                         'libs/savrita-terminal-0.9.0.jar')
+    implementation files('libs/savrita-core.jar',
+                         'libs/savrita-terminal.jar')
     implementation 'org.jline:jline-terminal:4.7.1'
 }
 
@@ -195,4 +209,4 @@ CP="$(./gradlew -q :terminal:exampleClasspath)"
 java -cp "$CP" org.egothor.savrita.example.Example --rgb
 ```
 
-Choose `--rgb` only when the terminal and any intermediary support direct color. Use `--ascii --mono` for the conservative profile. Open **Display → Widget gallery** to explore the controls. Try [the data workbench](data/workbench.md) for local and loopback HTTP scenarios.
+The default workbench uses Modern Dark. Add `--modern-light` for its light counterpart or `--legacy` for the original presentation. Choose `--rgb` only when the terminal and any intermediary support direct color. Use `--ascii --mono` for the conservative profile. Open **Display → Widget gallery** to explore the controls. Try [the data workbench](data/workbench.md) for local and loopback HTTP scenarios.

@@ -35,18 +35,18 @@
 package org.egothor.savrita.ui;
 
 import java.util.function.BooleanSupplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.egothor.savrita.render.Cells;
 
 /**
  * A single-line caption with a moving semantic highlight.
  * The caption stays readable when inactive. Monochrome uses a moving reverse-video cell.
  */
 public class WaveText extends AnimatedView {
-    private static final Pattern GRAPHEMES = Pattern.compile("\\X");
+    private final java.util.List<String> clusters;
     private final String text;
     private final int length;
     private int phase;
+    private boolean ascii;
 
     /**
      * Creates an animated caption. The session advances the highlight automatically.
@@ -62,7 +62,8 @@ public class WaveText extends AnimatedView {
         if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Expected a single-line caption");
         }
-        this.length = (int) GRAPHEMES.matcher(text).results().count();
+        clusters = Cells.clusters(text).results().map(java.util.regex.MatchResult::group).toList();
+        length = clusters.size();
     }
 
     /**
@@ -74,7 +75,20 @@ public class WaveText extends AnimatedView {
     protected void step(Invalidation changes) {
         phase = (phase + 1) % length;
         if (changes != null) {
-            changes.content();
+            int index = Math.floorMod(phase - 1, length);
+            int start = Math.max(0, Math.min(index, phase) - 2);
+            int end = Math.min(length, Math.max(index, phase) + 3);
+            int column = 0;
+            int width = 0;
+            for (int i = 0; i < end; i++) {
+                int cells = Cells.width(clusters.get(i), ascii);
+                if (i < start) {
+                    column += cells;
+                } else {
+                    width += cells;
+                }
+            }
+            changes.region(new org.egothor.savrita.layout.Rect(column, 0, width, 1));
         }
     }
 
@@ -95,23 +109,26 @@ public class WaveText extends AnimatedView {
      */
     @Override
     public void paint(Canvas canvas) {
+        ascii = canvas.ascii();
         if (!active()) {
             canvas.text(0, text);
             return;
         }
-        Matcher matcher = GRAPHEMES.matcher(text);
         int column = 0;
         int index = 0;
-        while (column < canvas.box().width() && matcher.find()) {
-            String glyph = matcher.group();
-            int width = canvas.ascii() ? 1 : Editor.cells(glyph);
+        while (column < canvas.box().width() && index < length) {
+            String glyph = clusters.get(index);
+            int width = Cells.width(glyph, 0, glyph.length(), canvas.ascii());
             if (canvas.visible(0, column, width)) {
                 int distance = Math.abs(index - phase);
                 if (!canvas.color()) {
                     canvas.waveGlyph(column, glyph, distance == 0);
                 } else {
                     String role = distance == 0 ? "wavePeak" : distance <= 2 ? "waveSlope" : "wave";
-                    canvas.strip(0, column, width, role, "").text(0, glyph);
+                    if (!canvas.legacy()) {
+                        role = distance == 0 ? "bar" : distance <= 2 ? "secondaryBar" : "displayLabel";
+                    }
+                    canvas.display(0, column, width, role).text(0, glyph);
                 }
             }
             column += width;

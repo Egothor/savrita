@@ -1,6 +1,6 @@
 # Sparkline
 
-Show a short history in a single row alongside a current numerical reading.
+Show a short history in a single row. The gallery labels six hourly readings from 08:00 through 13:00 on a 0–100% scale. This compact indicator shows the shape of the history. Use a separate numeric reading when the operator needs an exact value.
 
 ![Six samples with a peak at the fourth position](../assets/screens/parts/spark.webp)
 
@@ -18,9 +18,9 @@ Add the leaf to a [layout](../layout.md). The chart does not receive focus or ha
 
 ## Read the display
 
-The first sample appears at the left. A value maps to intensity index `floor(value × 7 / 100)`. Unicode levels are `▁▂▃▄▅▆▇█`. ASCII uses `._-~^*#@`. The first level represents zero and the highest level requires 100.
+In Legacy, the first sample appears at the left. A value maps to intensity index `floor(value × 7 / 100)`. Unicode levels are `▁▂▃▄▅▆▇█`. ASCII uses `._-~^*#@`. The first level represents zero and the highest level requires 100.
 
-The allocation limits the number of samples. A width of four cells shows the first four values. Use a bounded history for a rolling display. Set the foreground and background on the leaf, for example `.rates { color: #71edcd }`.
+In Legacy, the allocation limits the number of samples. A width of four cells shows the first four values. Use a bounded history for a rolling display. Set the foreground and background on the leaf, for example `.rates { color: #71edcd }`.
 
 === "ASCII on a 42-column screen"
 
@@ -37,3 +37,21 @@ Use `chart.values(30, 60, 90, 50, 20, 85)` to shift the series by one observatio
 The constructor and update methods take 1–256 integer percentages from 0 through 100. A null array raises `NullPointerException`. An empty or oversized series or a value outside that range raises `IllegalArgumentException`. The chart copies each series. Update the chart on the session owner thread. A successful update requests a repaint. A worker can hand the samples to that thread with [Resources.post](../data/resources.md#ownership-and-the-event-loop).
 
 The kind is fixed at construction. Calling `second()` raises `IllegalStateException` for this kind. Axes are available only for line and scatter plots.
+
+## Presentation and observation
+
+Modern sparklines round to the nearest of eight levels. When samples outnumber cells, the view selects evenly spaced indices including both ends when at least two cells fit. A single cell represents the first sample. Use `chart.observeChart` to receive bounded series revisions without sample copies or paint notifications.
+
+## States, listeners and transitions
+
+A single row shows the samples that fit. Stored percentages change through values. The event reports a bounded interval and counts. There is no point selection, paint event or sample array in the payload.
+
+**Registration** `TextChart.observeChart`. See the exact signatures, event fields and Java examples in [Charts and stored gauges](../listeners-displays.md#charts-and-stored-gauges). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Series --> Series : values replaces unequal samples / DataChanged
+    Series --> Series : repeat equal samples / no event
+```

@@ -7,9 +7,7 @@
 apply plugin: 'pmd'
 
 pmd {
-    // Gradle's PMD integration uses the analyzer's default Java language level.
-    // This release defaults to Java 25, matching the project's toolchain.
-    toolVersion = '7.19.0'
+    toolVersion = '7.31.0'
     ruleSets = []
     ruleSetFiles = files(rootProject.file('.ruleset'))
     rulesMinimumPriority = 5
@@ -24,10 +22,39 @@ tasks.withType(Pmd).configureEach {
         html.required = true
     }
 
+    // Gradle 9.9 does not forward a language level to PMD 7. Keep its source sets,
+    // classpaths and report locations, and use PMD's Ant sourceLanguage directly.
+    setActions([])
+    // The isolated Ant loader needs the logging API supplied by Gradle.
+    def loggingApi = files(org.slf4j.LoggerFactory.protectionDomain.codeSource.location)
+    def base = rootProject.projectDir
+    inputs.property('analysisLanguage', 'java-25')
+    doLast { Pmd task ->
+        def output = task.reports.xml.outputLocation.get().asFile
+        output.parentFile.mkdirs()
+        def analyzer = new groovy.ant.AntBuilder()
+        analyzer.taskdef(name: 'savritaPmd', classname: 'net.sourceforge.pmd.ant.PMDTask',
+                         classpath: (task.pmdClasspath + loggingApi).asPath)
+        analyzer.savritaPmd(ruleSetFiles: task.ruleSetFiles.asPath, encoding: 'UTF-8',
+                       failOnError: true, failOnRuleViolation: true, maxRuleViolations: 0,
+                       minimumPriority: task.rulesMinimumPriority.get()) {
+            sourceLanguage(name: 'java', version: '25')
+            auxClasspath(path: task.classpath.asPath)
+            fileset(dir: base) {
+                task.source.files.each { file ->
+                    include(name: base.toPath().relativize(file.toPath()).toString())
+                }
+            }
+            formatter(type: 'xml', toFile: output)
+            formatter(type: 'html', toFile: task.reports.html.outputLocation.get().asFile)
+        }
+    }
+
     // PMD can report a parser or rule configuration error without a violation.
     doLast {
         def report = new groovy.xml.XmlSlurper().parse(reports.xml.outputLocation.get().asFile)
-        if (report.error.size() || report.configerror.size()) {
+        if (report.@version.text() != '7.31.0' || report.error.size() || report.configerror.size()
+                || report.file.violation.size()) {
             throw new GradleException("Incomplete PMD analysis. See ${reports.xml.outputLocation.get().asFile}")
         }
     }

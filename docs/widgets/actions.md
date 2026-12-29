@@ -81,27 +81,28 @@ Callbacks run synchronously on the UI owner thread. Keep them short and update t
 
 ## Action bar states and listener events
 
-The selection listener observes two states. **Active** means an enabled command is selected. **Unavailable** means no command is enabled. These states are independent of keyboard focus. The selected command is a value within the Active state, so changing it can return the bar to the same state.
+The selection listener observes two states. **Selected** means the bar retains a command index. **Empty** means it has no selected command. Availability can change before the next update. These states are independent of keyboard focus. The selected command is a value within the Selected state, so changing it can return the bar to the same state.
 
 The diagram shows only transitions that notify the listener. The table gives the cause of each transition. `SelectionChange` is delivered **after** the selection changes. The listener receives the old and new values through `previous()` and `current()`.
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Active --> Active: SelectionChange
-    Active --> Unavailable: SelectionChange
-    Unavailable --> Active: SelectionChange
+    Initial --> Selected : first selection lookup finds enabled command / no event
+    Initial --> Empty : none enabled at first lookup / no event
+    Selected --> Selected : navigate or replace disabled selection / SelectionChange if index differs
+    Selected --> Empty : update finds no enabled action / SelectionChange
+    Empty --> Selected : update finds enabled action / SelectionChange
 ```
 
 | Transition | Cause | `previous()` | `current()` |
 | --- | --- | --- | --- |
-| Active → Active | Navigation or a press selects a different command, or the selected command becomes unavailable and another is enabled. | Old command | New command |
-| Active → Unavailable | The last enabled command becomes unavailable. | Old command | Empty |
-| Unavailable → Active | At least one command becomes available. | Empty | First enabled command |
+| Selected → Selected | Navigation or a press selects a different command, or the selected command becomes unavailable and another is enabled. | Old command | New command |
+| Selected → Empty | The last enabled command becomes unavailable. | Old command | Empty |
+| Empty → Selected | At least one command becomes available. | Empty | First enabled command |
 
 The initial selection sends no event. Availability changes are reconciled on the next update. An activation that leaves the selection unchanged sends no event. A press on a different command sends the event immediately. Releasing outside cancels activation and retains that selection.
 
-In the counter example, moving from Count to Reset is an **Active → Active** transition. Pressing Space on Reset clears the counter and disables Reset. The next update selects Count and sends another **Active → Active** notification.
+In the counter example, moving from Count to Reset is an **Selected → Selected** transition. Pressing Space on Reset clears the counter and disables Reset. The next update selects Count and sends another **Selected → Selected** notification.
 
 ## Move and invoke
 
@@ -109,7 +110,7 @@ Left or Up moves back. Right or Down moves forward. Navigation wraps and skips d
 
 Space activates the highlighted entry. Enter does the same unless a window default takes precedence. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside removes the pressed appearance. Returning inside restores it. Release outside cancels activation.
 
-The widest caption determines the common width. Count two extra cells for the default marker and at least three cells on each side. Shorter captions are centered. Use `Controls.bar(commands, Controls.Orientation.VERTICAL, 2)` for narrower padding. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow spare space to the right and below for optional color shadows. Use `.buttonShadow` to style them.
+The widest caption determines the common width. Count two extra cells for the default marker and at least three cells on each side. Shorter captions are centered. Use `Controls.bar(commands, Controls.Orientation.VERTICAL, 2)` for narrower padding. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow spare space to the right and below for the full shadow. Use `.buttonShadow` to style them.
 
 ## Command contract
 
@@ -133,3 +134,34 @@ List<Command> entries = counter.group("Counter");
 The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(name)` returns an immutable list, empty for an absent group. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
 
 For an annotated window, `counter.open(root, owner)` uses its `@Window` declaration. An overload accepts `UiOptions` for the same presentation used when constructing the registry. The form uses a vertical split. A button or default role adds a bar and a gap below the form by default, or to its right with `barOrientation = Controls.Orientation.VERTICAL`. Context entries produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.
+
+## Observe action results
+
+Use `bar.observeActivation(event -> ...)` on built-in bars. The event identifies the command and actual completion, denial, failure or cancelled capture. A highlighted command can be unavailable. Selection remains independent of invocation. An external implementation of the original ActionBar interface can continue using its existing methods. Its default observation method reports unsupported operation until implemented.
+
+`root.observeCommands` observes the same routed invocation once across command surfaces. A normal return means the action ran, including an action that started asynchronous work. It does not certify persistence. Direct calls to `Command.invoke()` outside a routed surface retain the original independent behavior.
+
+## States, listeners and transitions
+
+The four bar overloads return View. The two actionBar overloads expose the selection and activation channels of the same implementation. Navigation can select a different command without invoking it. Availability is sampled during normal routing and update. A bar may have no enabled command. Use Root for a shared command across surfaces. Shortcuts and ActionSet do not own independent command listeners.
+
+**Registration** `Root.observeCommands`, `Controls.ActionBar.observeActivation`, `Controls.ActionBar.addSelectionListener`. See the exact signatures, event fields and Java examples in [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Initial --> Selected : first selection lookup finds enabled command / no event
+    Initial --> Empty : none enabled at first lookup / no event
+    Selected --> Selected : navigate or replace disabled selection / SelectionChange if index differs
+    Selected --> Empty : update finds no enabled action / SelectionChange
+    Empty --> Selected : update finds enabled action / SelectionChange
+```
+
+```mermaid
+stateDiagram-v2
+    Ready --> Ready : routed invocation returns / Activation COMPLETED
+    Ready --> Ready : command throws / Activation FAILED
+    Blocked --> Blocked : routed invocation rejects / Activation DENIED
+    Blocked --> Blocked : disabled menu leaf ignored / no invocation
+```

@@ -29,3 +29,23 @@ Paragraph log = new Paragraph("WARN Queue is full").highlight(warnings);
 `KEYWORD`, `STRING`, `NUMBER` and `COMMENT` select the respective roles `syntaxKeyword`, `syntaxString`, `syntaxNumber` and `syntaxComment`. Define their colors in the [theme](styling.md).
 
 The line offsets refer to the displayed text after wrapping. Keep a custom lexer free of side effects. A resize may change the line boundaries.
+
+## Presentation and observation
+
+Use `paragraph.prefix(Paragraph.Prefix.NUMBERS)` for one-based source line numbers. Wrapped continuation rows leave the number column blank. The strategy receives visible text without the gutter. Neither the gutter nor the token styles change `source()`.
+
+## States, listeners and transitions
+
+The strategy transforms visible text for presentation. Replacing the strategy belongs to Paragraph. There are no independent syntax, token or paint notifications.
+
+**Registration** `Paragraph.observeParagraph`. See the exact signatures, event fields and Java examples in [Paragraph and error disclosure](../listeners-displays.md#paragraph-and-error-disclosure). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Plain --> Highlighted : install strategy / Paragraph Change HIGHLIGHT
+    Highlighted --> Plain : remove strategy / Paragraph Change HIGHLIGHT
+    Highlighted --> Highlighted : replace strategy / Paragraph Change HIGHLIGHT
+    Highlighted --> Highlighted : render token / no strategy event
+```

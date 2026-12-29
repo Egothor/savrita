@@ -302,12 +302,16 @@ class SessionTest {
     void initialMatrixAndQuit() throws IOException {
         screen.events.add(new Input(QUIT));
         Session.run(screen, form);
-        assertEquals(4, screen.runs.size());
+        assertEquals(6, screen.runs.size());
         assertEquals("Savrita  Ctrl-Q quit", screen.runs.get(0).text());
-        assertEquals(">Name:              ", screen.runs.get(1).text());
-        assertEquals(" [Save]             ", screen.runs.get(2).text());
-        assertEquals("Ready               ", screen.runs.get(3).text());
+        assertEquals(">Name: ", screen.runs.get(1).text());
+        assertEquals(" ", screen.runs.get(2).text());
+        assertEquals(" ".repeat(12), screen.runs.get(3).text());
+        assertEquals(" [Save]             ", screen.runs.get(4).text());
+        assertEquals("Ready               ", screen.runs.get(5).text());
         assertTrue(screen.runs.get(1).reverse());
+        assertFalse(screen.runs.get(2).reverse());
+        assertTrue(screen.runs.get(3).reverse());
         assertTrue(screen.closed);
     }
 
@@ -315,7 +319,7 @@ class SessionTest {
     void resizeInvalidatesEvenWhenDimensionsMatch() throws IOException {
         screen.events.add(new Input(RESIZE));
         Session.run(screen, form);
-        assertEquals(8, screen.runs.size());
+        assertEquals(12, screen.runs.size());
         assertEquals(2, screen.flushes);
         assertTrue(screen.closed);
     }

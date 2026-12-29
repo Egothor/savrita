@@ -35,6 +35,7 @@
 package org.egothor.savrita.ui;
 
 import java.util.Locale;
+import org.egothor.savrita.render.GlyphSet.Role;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,45 +45,76 @@ import java.util.regex.Pattern;
  * The bar occupies the cells left after reserving the surrounding text.
  */
 public final class GaugeFormat {
-    /** Right-aligned percentage before a bare bar. */
+    /**
+     * Right-aligned percentage before a bare bar. The format takes the integer percentage as its first
+     * argument and the rendered bar as its second.
+     */
     public static final String BEFORE = "%3d%% %s";
-    /** Right-aligned percentage before a bracketed bar. */
+    /**
+     * Right-aligned percentage before a bracketed bar. The format takes the integer percentage as its first
+     * argument and the rendered bar as its second.
+     */
     public static final String BEFORE_BRACKETS = "%3d%% [%s]";
-    /** Bare bar followed by a right-aligned percentage. */
+    /**
+     * Bare bar followed by a right-aligned percentage. The format takes the integer percentage as its first
+     * argument and the rendered bar as its second.
+     */
     public static final String AFTER = "%2$s %1$3d%%";
-    /** Bracketed bar followed by a right-aligned percentage. */
+    /**
+     * Bracketed bar followed by a right-aligned percentage. The format takes the integer percentage as its
+     * first argument and the rendered bar as its second.
+     */
     public static final String AFTER_BRACKETS = "[%2$s] %1$3d%%";
 
-    /** Glyphs for the filled and empty parts of a gauge. */
+    /**
+     * Controls the glyphs for filled and empty gauge cells. The chosen character profile determines which
+     * patterns can be displayed.
+     */
     public enum Style {
-        /** Solid blocks with a fractional final block, or hashes and dots in ASCII. */
-        BLOCKS("█", "░", "#", "."),
-        /** Dense shading over light shading, or hashes and dots in ASCII. */
-        SHADED("▓", "░", "#", "."),
-        /** Heavy and light rules, or equals signs and hyphens in ASCII. */
-        LINE("━", "─", "=", "-"),
-        /** Only the last filled cell is marked, with a diamond or an ASCII hash. */
-        MARKER("◆", "─", "#", "-"),
-        /** Hashes and dots in either profile. */
-        HASH("#", ".", "#", ".");
+        /**
+         * Solid blocks with a fractional final block, or hashes and dots in ASCII. The format takes the
+         * integer percentage as its first argument and the rendered bar as its second.
+         */
+        BLOCKS(Role.GAUGE_FILL, Role.GAUGE_TRACK),
+        /**
+         * Dense shading over light shading, or hashes and dots in ASCII. The format takes the integer
+         * percentage as its first argument and the rendered bar as its second.
+         */
+        SHADED(Role.GAUGE_SHADE, Role.GAUGE_TRACK),
+        /**
+         * Heavy and light rules, or equals signs and hyphens in ASCII. The format takes the integer
+         * percentage as its first argument and the rendered bar as its second.
+         */
+        LINE(Role.GAUGE_LINE, Role.HORIZONTAL),
+        /**
+         * Only the last filled cell is marked, with a diamond or an ASCII hash. The format takes the
+         * integer percentage as its first argument and the rendered bar as its second.
+         */
+        MARKER(Role.GAUGE_MARKER, Role.HORIZONTAL),
+        /**
+         * Hashes and dots in either profile. The format takes the integer percentage as its first argument
+         * and the rendered bar as its second.
+         */
+        HASH(null, null);
 
-        private final String fill;
-        private final String track;
-        private final String asciiFill;
-        private final String asciiTrack;
+        private final Role fill;
+        private final Role track;
 
-        Style(String fill, String track, String asciiFill, String asciiTrack) {
+        Style(Role fill, Role track) {
             this.fill = fill;
             this.track = track;
-            this.asciiFill = asciiFill;
-            this.asciiTrack = asciiTrack;
         }
     }
 
+    private static final java.util.List<Role> FRACTIONS = java.util.List.of(Role.HORIZONTAL_1, Role.HORIZONTAL_2,
+            Role.HORIZONTAL_3, Role.HORIZONTAL_4, Role.HORIZONTAL_5, Role.HORIZONTAL_6, Role.HORIZONTAL_7);
     private static final Pattern TOKEN = Pattern.compile("%(?:%|(?:1\\$)?([1-9][0-9]{0,3})?d|(?:2\\$)?s)");
     private final String prefix;
     private final String suffix;
     private final Style style;
+    private final String modernPrefix;
+    private final String modernSuffix;
+    private static final Pattern NUMBER = Pattern.compile("%(1\\$)?([12]?)d");
 
     /**
      * Parses a layout once, before the first paint.
@@ -101,7 +133,7 @@ public final class GaugeFormat {
         Matcher token = TOKEN.matcher(format);
         boolean number = false;
         int bar = -1;
-        for (int index = 0; index < format.length(); index++) {
+        for (int index = 0; index < format.length(); index = format.charAt(index) == '%' ? token.end() : index + 1) {
             if (Character.isISOControl(format.charAt(index))) {
                 throw new IllegalArgumentException("Expected a single-line gauge format");
             }
@@ -111,13 +143,13 @@ public final class GaugeFormat {
             if (!token.region(index, format.length()).lookingAt()) {
                 throw new IllegalArgumentException("Invalid gauge token at " + index);
             }
-            index = token.end() - 1;
-            if (format.charAt(index) == 'd') {
+            char conversion = format.charAt(token.end() - 1);
+            if (conversion == 'd') {
                 if (number || token.group(1) != null && Integer.parseInt(token.group(1)) > 4096) {
                     throw new IllegalArgumentException("Invalid gauge number");
                 }
                 number = true;
-            } else if (format.charAt(index) == 's') {
+            } else if (conversion == 's') {
                 if (bar >= 0) {
                     throw new IllegalArgumentException("Duplicate gauge bar");
                 }
@@ -129,53 +161,71 @@ public final class GaugeFormat {
         }
         prefix = format.substring(0, bar);
         suffix = format.substring(bar + (format.startsWith("%s", bar) ? 2 : 4));
+        modernPrefix = padded(prefix);
+        modernSuffix = padded(suffix);
         if (prefix.formatted(100).length() > 4096 || suffix.formatted(100).length() > 4096) {
             throw new IllegalArgumentException("Gauge label too long");
         }
     }
 
+    private static String padded(String format) {
+        Matcher token = TOKEN.matcher(format);
+        while (token.find()) {
+            if (NUMBER.matcher(token.group()).matches()) {
+                return format.substring(0, token.start()) + "%3d" + format.substring(token.end());
+            }
+        }
+        return format;
+    }
+
     // Fixed progress keeps its ten cells even when the row clips the closing bracket.
     void paint(View.Canvas canvas, int value, int limit, boolean fixed) {
-        String left = String.format(Locale.ROOT, prefix, value);
-        String right = String.format(Locale.ROOT, suffix, value);
+        String left = String.format(Locale.ROOT, canvas.legacy() ? prefix : modernPrefix, value);
+        String right = String.format(Locale.ROOT, canvas.legacy() ? suffix : modernSuffix, value);
         int offset = fixed ? canvas.clippedLeft() : 0;
         int start = Editor.cells(left, canvas.ascii()) - offset;
         int available = canvas.box().width() - start - Editor.cells(right, canvas.ascii());
         int length = fixed ? limit : Math.clamp(available, 0, limit);
         canvas.text(0, -offset, left);
         canvas.text(0, start + length, right);
-        int filled = (int) ((long) length * value / 100);
-        int fraction = style == Style.BLOCKS && !canvas.ascii()
-                ? (int) ((long) length * value % 100 * 8 / 100) : 0;
-        String fill = canvas.ascii() ? style.asciiFill : style.fill;
-        String track = canvas.ascii() ? style.asciiTrack : style.track;
-        if (style != Style.MARKER) {
-            draw(canvas, start, filled, "bar", fill);
-        } else if (filled > 0) {
-            draw(canvas, start, filled - 1, "track", track);
-            draw(canvas, start + filled - 1, 1, "bar", fill);
-        }
-        if (fraction > 0) {
-            draw(canvas, start + filled, 1, "bar", "▏▎▍▌▋▊▉".substring(fraction - 1, fraction));
-            filled++;
-        }
-        draw(canvas, start + filled, length - filled, "track", track);
+        track(canvas, 0, start, length, value, style);
     }
 
-    private static void draw(View.Canvas canvas, int start, int count, String role, String glyph) {
+    boolean sameAs(GaugeFormat other) {
+        return style == other.style && prefix.equals(other.prefix) && suffix.equals(other.suffix);
+    }
+
+    static void track(View.Canvas canvas, int row, int start, int length, int value, Style style) {
+        boolean fractional = style == Style.BLOCKS && !canvas.asciiGlyphs() && !canvas.basicGlyphs();
+        int resolution = fractional ? 8 : 1;
+        int units = canvas.legacy() ? (int) ((long) length * value * resolution / 100)
+                : Quantize.scale(value, length * resolution);
+        int filled = units / resolution;
+        int fraction = units % resolution;
+        String fill = style == Style.HASH ? "#" : canvas.glyph(style.fill);
+        String track = style == Style.HASH ? "." : canvas.glyph(style.track);
+        if (style != Style.MARKER) {
+            draw(canvas, row, start, filled, "bar", fill);
+        } else if (filled > 0) {
+            draw(canvas, row, start, filled - 1, "track", track);
+            draw(canvas, row, start + filled - 1, 1, "bar", fill);
+        }
+        if (fraction > 0) {
+            draw(canvas, row, start + filled, 1, "bar", canvas.glyph(FRACTIONS.get(fraction - 1)));
+            filled++;
+        }
+        draw(canvas, row, start + filled, length - filled, "track", track);
+    }
+
+    private static void draw(View.Canvas canvas, int row, int start, int count, String role, String glyph) {
         if (start < 0) {
             count += start;
             start = 0;
         }
-        if (!canvas.visible(0, start, count)) {
+        if (!canvas.visible(row, start, count)) {
             return;
         }
-        View.Canvas segment = canvas.strip(0, start, count, role, "");
-        for (int column = 0; column < count; column += Math.min(4096, count - column)) {
-            int width = Math.min(4096, count - column);
-            if (segment.visible(0, column, width)) {
-                segment.text(0, column, glyph.repeat(width));
-            }
-        }
+        View.Canvas segment = canvas.display(row, start, count, role);
+        segment.repeat(0, 0, count, glyph);
     }
 }

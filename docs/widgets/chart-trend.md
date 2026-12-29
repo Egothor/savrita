@@ -1,8 +1,8 @@
 # Dual trend
 
-Compare two series in two rows. The gallery puts import rates above export rates and shows separate gauges underneath.
+Compare two series in two rows. The gallery pairs hourly import and export load from 08:00 through 19:00. A is imports and B is exports. The two rows are compact indicators on a common 0–100% scale. The gauges underneath report archive and network utilization separately.
 
-![Two sparklines for imports and exports above two 70% gauges](../assets/screens/parts/chart-0.webp)
+![Import and export trends above archive and network usage](../assets/screens/parts/chart-0.webp)
 
 ## Create the view
 
@@ -20,9 +20,9 @@ Add the leaf to a [layout](../layout.md). The chart does not receive focus or ha
 
 ## Read the display
 
-Each row uses one cell per sample. The two rows align by sample index, including when lengths differ. Trailing samples outside the allocated width are clipped. If the second series is absent, only the upper row is drawn.
+In Legacy, each row uses one cell per sample. The two rows align by sample index, including when lengths differ. Trailing samples outside the allocated width are clipped. If the second series is absent, only the upper row is drawn.
 
-The intensity index is `floor(value × 7 / 100)`. The eight Unicode levels are `▁▂▃▄▅▆▇█`. ASCII uses `._-~^*#@`. A zero sample still draws the first level. Style the containing leaf with `.rates { color: #71edcd }`. Add a legend to identify the rows.
+In Legacy, the intensity index is `floor(value × 7 / 100)`. The eight Unicode levels are `▁▂▃▄▅▆▇█`. ASCII uses `._-~^*#@`. A zero sample still draws the first level. Style the containing leaf with `.rates { color: #71edcd }`. Add a legend to identify the rows.
 
 === "ASCII on a 42-column screen"
 
@@ -39,3 +39,26 @@ Call `chart.values(10, 35, 90)` to update the top row or `chart.second(15, 65, 7
 The constructor and update methods take 1–256 integer percentages from 0 through 100. A null array raises `NullPointerException`. An empty or oversized series or a value outside that range raises `IllegalArgumentException`. The chart copies each series. Update the chart on the session owner thread. A successful update requests a repaint. A worker can hand the samples to that thread with [Resources.post](../data/resources.md#ownership-and-the-event-loop).
 
 The kind is fixed at construction. The second series is independent of the first. Axes are available only for line and scatter plots.
+
+## Presentation and observation
+
+Modern rows use A and B when space permits, with separate bar and secondaryBar roles. The two rows share a sample-index scale. When samples outnumber cells, the view selects evenly spaced indices across the longer series. Name the series and units in the surrounding caption. Use `chart.observeChart` to receive bounded series revisions without sample copies or paint notifications.
+
+## States, listeners and transitions
+
+The two trend rows have independent sample replacements. Stored percentages change through values. The event reports a bounded interval and counts. There is no point selection, paint event or sample array in the payload. Use second for series two.
+
+**Registration** `TextChart.observeChart`. See the exact signatures, event fields and Java examples in [Charts and stored gauges](../listeners-displays.md#charts-and-stored-gauges). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Series --> Series : values replaces unequal samples / DataChanged
+    Series --> Series : repeat equal samples / no event
+```
+
+```mermaid
+stateDiagram-v2
+    SeriesTwo --> SeriesTwo : second replaces unequal samples / DataChanged series 2
+```

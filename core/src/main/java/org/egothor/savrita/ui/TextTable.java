@@ -38,6 +38,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.List;
+import java.util.function.Consumer;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
@@ -47,8 +49,115 @@ import org.egothor.savrita.terminal.Screen.Key;
  * The table copies up to 256 rows and 16 columns of single-line values.
  */
 public class TextTable implements View {
+    /**
+     * Distinguishes grid navigation, editing and structural changes. Committing a draft can succeed without
+     * changing the original cell value.
+     */
+    public enum Kind {
+        /**
+         * The active cell or its row position changed. The active position can move independently of the
+         * marked rectangle.
+         */
+        ACTIVE,
+        /**
+         * The rectangular selection changed. The resulting rectangle identifies the selected cells.
+         */
+        SELECTION,
+        /**
+         * An editable cell entered draft mode. The draft holds the proposed value until acceptance.
+         */
+        EDIT_STARTED,
+        /**
+         * Enter accepted the draft, even if its value was unchanged. The edit session has ended
+         * successfully.
+         */
+        EDIT_COMMITTED,
+        /**
+         * An uncommitted draft was discarded. The original cell remains unchanged.
+         */
+        EDIT_CANCELLED,
+        /**
+         * A new record was inserted. The grid now includes the new record.
+         */
+        INSERTED,
+        /**
+         * Widths, access or presentation metadata changed. The resulting metadata describes the current
+         * columns.
+         */
+        COLUMNS,
+        /**
+         * The visible allocation changed. The snapshot describes the visible allocation without cell
+         * contents.
+         */
+        VIEWPORT
+    }
+
+    /**
+     * Stable cell identity and current position.
+     *
+     * @param rowId table-local identity assigned once at insertion
+     * @param row zero-based position
+     * @param column zero-based column
+     */
+    public record Cell(int rowId, int row, int column) {}
+
+    /**
+     * Opposite corners of the inclusive marked rectangle.
+     *
+     * @param anchor starting cell
+     * @param active moving endpoint
+     */
+    public record Selection(Cell anchor, Cell active) {}
+
+    /**
+     * Current grid state, without cell values.
+     *
+     * @param active active cell
+     * @param selection marked rectangle or null
+     * @param editing whether a draft is open
+     * @param rows number of local records
+     * @param top first visible row
+     * @param left first visible column
+     * @param height allocated data rows
+     * @param width allocated cells
+     * @param columns immutable display metadata
+     * @param widths fixed widths or empty for automatic layout
+     * @param locked read-only column indices
+     */
+    public record State(Cell active, Selection selection, boolean editing, int rows, int top, int left,
+                        int height, int width, Columns columns, List<Integer> widths, List<Integer> locked) {
+        /**
+         * Copies the fixed widths and locked column indices. Later changes to the caller’s lists cannot
+         * alter this snapshot.
+         */
+        public State {
+            widths = List.copyOf(widths);
+            locked = List.copyOf(locked);
+        }
+    }
+
+    /**
+     * One grid milestone. Cell contents remain accessible only through the explicit data methods.
+     *
+     * @param source observed grid
+     * @param target attachment or null when standalone
+     * @param kind actual transition
+     * @param before prior state
+     * @param after resulting state
+     * @param inserted first cell of an inserted row or null
+     * @param cause origin of the transition
+     */
+    public record Change(TextTable source, Observation.Target target, Kind kind, State before, State after,
+                         Cell inserted, Observation.Cause cause) {}
+
+    private record Row(int id, List<String> cells) {}
+    final ControlEvents events = new ControlEvents();
+    private Delivery.Signal<Change> changes;
+    private Columns columns;
+    private List<Integer> fixed = List.of();
+    private List<Integer> lockedColumns = List.of();
     private final List<String> headers;
-    private final List<List<String>> values = new ArrayList<>();
+    private final List<Row> values = new ArrayList<>();
     private final Editor editor = new Editor();
     private int row;
     private int anchorRow = -1;
@@ -79,6 +188,7 @@ public class TextTable implements View {
             throw new IllegalArgumentException("Invalid grid dimensions");
         }
         this.headers = List.copyOf(headers);
+        columns = new Columns(headers.size());
         readOnly = new boolean[headers.size()];
         headers.forEach(Controls::caption);
         for (List<String> cells : rows) {
@@ -86,7 +196,97 @@ public class TextTable implements View {
                 throw new IllegalArgumentException("Ragged table");
             }
             cells.forEach(editor::set);
-            values.add(new ArrayList<>(cells));
+            values.add(new Row(values.size() + 1, new ArrayList<>(cells)));
+        }
+    }
+
+    /**
+     * Reads the current position, selection and layout without copying any data rows.
+     *
+     * @return bounded grid state
+     */
+    public State state() {
+        Cell active = cell(row, column);
+        Selection selection = anchorRow < 0 ? null : new Selection(cell(anchorRow, anchorColumn), active);
+        return new State(active, selection, editing, values.size(), top, left, height, available,
+                columns, fixed, lockedColumns);
+    }
+
+    private Cell cell(int index, int col) {
+        return new Cell(values.get(index).id, index, col);
+    }
+
+    /**
+     * Observes grid changes on the owner thread. Registration is idempotent and has no initial replay.
+     * The event describes only the source’s own changes. Reading the current state does not register or
+     * replay a transition. Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener non-consuming observer
+     * @return subscription retired at detachment
+     * @throws NullPointerException for a null listener
+     */
+    public Observation.Subscription observe(Consumer<Change> listener) {
+        if (changes == null) {
+            changes = events.signal();
+        }
+        return changes.subscribe(listener);
+    }
+
+    private State snapshot() {
+        return changes != null && changes.active() ? state() : null;
+    }
+
+    private void emit(Kind kind, State before, State after, Cell inserted) {
+        changes.emit(new Change(this, events.target(), kind, before, after, inserted, events.cause()));
+    }
+
+    private void publish(State before, Kind action, int inserted) {
+        if (before == null) {
+            return;
+        }
+        State after = state();
+        if (action != null) {
+            emit(action, before, after, inserted < 0 ? null : cell(inserted, 0));
+        }
+        if (before.editing && !editing && action != Kind.EDIT_COMMITTED) {
+            emit(Kind.EDIT_CANCELLED, before, after, null);
+        }
+        if (!before.active.equals(after.active)) {
+            emit(Kind.ACTIVE, before, after, null);
+        }
+        if (!Objects.equals(before.selection, after.selection)) {
+            emit(Kind.SELECTION, before, after, null);
+        }
+        if (!before.editing && editing) {
+            emit(Kind.EDIT_STARTED, before, after, null);
+        }
+        if (before.top != top || before.left != left || before.height != height || before.width != available) {
+            emit(Kind.VIEWPORT, before, after, null);
+        }
+    }
+
+    /**
+     * Sets display metadata. Empty captions retain the original headings.
+     * A sort indicator describes an order established by the application.
+     *
+     * @param metadata alignment, rules, captions and sort indicator
+     * @throws IllegalArgumentException for an incompatible column count
+     * @throws NullPointerException for null metadata
+     */
+    public void columns(Columns metadata) {
+        if (metadata.count() != headers.size()) {
+            throw new IllegalArgumentException("Expected one descriptor per column");
+        }
+        if (!columns.equals(metadata)) {
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                State before = snapshot();
+                columns = metadata;
+                publish(before, Kind.COLUMNS, -1);
+                invalidate.run();
+            } finally {
+                events.end(prior);
+            }
         }
     }
 
@@ -112,8 +312,19 @@ public class TextTable implements View {
                 || Arrays.stream(cells).anyMatch(size -> size < 3 || size > 128))) {
             throw new IllegalArgumentException("Expected 3–128 cells per column");
         }
-        widths = cells.length == 0 ? null : cells.clone();
-        invalidate.run();
+        List<Integer> next = Arrays.stream(cells).boxed().toList();
+        if (!fixed.equals(next)) {
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                State before = snapshot();
+                widths = cells.length == 0 ? null : cells.clone();
+                fixed = next;
+                publish(before, Kind.COLUMNS, -1);
+                invalidate.run();
+            } finally {
+                events.end(prior);
+            }
+        }
     }
 
     /**
@@ -124,11 +335,22 @@ public class TextTable implements View {
      * @throws IndexOutOfBoundsException for an invalid column
      */
     public void readOnly(int index, boolean locked) {
-        readOnly[Objects.checkIndex(index, headers.size())] = locked;
-        if (column == index && locked) {
-            editing = false;
+        if (readOnly[Objects.checkIndex(index, headers.size())] != locked) {
+            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            try {
+                State before = snapshot();
+                readOnly[index] = locked;
+                lockedColumns = java.util.stream.IntStream.range(0, headers.size())
+                        .filter(i -> readOnly[i]).boxed().toList();
+                if (column == index && locked) {
+                    editing = false;
+                }
+                publish(before, Kind.COLUMNS, -1);
+                invalidate.run();
+            } finally {
+                events.end(prior);
+            }
         }
-        invalidate.run();
     }
 
     /**
@@ -146,14 +368,21 @@ public class TextTable implements View {
         }
         Editor check = new Editor();
         cells.forEach(check::set);
-        values.add(index, new ArrayList<>(cells));
-        if (anchorRow >= index) {
-            anchorRow++;
+        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        try {
+            State before = snapshot();
+            values.add(index, new Row(values.size() + 1, new ArrayList<>(cells)));
+            if (anchorRow >= index) {
+                anchorRow++;
+            }
+            if (row >= index) {
+                row++;
+            }
+            publish(before, Kind.INSERTED, index);
+            invalidate.run();
+        } finally {
+            events.end(prior);
         }
-        if (row >= index) {
-            row++;
-        }
-        invalidate.run();
     }
 
     /**
@@ -162,7 +391,7 @@ public class TextTable implements View {
      * @return immutable snapshot of committed cells
      */
     public List<List<String>> values() {
-        return values.stream().map(List::copyOf).toList();
+        return values.stream().map(record -> List.copyOf(record.cells)).toList();
     }
 
     /**
@@ -179,7 +408,7 @@ public class TextTable implements View {
         int start = Math.min(column, anchorColumn);
         int end = Math.max(column, anchorColumn) + 1;
         return values.subList(Math.min(row, anchorRow), Math.max(row, anchorRow) + 1).stream()
-                .map(cells -> List.copyOf(cells.subList(start, end))).toList();
+                .map(record -> List.copyOf(record.cells.subList(start, end))).toList();
     }
 
     private boolean marked(int index, int col) {
@@ -188,12 +417,21 @@ public class TextTable implements View {
     }
 
     /**
+     * Reads the upper left committed cell of the selection in constant time.
+     *
+     * @return selected value or null when no range is marked
+     */
+    public String firstSelected() {
+        return anchorRow < 0 ? null : values.get(Math.min(row, anchorRow)).cells.get(Math.min(column, anchorColumn));
+    }
+
+    /**
      * Reads the first cell.
      *
      * @return leading committed cell without copying the complete table
      */
     public String firstValue() {
-        return values.getFirst().getFirst();
+        return values.getFirst().cells.getFirst();
     }
 
     /**
@@ -202,6 +440,17 @@ public class TextTable implements View {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(Rect box) {
+        var prior = events.begin(Observation.Cause.LAYOUT);
+        try {
+            State before = snapshot();
+            fit(box);
+            publish(before, null, -1);
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private void fit(Rect box) {
         height = Math.max(1, box.height() - 1);
         available = box.width();
         width = Math.max(1, box.width() / 10);
@@ -244,14 +493,51 @@ public class TextTable implements View {
                 }
                 boolean current = y > 0 && index == row && col == column;
                 boolean selected = y > 0 && marked(index, col);
-                View.Canvas cell = canvas.strip(y, start, Math.max(1, size - 1), y == 0 ? "columnHeader" : "record",
-                        current && canvas.focused() ? "focus" : selected || current ? "selected" : "");
-                String text = y == 0 ? headers.get(col) : values.get(index).get(col);
+                String text = y == 0 ? headers.get(col) : values.get(index).cells.get(col);
                 if (current && editing) {
-                    text = editor.lines(1, Math.max(1, size - 2), canvas.ascii(), false, true)[0];
+                    text = editor.lines(1, Math.max(1, size - 2), canvas.ascii(), false, canvas.focused())[0];
                 }
-                cell.text(0, (current ? ">" : selected ? "*" : y == 0 && readOnly[col] ? "=" : " ") + text);
+                if (canvas.legacy()) {
+                    Canvas cell = canvas.strip(y, start, Math.max(1, size - 1), y == 0 ? "columnHeader" : "record",
+                            current && canvas.focused() ? "focus" : selected || current ? "selected" : "");
+                    cell.text(0, (current ? ">" : selected ? "*" : y == 0 && readOnly[col] ? "=" : " ") + text);
+                    if (current && editing) {
+                        cell.caret(0, 1 + editor.caretColumn());
+                    }
+                } else {
+                    paintCell(canvas, y, start, size, col, text, current, selected);
+                }
             }
+        }
+    }
+
+    private void paintCell(Canvas canvas, int y, int start, int size, int col, String text,
+                           boolean current, boolean selected) {
+        boolean header = y == 0;
+        boolean draft = current && editing;
+        boolean focus = current && canvas.focused();
+        String state = canvas.disabled() ? "disabled" : selected && focus ? "focus selected"
+                : selected ? "selected" : focus ? "focus" : "";
+        String role = header ? "columnHeader tableHeader" : draft ? "fieldValue"
+                : canvas.monochrome() ? "record monoFocus" : "record";
+        Canvas cell = canvas.strip(y, start, size, role, state);
+        String mark = canvas.disabled() ? "-" : draft ? cell.glyph(Role.FOCUS) : current ? cell.glyph(Role.FOCUS)
+                : selected ? cell.glyph(Role.COMMITTED) : header && readOnly[col] ? "=" : " ";
+        cell.text(0, mark);
+        if (header && !columns.caption(col).isEmpty()) {
+            text = columns.caption(col);
+        }
+        if (size > 2) {
+            if (draft) {
+                View.Canvas target = cell.strip(0, 1, size - 2, role, state);
+                target.text(0, text);
+                target.caret(0, editor.caretColumn());
+            } else {
+                columns.draw(cell, 1, size - 2, col, text, header);
+            }
+        }
+        if (size > 1 && columns.rules()) {
+            cell.text(0, size - 1, cell.glyph(Role.VERTICAL));
         }
     }
 
@@ -262,17 +548,32 @@ public class TextTable implements View {
      * @return true if the table handled the input
      */
     @Override public boolean handle(Input input) {
+        var prior = events.begin(Observation.Cause.KEYBOARD);
+        try {
+            if (editing && input.key() != Key.ENTER && input.key() != Key.ESCAPE) {
+                return editor.edit(input);
+            }
+            State before = snapshot();
+            boolean handled = navigate(input);
+            if (handled) {
+                boolean commit = before != null && before.editing && input.key() == Key.ENTER;
+                publish(before, commit ? Kind.EDIT_COMMITTED : null, -1);
+            }
+            return handled;
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private boolean navigate(Input input) {
         if (editing) {
             if (input.key() == Key.ENTER) {
-                values.get(row).set(column, editor.value);
+                values.get(row).cells.set(column, editor.value);
                 editing = false;
                 return true;
             }
-            if (input.key() == Key.ESCAPE) {
-                editing = false;
-                return true;
-            }
-            return editor.edit(input);
+            editing = false;
+            return true;
         }
         switch (input.key()) {
             case TEXT -> {
@@ -287,7 +588,7 @@ public class TextTable implements View {
                     return true;
                 }
                 anchorRow = -1;
-                editor.set(values.get(row).get(column));
+                editor.set(values.get(row).cells.get(column));
                 editing = true;
             }
             case LEFT -> column = Math.max(0, column - 1);
@@ -306,7 +607,16 @@ public class TextTable implements View {
      * The previously committed value remains in the cell.
      */
     @Override public void blur() {
-        editing = false;
+        if (editing) {
+            var prior = events.begin(Observation.Cause.LIFECYCLE);
+            try {
+                State before = snapshot();
+                editing = false;
+                publish(before, null, -1);
+            } finally {
+                events.end(prior);
+            }
+        }
     }
 
     /**
@@ -327,13 +637,24 @@ public class TextTable implements View {
         if (target >= headers.size() || target >= left + width) {
             return false;
         }
-        if (!dragging) {
-            anchorRow = -1;
+        var prior = events.begin(Observation.Cause.POINTER);
+        try {
+            State before = snapshot();
+            int next = top + y - 1;
+            if (!dragging) {
+                anchorRow = -1;
+            } else if (anchorRow < 0 && (row != next || column != target)) {
+                anchorRow = row;
+                anchorColumn = column;
+            }
+            row = next;
+            column = target;
+            editing = false;
+            publish(before, null, -1);
+            return true;
+        } finally {
+            events.end(prior);
         }
-        row = top + y - 1;
-        column = target;
-        editing = false;
-        return true;
     }
 
     /**
@@ -344,9 +665,14 @@ public class TextTable implements View {
      * @return true if the press began on a data cell
      */
     @Override public boolean press(int y, int x) {
-        dragging = false;
-        dragging = hit(y, x);
-        return dragging;
+        var prior = events.begin(Observation.Cause.POINTER);
+        try {
+            dragging = false;
+            dragging = hit(y, x);
+            return dragging;
+        } finally {
+            events.end(prior);
+        }
     }
 
     /**
@@ -357,12 +683,7 @@ public class TextTable implements View {
      */
     @Override public void drag(int y, int x) {
         if (dragging) {
-            int startRow = row;
-            int startColumn = column;
-            if (hit(y, x) && anchorRow < 0 && (startRow != row || startColumn != column)) {
-                anchorRow = startRow;
-                anchorColumn = startColumn;
-            }
+            hit(y, x);
         }
     }
 
@@ -373,8 +694,13 @@ public class TextTable implements View {
      * @param x column relative to the content origin
      */
     @Override public void release(int y, int x) {
-        drag(y, x);
-        dragging = false;
+        var prior = events.begin(Observation.Cause.POINTER);
+        try {
+            drag(y, x);
+            dragging = false;
+        } finally {
+            events.end(prior);
+        }
     }
 
     /**

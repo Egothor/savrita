@@ -111,7 +111,7 @@ final class Presentation {
             .toggle:selected { background-color: #005f46; color: #ffffff }
             .toggle:focus { background-color: #0000aa; color: #ffffff; reverse: false }
             .track { background-color: #002f67; color: #b4e1f1 }
-            .thumb { background-color: #00a49c; color: #000000 }
+            .thumb { color: #00dfd4; font-weight: bold }
             .error { color: #8b0000 }
             :error { color: #8b0000 }
             """;
@@ -166,7 +166,7 @@ final class Presentation {
             .toggle:focus { background-extent: box; background-color: #ffcc62; color: #162640; font-weight: bold }
             .toggle:disabled { background-color: #dae0e5; color: #536579 }
             .track { background-color: #172942; color: #7999b6 }
-            .thumb { background-color: #39b6bd; color: #102b42 }
+            .thumb { color: #63e3e3; font-weight: bold }
             .editable { background-extent: text; background-color: #dceaf2; color: #183c50 }
             .disabled { color: #8dabc4; dim: true }
             .notice { color: #78ebcd }
@@ -183,11 +183,13 @@ final class Presentation {
             .tab:selected { background-color: #17668a; color: #ffffff }
             .tab:focus { background-extent: box; background-color: #172f49; color: #ffffff }
             .tab:disabled { color: #657f98; dim: true }
-            :focus { background-extent: text; color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
+            .editable:focus { background-extent: text; color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
+            .fieldValue.part:focus { background-extent: text; color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
+            .memo.part:focus { background-extent: text; color: #11233d; background-color: #74dfdd; reverse: false; font-weight: bold }
             :selected { color: #ffda8b }
             :disabled { color: #8dabc4 }
             """;
-    static final String STATES = """
+    private static final String DISPLAY = """
             .source { background-color: #122541; color: #e1edf9 }
             .source:focus { background-extent: box; background-color: #122541; color: #e1edf9; font-weight: normal }
             .syntaxKeyword { color: #5bdbe5; font-weight: bold }
@@ -196,15 +198,27 @@ final class Presentation {
             .syntaxComment { color: #84cc88 }
             .waveSlope { color: #004958; background-color: #b7e9ed; font-weight: bold }
             .wavePeak { color: #122541; background-color: #ffcc62; font-weight: bold }
-            :focus { reverse: true }
+            """;
+    static final String FOCUS = """
+            .fieldValue.part:focus { reverse: true }
+            .memo.part:focus { reverse: true }
+            .record:focus { reverse: true }
+            .option:focus { reverse: true }
+            .menuItem:focus { reverse: true }
+            .tab:focus { reverse: true }
+            .button:focus { reverse: true }
+            .day:focus { reverse: true }
+            .markedDay:focus { reverse: true }
+            """;
+    static final String STATES = DISPLAY + """
             .comboArrow { background-color: #175a79; color: #ffffff; reverse: false }
             .comboArrow:focus { background-extent: box; background-color: #ffcc62; color: #162640; reverse: false }
             :pressed { reverse: true; font-weight: bold }
             :selected { font-weight: bold }
             :disabled { dim: true }
-            :loading { underline: true }
+            :loading { font-weight: bold }
             :error { font-weight: bold }
-            :stale { underline: true }
+            :stale { dim: true }
             """;
 
     static String display(Resources.Snapshot<String> snapshot) {

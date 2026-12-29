@@ -17,8 +17,18 @@ Savrita gives your application a full-screen interface for the work that follows
 
 Compose reusable [widgets](docs/widgets/index.md) into layouts that adapt to window size. Style them with themes and choose Unicode or ASCII, color or monochrome. The Linux JLine adapter supports keyboard navigation and optional mouse input.
 
+Use [typed listeners](docs/listeners.md) to update help, respond to a committed choice and track the outcome of an action. The [workbench](docs/examples.md#modern-workbench-interaction) starts in Modern Dark and offers alternative themes and glyph sets. Use `--legacy` for the original presentation.
+
 Test the same interface in memory. [Automation](docs/automation.md) lets you send input, resize the screen, advance pending work and inspect SVG snapshots without opening a terminal.
 
 **[Build your first application](docs/getting-started.md)** · [Explore the gallery](docs/gallery.md) · [See the data examples](docs/data/index.md)
 
-Savrita is available under the [BSD 3-Clause License](LICENSE).
+## Build versions
+
+The root `VERSION` file supplies the development default. Use `./gradlew clean build` for a normal build and `./gradlew -q printVersion` to inspect its version. For a local release build, supply `-PreleaseVersion=MAJOR.MINOR.PATCH` to each Gradle invocation. The override leaves the file intact. Use three decimal components without leading zeros or suffixes.
+
+After approving the clean release commit and publication, the owner can create an annotated `release@MAJOR.MINOR.PATCH` tag on that commit and push the tag. The release workflow checks the tag and commit, then passes the extracted version to the same Gradle override. The tag push initiates automatic Maven Central publication and a GitHub release. Ordinary branch builds do not run this workflow.
+
+See the [release notes](RELEASE_NOTES.md) for the supported environment and compatibility details.
+
+Savrita is available under the [BSD 3-Clause License](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.md) for the terminal adapter and examples.

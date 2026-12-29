@@ -35,6 +35,7 @@
 package org.egothor.savrita.layout;
 
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme.Style;
@@ -107,11 +108,23 @@ public final class Surface {
             case "none", "surface", "adaptive" -> 0;
             case "space" -> split.gap();
             case "line" -> 1;
-            case "auto" -> ((first.attributes() | second.attributes()) & 4) == 0
-                    && first.background() >= 0 && second.background() >= 0
-                    && palette.distinct(first.background(), second.background()) ? 0 : 1;
+            case "auto" -> distinct(palette, first, second) ? 0 : 1;
             default -> throw new IllegalArgumentException("Invalid separation");
         };
+    }
+
+    /**
+     * Checks whether two opaque surfaces have a usable implicit boundary.
+     *
+     * @param palette effective terminal palette
+     * @param first adjacent surface
+     * @param second adjacent surface
+     * @return true when the mapped backgrounds provide separation
+     */
+    public static boolean distinct(Palette palette, Style first, Style second) {
+        return ((first.attributes() | second.attributes()) & 4) == 0
+                && first.background() >= 0 && second.background() >= 0
+                && palette.distinct(first.background(), second.background());
     }
 
     /**
@@ -171,11 +184,11 @@ public final class Surface {
             Rect bottom = box.below(box.height() - 1);
             horizontalLine(frame, box, edge, border);
             horizontalLine(frame, bottom, edge, border);
-            if (!frame.profile().ascii() && box.width() > 1 && box.height() > 1) {
-                frame.text(box, 0, border.topLeft, edge);
-                frame.text(box, box.width() - 1, border.topRight, edge);
-                frame.text(bottom, 0, border.bottomLeft, edge);
-                frame.text(bottom, box.width() - 1, border.bottomRight, edge);
+            if (!frame.glyphs().ascii(frame.profile()) && box.width() > 1 && box.height() > 1) {
+                frame.text(box, 0, corner(frame, border, GlyphSet.Role.TOP_LEFT, border.topLeft), edge);
+                frame.text(box, box.width() - 1, corner(frame, border, GlyphSet.Role.TOP_RIGHT, border.topRight), edge);
+                frame.text(bottom, 0, corner(frame, border, GlyphSet.Role.BOTTOM_LEFT, border.bottomLeft), edge);
+                frame.text(bottom, box.width() - 1, corner(frame, border, GlyphSet.Role.BOTTOM_RIGHT, border.bottomRight), edge);
             }
             for (int y = 1; y < box.height() - 1 && y < frame.profile().rows(); y++) {
                 Rect row = box.below(y);
@@ -233,14 +246,26 @@ public final class Surface {
         }
     }
 
-    private static String vertical(Frame frame, Border border) {
-        return frame.profile().ascii() ? "|" : border.vertical;
+    private static String corner(Frame frame, Border border, GlyphSet.Role role, String explicit) {
+        return border == Border.PLAIN || frame.glyphs().basic() ? frame.glyph(role) : explicit;
     }
 
-    private static void horizontalLine(Frame frame, Rect box, Ink ink, Border border) {
-        int width = Math.min(box.width(), frame.profile().columns());
-        for (int x = 0; x < width; x += 4096) {
-            frame.text(box, x, (frame.profile().ascii() ? "-" : border.horizontal).repeat(Math.min(width - x, 4096)), ink);
-        }
+    private static String vertical(Frame frame, Border border) {
+        return border == Border.PLAIN || frame.glyphs().ascii(frame.profile()) || frame.glyphs().basic()
+                ? frame.glyph(GlyphSet.Role.VERTICAL) : border.vertical;
+    }
+
+    /**
+     * Draws a horizontal rule with the same shape and profile fallback as a border.
+     *
+     * @param frame target frame
+     * @param box clipped rule allocation
+     * @param ink foreground, background and attributes
+     * @param border requested frame shape
+     */
+    public static void horizontalLine(Frame frame, Rect box, Ink ink, Border border) {
+        String line = border == Border.PLAIN || frame.glyphs().ascii(frame.profile()) || frame.glyphs().basic()
+                ? frame.glyph(GlyphSet.Role.HORIZONTAL) : border.horizontal;
+        frame.repeat(box, line, ink);
     }
 }

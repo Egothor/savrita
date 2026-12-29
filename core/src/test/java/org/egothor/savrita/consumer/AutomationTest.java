@@ -59,7 +59,7 @@ class AutomationTest {
         try (Automation driver = new Automation(PROFILE, form())) {
             driver.send(new Screen.Input(Screen.Key.TEXT, "<&>中é"));
             driver.send(new Screen.Input(Screen.Key.NEXT));
-            driver.send(new Screen.Input(Screen.Key.TEXT, "private"));
+            driver.sendSecret("private".toCharArray());
             String svg = driver.screenshot();
             assertTrue(svg.contains("fill=\"#112233\""));
             assertTrue(svg.contains("&lt;"));
@@ -70,6 +70,20 @@ class AutomationTest {
             assertFalse(svg.contains("private"));
             assertFalse(svg.contains("·"));
             assertThrows(SecurityException.class, () -> driver.external().screenshot());
+        }
+    }
+
+    @Test
+    void rowBackgroundsPrecedeAllGlyphsIncludingWideAndCombiningText() {
+        try (Automation driver = new Automation(PROFILE, form())) {
+            driver.send(new Screen.Input(Screen.Key.TEXT, "中é"));
+            String svg = driver.screenshot();
+            int firstText = svg.indexOf("<text ");
+            assertTrue(firstText > 0);
+            assertTrue(svg.substring(0, firstText).contains("<rect x=\"261\" y=\"0\""));
+            assertTrue(svg.contains("width=\"18\" height=\"18\""));
+            assertTrue(svg.contains(">中</text>"));
+            assertTrue(svg.contains(">é</text>"));
         }
     }
 

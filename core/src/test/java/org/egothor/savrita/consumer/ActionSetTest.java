@@ -59,12 +59,17 @@ class ActionSetTest {
         public final TextField name = new TextField("Name");
     }
 
-    /** A form with a right-hand action column. */
+    /**
+     * Exercises a form with a right-hand action column. Its initial focus is assigned to the adjacent
+     * editor.
+     */
     @org.egothor.savrita.annotation.Window(title = "Test", width = 40, height = 8, focus = "name",
             barOrientation = Controls.Orientation.VERTICAL)
     @org.egothor.savrita.annotation.Region(id = "panel", style = "window")
     public static final class SidePanel {
-        /** Editable field next to the commands. */
+        /**
+         * Provides the editable field beside the commands. The declaration places it first in the fixture.
+         */
         @org.egothor.savrita.annotation.Part(order = 0)
         public final TextField name = new TextField("Name");
     }

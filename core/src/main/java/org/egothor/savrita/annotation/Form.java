@@ -51,6 +51,7 @@ import java.lang.annotation.Target;
  * a checkbox for the notification preference.
  *
  * <pre>{@code
+ *
  * @Form(title = "Contact")
  * record Contact(@Input(required = true, max = 40) String name, boolean notifyByEmail) {}
  * }</pre>

@@ -44,6 +44,49 @@ import java.util.function.BooleanSupplier;
  * the inactive presentation.
  */
 public abstract class AnimatedView implements View {
+    /**
+     * Owner-controlled scheduling state, independent of the activity supplier.
+     *
+     * @param paused whether scheduling is paused
+     * @param intervalMillis period in milliseconds
+     */
+    public record State(boolean paused, int intervalMillis) {}
+    /**
+     * A pause, resume or interval transition.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param previous prior state
+     * @param current resulting state
+     */
+    public record ActivityStateChanged(Observation.Target target, Observation.Cause cause,
+                                       State previous, State current) {}
+
+    final DisplayEvents<ActivityStateChanged> events = new DisplayEvents<>();
+
+    /**
+     * Observes scheduling configuration without replay or frame notifications.
+     * Only changes to pause state or interval are observable. Animation ticks and repainting are silent.
+     * Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer
+     * @return removable subscription
+     */
+    public final Observation.Subscription observeActivity(java.util.function.Consumer<ActivityStateChanged> listener) {
+        return events.subscribe(listener);
+    }
+
+    private void configure(boolean pause, int milliseconds) {
+        if (paused != pause || interval != milliseconds) {
+            events.mutation();
+            State previous = new State(paused, interval);
+            paused = pause;
+            interval = milliseconds;
+            scheduled = false;
+            events.emit(new ActivityStateChanged(events.target(), events.cause(), previous, new State(paused, interval)));
+        }
+    }
+
     private final BooleanSupplier active;
     private int interval = 100;
     private boolean paused;
@@ -73,8 +116,7 @@ public abstract class AnimatedView implements View {
         if (milliseconds < 1 || milliseconds > 86_400_000) {
             throw new IllegalArgumentException("Invalid animation interval");
         }
-        interval = milliseconds;
-        scheduled = false;
+        configure(paused, milliseconds);
     }
 
     /**
@@ -82,8 +124,7 @@ public abstract class AnimatedView implements View {
      * The activity predicate still determines whether the inactive presentation is shown.
      */
     public final void pause() {
-        paused = true;
-        scheduled = false;
+        configure(true, interval);
     }
 
     /**
@@ -91,7 +132,7 @@ public abstract class AnimatedView implements View {
      * The next visible pulse starts a new interval.
      */
     public final void resume() {
-        paused = false;
+        configure(false, interval);
     }
 
     /**
@@ -206,6 +247,7 @@ public abstract class AnimatedView implements View {
      */
     @Override
     public void close() {
+        events.retire();
         changes = null;
         exposed = false;
         scheduled = false;

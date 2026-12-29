@@ -291,4 +291,20 @@ class NodeTest {
                     () -> Node.grid("grid", template, 0, 0, field("a", 1), field("b", 1)));
         }
     }
+
+    @Test
+    void tabStylesAndVariantsRespectOwnershipAndTraversal() {
+        var first = field("first", 1).tabCaption("Daily").tabOrder(1);
+        var tabs = Node.tabs("tabs", first, field("second", 1)).tabStyle(Node.TabStyle.UNDERLINE);
+        var pages = Node.stack("pages", tabs, field("third", 1));
+        var columns = Node.columns("columns", pages, field("side", 1));
+        columns.variants(new Node.Variant(new org.egothor.savrita.layout.Layout.Variant(4, 2, java.util.Set.of()), 0, 1));
+        var content = Node.group("group", "Reports", columns).adaptiveBoundary().onInput(input -> false);
+        try (Root root = new Root(content, "tabs", 1, 1, Theme.modernDark())) {
+            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+            assertTrue(paint(root, 30, 8).row(1).contains("Daily"));
+            assertThrows(IllegalArgumentException.class, () -> tabs.tabStyle(Node.TabStyle.BOXED));
+            assertThrows(IllegalArgumentException.class, () -> columns.tabStyle(Node.TabStyle.BOXED));
+        }
+    }
 }

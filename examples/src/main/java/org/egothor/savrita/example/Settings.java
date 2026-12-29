@@ -294,7 +294,7 @@ public final class Settings {
          * The binding stores the selected index as the skin preference.
          */
         @BindField("skin")
-        @Part(order = 2, cells = 1) public final Select appearance = new Select("Theme", Workbench.THEMES);
+        @Part(order = 2, cells = 1) public final Select appearance = new Select("Theme", Workbench.SETTINGS_THEMES);
         /**
          * Explains the lifetime of the token and session preferences.
          * The panel scrolls horizontally when the notices exceed its allocation.
@@ -318,7 +318,7 @@ public final class Settings {
          * The notice occupies 58 cells in the horizontal policy panel.
          */
         @Part(order = 0, cells = 58)
-        public final View hint = Controls.label("Token entry is local and discarded when settings close.");
+        public final View hint = Controls.label("The token is discarded when Settings closes.");
         /**
          * Explains that settings apply only to the current session.
          * The notice occupies 45 cells after the token notice.
@@ -363,6 +363,7 @@ public final class Settings {
         this.root = root;
         this.apply = apply;
         SettingsBindings.load(this, saved);
+        validation.markClean();
         pages.access.appearance.select(skin);
         pages.access.account.value("Session only");
         pages.access.account.readOnly(true);

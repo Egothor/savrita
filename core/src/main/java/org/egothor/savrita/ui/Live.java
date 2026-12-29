@@ -114,8 +114,11 @@ public final class Live implements AutoCloseable {
         return Cleanup.CLEANER.register(root, timer::shutdownNow);
     }
 
-    Live(Resources resources, ScheduledThreadPoolExecutor timer,
+    private final org.egothor.savrita.ui.Delivery events;
+
+    Live(Resources resources, ScheduledThreadPoolExecutor timer, org.egothor.savrita.ui.Delivery events,
          BiFunction<String, UpdateKind, Runnable> resolve, Consumer<Live> detach) {
+        this.events = events;
         this.resources = Objects.requireNonNull(resources);
         this.timer = timer;
         this.resolve = resolve;
@@ -346,8 +349,13 @@ public final class Live implements AutoCloseable {
                 pending = false;
             }
             if (!closed) {
-                receive.accept(value);
-                invalidations.forEach(Runnable::run);
+                var prior = events.begin(Observation.Cause.BINDING);
+                try {
+                    receive.accept(value);
+                    invalidations.forEach(Runnable::run);
+                } finally {
+                    events.end(prior);
+                }
             }
         }
     }

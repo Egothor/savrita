@@ -36,7 +36,7 @@ package org.egothor.savrita.ui;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
+import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen.Input;
 
@@ -44,7 +44,7 @@ import org.egothor.savrita.terminal.Screen.Input;
  * Wrapped read-only text with keyboard and wheel scrolling.
  * Text wraps to the current allocation and accepts LF line breaks.
  */
-public class Paragraph implements View, ScrollBar.Model {
+public class Paragraph implements View, ScrollBar.Model, Profiled {
     /**
      * Horizontal alignment of each wrapped line.
      * The alignment controls the distribution of unused cells in a row.
@@ -67,12 +67,164 @@ public class Paragraph implements View, ScrollBar.Model {
         RIGHT
     }
 
+    /**
+     * Selects the gutter for logical source lines. Wrapped continuations do not introduce new source line
+     * numbers.
+     */
+    public enum Prefix {
+        /**
+         * Plain paragraphs. The text starts without a marker gutter.
+         */
+        NONE,
+        /**
+         * Solid bullet per logical line. The solid marker identifies the start of each source line.
+         */
+        BULLET,
+        /**
+         * Hollow bullet per logical line. The open marker distinguishes this style from a solid bullet.
+         */
+        OPEN,
+        /**
+         * One-based source line numbers. The gutter counts source lines rather than wrapped rows.
+         */
+        NUMBERS
+    }
+
+    /**
+     * Identifies a controlled change in paragraph content or presentation. The setting distinguishes text
+     * replacement from changes to layout or highlighting.
+     */
+    public enum Setting {
+        /**
+         * Text replacement. The source text changed independently of the presentation settings.
+         */
+        CONTENT,
+        /**
+         * Alignment. The text positioning within the allocated width changed.
+         */
+        ALIGNMENT,
+        /**
+         * Highlight strategy. The strategy used to style text spans changed.
+         */
+        HIGHLIGHT,
+        /**
+         * Gutter. The marker or numbering policy changed.
+         */
+        PREFIX
+    }
+
+    /**
+     * Revision metadata without exposing source text.
+     *
+     * @param target attached identity or null before attachment
+     * @param cause origin of the transition
+     * @param setting changed property
+     * @param revision monotonic revision
+     * @param previousLength prior UTF-16 length
+     * @param length current UTF-16 length
+     */
+    public record Change(Observation.Target target, Observation.Cause cause, Setting setting,
+                         long revision, int previousLength, int length) {}
+
+    final DisplayEvents<Change> events = new DisplayEvents<>();
+    private Delivery.Signal<ScrollBar.RangeChange> ranges;
+    private long revision;
+    private Prefix prefix = Prefix.NONE;
+    private int gutter;
+    private int digits;
+    private record Line(String text, int number, boolean first) {}
     private Alignment alignment = Alignment.LEFT;
     private SyntaxHighlighter highlighter;
-    private static final Pattern GRAPHEMES = Pattern.compile("\\X");
     private String text;
-    private List<String> lines = List.of();
+    private List<Line> lines = List.of();
     private int width;
+    private boolean ascii;
+
+    @Override public void asciiLayout(boolean ascii) {
+        if (this.ascii != ascii) {
+            this.ascii = ascii;
+            width = -1;
+        }
+    }
+    /**
+     * Observes actual content and configuration changes without replay.
+     * Changes carry the setting, revision and lengths. Scrolling uses the separate range channel. Close the
+     * registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer
+     * @return removable subscription
+     */
+    public Observation.Subscription observeParagraph(java.util.function.Consumer<Change> listener) {
+        return events.subscribe(listener);
+    }
+
+    /**
+     * Returns the original unwrapped source.
+     *
+     * @return source including original line breaks
+     */
+    public String source() {
+        return text;
+    }
+
+    /**
+     * Adds a gutter when the allocation permits it.
+     *
+     * @param value marker policy
+     * @return this paragraph
+     */
+    public Paragraph prefix(Prefix value) {
+        if (prefix != java.util.Objects.requireNonNull(value)) {
+            events.mutation();
+            prefix = value;
+            width = -1;
+            changed(Setting.PREFIX, text.length());
+        }
+        return this;
+    }
+
+    private void changed(Setting setting, int previousLength) {
+        revision++;
+        invalidate.run();
+        events.emit(new Change(events.target(), events.cause(), setting, revision, previousLength, text.length()));
+    }
+
+    /**
+     * Adapts the shared viewport for linked scrollbars.
+     *
+     * @return observable model without initial replay
+     */
+    public ScrollBar.ObservableModel observableModel() {
+        return new ScrollBar.ObservableModel() {
+            @Override public ScrollBar.Range range() {
+                return Paragraph.this.range();
+            }
+
+            @Override public void position(int offset) {
+                Paragraph.this.position(offset);
+            }
+
+            @Override public Observation.Subscription observeRange(
+                    java.util.function.Consumer<ScrollBar.RangeChange> listener) {
+                if (ranges == null) {
+                    ranges = events.signal();
+                }
+                return ranges.subscribe(listener);
+            }
+        };
+    }
+
+    private void publish(ScrollBar.Range before, Observation.Cause cause) {
+        if (ranges != null && !before.equals(range())) {
+            ranges.emit(new ScrollBar.RangeChange(before, range(), cause, events.target()));
+        }
+    }
+
+    @Override public void close() {
+        events.retire();
+        invalidate = () -> {};
+    }
+
     private int height;
     private int top;
     private Runnable invalidate = () -> {};
@@ -97,8 +249,9 @@ public class Paragraph implements View, ScrollBar.Model {
      */
     public Paragraph align(Alignment alignment) {
         if (this.alignment != alignment) {
+            events.mutation();
             this.alignment = java.util.Objects.requireNonNull(alignment);
-            invalidate.run();
+            changed(Setting.ALIGNMENT, text.length());
         }
         return this;
     }
@@ -111,8 +264,11 @@ public class Paragraph implements View, ScrollBar.Model {
      * @return this paragraph
      */
     public Paragraph highlight(SyntaxHighlighter highlighter) {
-        this.highlighter = highlighter;
-        invalidate.run();
+        if (this.highlighter != highlighter) {
+            events.mutation();
+            this.highlighter = highlighter;
+            changed(Setting.HIGHLIGHT, text.length());
+        }
         return this;
     }
 
@@ -127,11 +283,23 @@ public class Paragraph implements View, ScrollBar.Model {
         if (text.length() > 4096 || text.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Expected up to 4096 units with LF breaks");
         }
-        this.text = text;
-        lines = List.of();
-        top = 0;
-        width = 0;
-        invalidate.run();
+        if (text.equals(this.text)) {
+            return;
+        }
+        var prior = events.begin(events.cause());
+        try {
+            var before = range();
+            int previous = this.text == null ? 0 : this.text.length();
+            this.text = text;
+            lines = List.of();
+            top = 0;
+            width = 0;
+            digits = Integer.toString(1 + (int) text.chars().filter(ch -> ch == '\n').count()).length();
+            changed(Setting.CONTENT, previous);
+            publish(before, events.cause());
+        } finally {
+            events.end(prior);
+        }
     }
 
     /**
@@ -159,12 +327,20 @@ public class Paragraph implements View, ScrollBar.Model {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(Rect box) {
+        var before = range();
         height = box.height();
         if (box.width() != width) {
             width = box.width();
-            lines = wrap();
+            int reserved = switch (prefix) {
+                case NONE -> 0;
+                case NUMBERS -> digits + 1;
+                default -> 2;
+            };
+            gutter = width > reserved ? reserved : 0;
+            lines = wrap(width - gutter);
         }
         top = height == 0 ? 0 : Math.min(top, Math.max(0, lines.size() - height));
+        publish(before, Observation.Cause.LAYOUT);
     }
 
     /**
@@ -186,43 +362,60 @@ public class Paragraph implements View, ScrollBar.Model {
     public void position(int position) {
         int next = Math.clamp(position, 0, range().maximum());
         if (top != next) {
+            events.mutation();
+            var before = range();
             top = next;
             invalidate.run();
+            publish(before, events.cause());
         }
     }
 
-    private List<String> wrap() {
+    private List<Line> wrap(int width) {
         if (width == 0) {
             return List.of();
         }
-        ArrayList<String> result = new ArrayList<>();
-        java.util.regex.Matcher matcher = GRAPHEMES.matcher(text);
+        ArrayList<Line> result = new ArrayList<>();
+        int number = 1;
+        boolean first = true;
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         int start = 0;
         int space = -1;
+        int afterSpace = 0;
         int used = 0;
         while (matcher.find()) {
             String glyph = matcher.group();
             if (glyph.equals("\n")) {
-                result.add(text.substring(start, matcher.start()));
+                result.add(new Line(text.substring(start, matcher.start()), number++, first));
+                first = true;
                 start = matcher.end();
                 space = -1;
                 used = 0;
                 continue;
             }
-            int size = Editor.cells(glyph);
+            int size = Cells.width(text, matcher.start(), matcher.end(), ascii);
             if (used > 0 && used + size > width) {
+                if (prefix != Prefix.NONE && glyph.equals(" ")) {
+                    result.add(new Line(text.substring(start, matcher.start()), number, first));
+                    first = false;
+                    start = matcher.end();
+                    used = 0;
+                    space = -1;
+                    continue;
+                }
                 int end = space >= start ? space : matcher.start();
-                result.add(text.substring(start, end));
+                result.add(new Line(text.substring(start, end), number, first));
+                first = false;
                 start = space >= start ? space + 1 : end;
-                used = Editor.cells(text.substring(start, matcher.start()));
+                used = space >= 0 ? used - afterSpace : 0;
                 space = -1;
             }
             if (glyph.equals(" ")) {
                 space = matcher.start();
+                afterSpace = used + size;
             }
             used += size;
         }
-        result.add(text.substring(start));
+        result.add(new Line(text.substring(start), number, first));
         return List.copyOf(result);
     }
 
@@ -232,7 +425,7 @@ public class Paragraph implements View, ScrollBar.Model {
      * @return true if the view needs a keyboard focus stop
      */
     @Override public boolean focusable() {
-        return width == 0 || lines.size() > height;
+        return width <= 0 || lines.size() > height;
     }
 
     /**
@@ -243,14 +436,24 @@ public class Paragraph implements View, ScrollBar.Model {
     @Override public void paint(Canvas canvas) {
         for (int row = 0; row < height && row + top < lines.size(); row++) {
             if (canvas.visible(row, 0, width)) {
-                String line = lines.get(row + top);
-                int column = 0;
+                Line current = lines.get(row + top);
+                String line = current.text();
+                int column = gutter;
+                if (gutter > 0 && current.first()) {
+                    String marker = switch (prefix) {
+                        case NUMBERS -> String.format(java.util.Locale.ROOT, "%" + digits + "d", current.number());
+                        case BULLET -> canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.LEAF);
+                        case OPEN -> canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.BULLET_OPEN);
+                        default -> "";
+                    };
+                    canvas.display(row, 0, gutter, "displayLabel").text(0, marker);
+                }
                 if (alignment != Alignment.LEFT) {
                     int cells = displayWidth(canvas, line);
-                    int spare = Math.max(0, width - cells);
-                    column = alignment == Alignment.CENTER ? spare / 2 : spare;
+                    int spare = Math.max(0, width - gutter - cells);
+                    column += alignment == Alignment.CENTER ? spare / 2 : spare;
                 }
-                if (width == 1 && Editor.cells(line) > 1) {
+                if (width - gutter == 1 && Editor.cells(line, ascii) > 1) {
                     canvas.text(row, column, "?");
                 } else if (highlighter != null && canvas.color()) {
                     paintHighlighted(canvas, row, column, line);
@@ -275,7 +478,7 @@ public class Paragraph implements View, ScrollBar.Model {
             String token = line.substring(span.start(), span.end());
             int cells = displayWidth(canvas, token);
             if (canvas.visible(row, column, cells)) {
-                canvas.strip(row, column, cells, span.kind().role, "").text(0, token);
+                canvas.display(row, column, cells, span.kind().role).text(0, token);
             }
             column += cells;
             start = span.end();
@@ -284,13 +487,13 @@ public class Paragraph implements View, ScrollBar.Model {
     }
 
     private static int displayWidth(Canvas canvas, String line) {
-        return canvas.ascii() ? (int) GRAPHEMES.matcher(line).results().count() : Editor.cells(line);
+        return Cells.width(line, canvas.ascii());
     }
 
     private static boolean validSpans(String line, List<SyntaxHighlighter.Span> spans) {
         boolean[] boundaries = new boolean[line.length() + 1];
         boundaries[0] = true;
-        java.util.regex.Matcher matcher = GRAPHEMES.matcher(line);
+        java.util.regex.Matcher matcher = Cells.clusters(line);
         while (matcher.find()) {
             boundaries[matcher.end()] = true;
         }
@@ -326,7 +529,12 @@ public class Paragraph implements View, ScrollBar.Model {
         if (next == top) {
             return false;
         }
-        position(next);
+        var prior = events.begin(Observation.Cause.KEYBOARD);
+        try {
+            position(next);
+        } finally {
+            events.end(prior);
+        }
         return true;
     }
 }

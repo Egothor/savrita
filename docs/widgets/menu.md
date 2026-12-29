@@ -49,7 +49,7 @@ Use `menu.enabled("edit", true)` to enable Edit in this menu. Call it with `fals
 
 | Method | Effect |
 | --- | --- |
-| `bordered(true)` | Draw a one-cell frame around the open menu. The default is frameless. A viewport too small for a frame and an item uses the frameless layout. |
+| `bordered(true)` | Draw a one-cell frame around the open menu. Use `bordered(false)` for an explicitly frameless menu. A viewport too small for a frame and an item uses the frameless layout. |
 | `showGroups(false)` | Show the label alone. By default the group name precedes it. |
 | `submenu("export", groups)` | Return the child menu. The parent supplies its label and availability. Its action is bypassed. |
 | `separatorBefore("exit")` | Insert a rule before a noninitial entry in fixed order. |
@@ -60,7 +60,7 @@ Use `menu.enabled("edit", true)` to enable Edit in this menu. Call it with `fals
 | `shortcuts(hints)` | Replace display hints keyed by command ID. |
 | `withShortcuts(keys)` | Add function-key hints for shared commands and retain unrelated hints. |
 
-Configure borders, marks, separators and children while the level is closed. New submenus inherit the border and group-caption settings from their parent. Choose one mark or submenu per entry. Use `.popup`, `.menuItem`, `.menuItem:focus`, `.menuItem:disabled` and `.menuSeparator` to style the surface and rows.
+Configure borders, marks, separators and children while the level is closed. All themes reserve an outline for popups with current glyph sets. Legacy keeps the original frameless default. A very short menu uses reverse video to keep its selectable rows. New submenus inherit the border and group-caption settings from their parent. Choose one mark or submenu per entry. Use `.popup`, `.menuItem`, `.menuItem:focus`, `.menuItem:disabled` and `.menuSeparator` to style the surface and rows.
 
 Submenus overlap the parent by three columns when space permits. They open to the right or, near the right edge, to the left. The Retro theme sets `.popup { shadow: true }` for both levels. The shadow uses the same `.shadow` colors as a window and extends two cells to the right and one below. It preserves the underlying text and clips at the viewport edge. Monochrome profiles omit the shadow.
 
@@ -153,7 +153,7 @@ Choose a Unicode set with `editor.checkStyle(Controls.Menu.CheckStyle.SHADED)`. 
 
 ### One choice from a radio group
 
-Open **Display → Theme** and move down to Light. The highlighted row shows where Enter will act. The circle with a central dot still marks Dark, the active theme. Press Enter to apply Light.
+Start with the original Dark skin. Open **Display → Theme** and move down to Light. The highlighted row shows where Enter will act. The circle with a central dot still marks Dark, the active theme. Press Enter to apply Light.
 
 ![Dark has a dot inside its circle. Light is highlighted with an empty circle.](../assets/screens/parts/menu-theme-radio.webp)
 
@@ -217,11 +217,10 @@ The diagram describes one menu level. Each level is either closed or open. A par
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    Closed --> Open: OPENED
-    Open --> Open: HIGHLIGHTED
-    Open --> Closed: CLOSED
-    Closed --> Closed: ACTIVATED
+    Closed --> Open : open current level / OPENED
+    Open --> Open : change index / HIGHLIGHTED
+    Open --> Closed : dismiss / CLOSED
+    Open --> Closed : activate enabled leaf / CLOSED then ACTIVATED on success
 ```
 
 | Transition | Event | Cause and payload |
@@ -244,3 +243,56 @@ Use `menu.opened()` to inspect visibility. `root.openMenu("file")` focuses an el
 ## Command contract
 
 A command takes an ID, a caption, an availability predicate and an action. Both strings must be nonblank and fit within 128 UTF-16 units. Use `id()` and `label()` to retrieve them. Keep `enabled()` predicates fast and free of side effects. `invoke()` checks availability again and returns true only when the action ran. Share one command instance across presentations. Invalidate the root when availability changes outside a normal input turn.
+
+## Optional system heading
+
+![System menu with window actions and the Appearance submenu](../assets/screens/parts/system-appearance.webp)
+
+Place the system menu first in the existing menu bar. Supply an ordered list of ordinary commands. Omit entries freely or add application commands. The factory uses the current root supplied at invocation time, so the heading can be built before the root. Menu limits and unique IDs apply.
+
+```java
+SystemMenu system = new SystemMenu(() -> application.root());
+Command appearance = new Command("appearance", "Appearance", () -> true, () -> {});
+Controls.Menu heading = system.menu(List.of(about, appearance, system.next(), system.previous(),
+        system.maximize(), system.restore(), system.close(application::requestClose), exit));
+heading.dialog(about.id());
+heading.submenu("appearance", List.of(new Controls.Group("Appearance", List.of(
+        system.appearance("dark", "Dark", Theme::modernDark, GlyphSet.MODERN),
+        system.appearance("light", "Light", Theme::modernLight, GlyphSet.MODERN))));
+Node leading = Node.leaf("system", heading).size(3, 3, 0);
+```
+
+The example assumes application-supplied About and Exit commands. Alternatively use `system.about(identity, metadata, bounds)`. Close delegates to the supplied policy, which can ask for confirmation or decline. Exit can call `root.requestExit()` after the application has completed its checks. Session exits through normal cleanup. No shortcut is reserved. Bind an application command calling `root.openSystemMenu("system")` with the usual shortcut facilities. The default workbench binds Alt+Y. The workbench uses separate theme and glyph commands. The factory method `system.appearance` above applies a combined preset.
+
+The workbench centers ❖ in a three-cell heading with a clickable space on each side. The entire heading highlights while open. ASCII, Basic and Legacy use `*`. Enter or a click opens it. Arrows navigate and Enter or a pointer release selects an enabled item. Escape returns to the preceding focus. The same heading remains available above modeless windows where exposed. A modal blocks it. Next and Previous follow creation order including the base. Maximize and Restore follow the window's zoom capability. The app supplies the close policy and exit action.
+
+## Observe menu state
+
+`observeInteractions` reports level, previous and current IDs, opening, preview, closing reason and successful activation. `observeItems` reports changed availability, check and radio state from existing item samples. A first sample establishes the baseline. An explicitly disabled sampled item changes immediately. An enabled item still requires its command predicate at the next normal sample. Neither observer invokes a command or polls suppliers. Explicit `dialog(id)` adds an ellipsis in modern mode. Legacy menu, item and aggregate observers retain their existing delivery order and exceptions.
+
+## States, listeners and transitions
+
+The system heading is an ordinary menu. Each level has its own open state and highlight. Check, radio and availability are sampled item state. Keyboard and pointer previews can highlight an unavailable item without running it. Menu style, frame, shortcut hints and indicators have no event of their own.
+
+**Registration** `Controls.Menu.observeInteractions`, `Controls.Menu.observeItems`, `Controls.Menu.addListener`, `Controls.Menu.addMenuListener`, `Controls.Menu.addItemListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Menu interaction and sampled items](../listeners-commands.md#menu-interaction-and-sampled-items), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Closed --> Open : open / OPENED
+    Open --> Open : navigate to different item / HIGHLIGHTED
+    Open --> Closed : Escape / CLOSED
+    Open --> Closed : accept enabled leaf / CLOSED then ACTIVATED on success
+    Open --> Open : Enter on disabled leaf / no activation
+```
+
+```mermaid
+stateDiagram-v2
+    Unchecked --> Checked : sample changed model / ItemChange
+    Checked --> Mixed : sample changed model / ItemChange
+    Mixed --> Unchecked : sample changed model / ItemChange
+    Checked --> Unchecked : sample changed model / ItemChange
+    Unchecked --> Mixed : sample changed model / ItemChange
+    Mixed --> Checked : sample changed model / ItemChange
+```

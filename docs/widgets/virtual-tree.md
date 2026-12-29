@@ -42,11 +42,11 @@ Root root = new Root(pane, "reports", 32, 4, new Theme(""));
 
 The query may be empty and is limited to 128 UTF-16 units. Use the same `Resources` instance for the view and selection. Construct a fresh view for each leaf. Omit column widths.
 
-The tree source receives the current parent key. Start at the root with a null parent. Expanding saves the previous viewport and enters the selected branch. The maximum depth is eight descents. The view refuses cycles along the current path. A [local Tree](tree.md) retains visible ancestors in the same outline.
+The tree source receives the current parent key. Start at the root with a null parent. Expanding saves the previous viewport and enters the selected branch. The maximum depth is eight descents. The modern leading chevron offers descent into a sibling. The source supplies no child count, so this action may lead to an empty page. The header indicates the return path at nonzero depth. The view refuses cycles along the current path. A [local Tree](tree.md) retains visible ancestors in the same outline.
 
 Reserve one header row. The first allocation with room for data starts demand. A zero width or zero body height releases the page leases. A width of at least four cells and at least three body rows enables the right-edge track. The header reports the zero-based indexed position or cursor navigation, the total when available, tree depth and loading or failure state. Opaque cursor tokens stay out of the display.
 
-A leading `>` identifies the focused row, `*` marks the selected key and `~` identifies stale data. The `record` style uses focus or selected state. The header uses `columnHeader` and `columnHeader:focus`. The scrollbar uses `track` and `thumb`. The arrow cells show ▲ and ▼, or ^ and v in ASCII.
+Modern layouts use amber for the highlighted row, green for the committed key, a focus marker and a minus sign for disabled rows. A check identifies the committed key even in mono. The header uses `tableHeader` and the track uses `scrollTrack` and `scrollThumb`. A short result that fits the viewport hides the modern track. Cursor tracks show movement within the current page. Legacy retains its `>`, `*`, `columnHeader`, `track` and `thumb` appearance. The `~` marks retained stale rows in every mode.
 
 ## Page contract
 
@@ -71,6 +71,8 @@ The sample has three roots, each with two children. Press Right to enter a root 
 
 Use `expand()` and `collapse()` to navigate the tree. `next()` and `previous()` page through siblings. `select()` commits the focused key and `retry()` retries a failed page. These methods return whether the operation was accepted. Use `canNext()` and `canPrevious()` for command availability. In tree mode `canSeek()`, `canEnd()`, `seek(offset)` and `end()` return false, even for an indexed source.
 
+A successful path push emits `DESCENDED` and a successful pop emits `ASCENDED`. The position gives the known parent key and depth. Invalid cycles and rejected descents emit neither.
+
 ## Selection, refresh and diagnostics
 
 The cursor determines which row Enter selects. The shared `Virtual.Selection` holds the selected key independently of the cursor. `selected.key()` returns the key or `null`. `selected.clear()` clears it for every sharing view. A change of authorization scope invalidates the old key.
@@ -82,4 +84,54 @@ The cursor determines which row Enter selects. The shared `Virtual.Selection` ho
 - `status()` returns the header text. `demands()` counts demand reconciliations and `visits()` counts row visits during painting. `data.pageMetrics()` reports controller-wide page usage.
 - `close()` releases the view's leases and navigation state. The owning tree calls it when the view is removed or the session ends.
 
+See [observing navigation and commitments](../data/collections.md#observing-navigation-and-commitments) for the shared observer contract.
+
 Pass the root and the same controller to the driver or timed session. The [indexed table exercise](../data/collections.md#inspect-the-last-seven-rows) shows the complete setup and cleanup.
+
+## States, listeners and transitions
+
+The tree drills into one parent at a time. Descent and ascent replace the visible level and preserve the bounded navigation path. There is no local expansion of an entire subtree. Observe active entry, viewport, shared selection, page, query, refresh, retry and scope separately. Staleness is a flag on a page. An unavailable or stale result cannot authorize a write. The view reports thumb capture only when a track is available.
+
+**Registration** `Virtual.observe`, `Virtual.Selection.observe`. See the exact signatures, event fields and Java examples in [Virtual collections and shared keys](../listeners-collections.md#virtual-collections-and-shared-keys). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+
+[Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
+
+```mermaid
+stateDiagram-v2
+    Idle --> Loading : allocate retained slot / PAGE if metadata changes
+    Loading --> Ready : adopt current page / PAGE
+    Ready --> Loading : refresh accepted / REFRESH then changed PAGE
+    Loading --> Failed : current service failure / PAGE
+    Failed --> Loading : retry focused failed page / RETRY then changed PAGE
+    Loading --> Retired : release slot / suppress late result
+    Ready --> Retired : reconcile new scope / SCOPE with redacted prior
+    Loading --> Loading : retain previous snapshot / stale flag on PAGE
+    Failed --> Loading : refresh active view / REFRESH then changed PAGE
+    Ready --> Loading : change query with visible view / QUERY then changed PAGE
+```
+
+```mermaid
+stateDiagram-v2
+    Unselected --> Selected : commit visible key including retained stale / Selection change
+    Selected --> Selected : commit different key / Selection change
+    Selected --> Unselected : clear / Selection change
+    Selected --> Unselected : adopt new scope / redacted Selection change
+```
+
+```mermaid
+stateDiagram-v2
+    Parent --> Child : expand visible noncyclic entry within depth / DESCENDED
+    Child --> Parent : collapse with ancestor / ASCENDED
+    Parent --> Parent : collapse at root / no action event
+```
+
+### Track capture
+
+```mermaid
+stateDiagram-v2
+    Idle --> Captured : press visible thumb / DRAG_STARTED
+    Captured --> Idle : release including outside / DRAG_FINISHED
+    Captured --> Idle : capture loss / DRAG_CANCELLED
+```
+
+A thumb requires an active, scrollable track. A drag can change the viewport without changing the committed key. A same-position seek is silent. Refresh and retry require a started read. A changed query can reset the viewport without clearing the shared key. Page notifications compare retained metadata. A stale snapshot can accompany loading or failure. A retained entry can still be selected. Only a fresh target permits a guarded write. Stale data never authorizes a target.

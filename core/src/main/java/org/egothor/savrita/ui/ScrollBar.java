@@ -35,13 +35,19 @@
 package org.egothor.savrita.ui;
 
 import java.util.Objects;
+import java.util.Set;
 import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.GlyphSet.Role;
+import org.egothor.savrita.render.Ink;
+import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen.Input;
 
 /**
  * Independent scroll control for a finite sequence of items.
  * The model owns the position. The bar reads a fresh range after layout
  * and on each input event. Use one bar per axis on the UI owner thread.
+ * The track supplies the background for the entire bar. The thumb and its
+ * focused state use the same fill with a distinct foreground and glyph.
  */
 public class ScrollBar implements View {
     /**
@@ -111,6 +117,92 @@ public class ScrollBar implements View {
         void position(int position);
     }
 
+    /**
+     * Shares authoritative range notifications across linked bars. Observers can follow external changes
+     * through the model itself.
+     */
+    public interface ObservableModel extends Model {
+        /**
+         * Observes actual range changes including layout clamps, without replay.
+         * An observable model reports its actual range after clamping. A linked scrollbar does not own
+         * another offset. Close the registration on the owner thread. Detachment retires it.
+         *
+         * @param listener owner-thread observer
+         * @return removable registration
+         */
+        Observation.Subscription observeRange(java.util.function.Consumer<RangeChange> listener);
+    }
+
+    /**
+     * One model transition, independent of how many bars display it.
+     *
+     * @param before previous range
+     * @param after resulting range
+     * @param cause origin of the change
+     * @param target attached model identity or null before attachment
+     */
+    public record RangeChange(Range before, Range after, Observation.Cause cause, Observation.Target target) {}
+
+    /**
+     * Distinguishes confirmed range changes from pointer capture. A gesture can generate several range
+     * updates before it ends.
+     */
+    public enum Kind {
+        /**
+         * Confirmed change to a plain model through this bar. An observable model supplies its own
+         * authoritative change notifications.
+         */
+        RANGE,
+        /**
+         * Thumb captured. The bar now owns the pointer gesture.
+         */
+        DRAG_STARTED,
+        /**
+         * Pointer released. The current range includes all applied movement.
+         */
+        DRAG_FINISHED,
+        /**
+         * Capture lost. Movement already applied is retained.
+         */
+        DRAG_CANCELLED
+    }
+
+    /**
+     * Transition through a bar. Observable models publish their own ranges.
+     *
+     * @param target bar identity or null before attachment
+     * @param axis direction
+     * @param kind milestone
+     * @param before prior range
+     * @param after actual range
+     * @param cause origin
+     */
+    public record Change(Observation.Target target, Axis axis, Kind kind, Range before, Range after,
+                         Observation.Cause cause) {}
+
+    /**
+     * Chooses track and thumb glyphs. The shared semantic background is resolved by the theme.
+     */
+    public enum Style {
+        /**
+         * Single and heavy rules. The heavy stroke identifies the movable portion.
+         */
+        LINE,
+        /**
+         * Shaded track with solid thumb. The thumb contrasts with the lighter track texture.
+         */
+        BLOCK,
+        /**
+         * Original track and thumb. The original repertoire supplies the track and thumb symbols.
+         */
+        LEGACY
+    }
+
+    final ControlEvents events = new ControlEvents();
+    private Delivery.Signal<Change> changes;
+    private Style style = Style.LINE;
+    private boolean modern;
+    private boolean conceal = true;
     private final Axis axis;
     private final Model model;
     private int length;
@@ -127,6 +219,75 @@ public class ScrollBar implements View {
     public ScrollBar(Axis axis, Model model) {
         this.axis = Objects.requireNonNull(axis);
         this.model = Objects.requireNonNull(model);
+    }
+
+    /**
+     * Observes gestures and confirmed moves through this bar for plain models.
+     * Subscribe to ObservableModel.observeRange for shared model changes.
+     *
+     * @param listener owner-thread callback without replay
+     * @return scoped removal handle
+     */
+    public Observation.Subscription observe(java.util.function.Consumer<Change> listener) {
+        if (changes == null) {
+            changes = events.signal();
+        }
+        return changes.subscribe(listener);
+    }
+
+    /**
+     * Reads the authoritative model without moving the thumb. Linked bars can observe the same range
+     * through their shared model.
+     *
+     * @return current range from the model
+     */
+    public Range range() {
+        return model.range();
+    }
+
+    /**
+     * Sets track presentation. The allocation remains stable when hidden.
+     *
+     * @param style requested track
+     * @param conceal hide the modern track when the content fits
+     */
+    public void presentation(Style style, boolean conceal) {
+        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        try {
+            if (this.style != Objects.requireNonNull(style) || this.conceal != conceal) {
+                cancelPress();
+                this.style = style;
+                this.conceal = conceal;
+                invalidate.run();
+            }
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    void presentation(boolean modern) {
+        if (this.modern != modern) {
+            cancelPress();
+            this.modern = modern;
+        }
+    }
+
+    private boolean decorated() {
+        return modern && style != Style.LEGACY;
+    }
+
+    private int inset() {
+        return decorated() && length >= 4 ? 1 : 0;
+    }
+
+    private int trackLength() {
+        return length - 2 * inset();
+    }
+
+    private void emit(Kind kind, Range before, Range after) {
+        if (changes != null && changes.active()) {
+            changes.emit(new Change(events.target(), axis, kind, before, after, events.cause()));
+        }
     }
 
     /**
@@ -158,8 +319,10 @@ public class ScrollBar implements View {
     public void update(Rect box) {
         int next = axis == Axis.VERTICAL ? box.height() : box.width();
         if (length != next) {
-            grab = -1;
+            cancelPress();
             length = next;
+        } else if (grab >= 0 && model.range().maximum() == 0) {
+            cancelPress();
         }
     }
 
@@ -173,6 +336,23 @@ public class ScrollBar implements View {
         return model.range().maximum() > 0;
     }
 
+    // The track owns the entire surface. A thumb changes only the glyph and foreground.
+    record TrackInk(Ink rail, Ink thumb) {
+        Ink cell(boolean selected) {
+            return selected ? thumb : rail;
+        }
+    }
+
+    static TrackInk inks(Theme theme, Theme.Style parent, boolean legacy, boolean disabled, boolean focused) {
+        Set<String> states = disabled ? Set.of("disabled") : Set.of();
+        var rail = theme.resolve(new Theme.Node("surface", "", legacy ? "track" : "track scrollTrack", states), parent);
+        var handle = theme.resolve(new Theme.Node("surface", "", legacy ? "thumb" : "thumb scrollThumb",
+                focused && !disabled ? Set.of("focus") : states), parent);
+        // Reverse video would exchange the shared background with the foreground.
+        return new TrackInk(new Ink(rail.foreground(), rail.fill(), rail.attributes() & ~4, rail.disabled()),
+                new Ink(handle.foreground(), rail.fill(), handle.attributes() & ~4, handle.disabled()));
+    }
+
     static int thumbSize(int length, int page, int total) {
         if (length == 0 || total <= page) {
             return length;
@@ -182,6 +362,24 @@ public class ScrollBar implements View {
 
     static int thumbStart(int travel, int position, int maximum) {
         return maximum == 0 ? 0 : (int) Math.round((double) position * travel / maximum);
+    }
+
+    static String glyph(org.egothor.savrita.render.GlyphSet set, org.egothor.savrita.terminal.Screen.Profile profile,
+                        boolean horizontal, int cell, int start, int end) {
+        if (set.legacy()) {
+            return glyph(profile.ascii(), cell, start, end);
+        }
+        if (cell < start || cell >= end) {
+            return set.glyph(horizontal ? Role.TRACK_HORIZONTAL : Role.TRACK_VERTICAL, profile);
+        }
+        return set.glyph(horizontal ? Role.THUMB_HORIZONTAL : Role.THUMB_VERTICAL, profile);
+    }
+
+    static String endpoint(org.egothor.savrita.render.GlyphSet set,
+                           org.egothor.savrita.terminal.Screen.Profile profile, boolean horizontal, boolean last) {
+        Role first = horizontal ? Role.LEFT : Role.UP;
+        Role end = horizontal ? Role.RIGHT : Role.DOWN;
+        return set.glyph(last ? end : first, profile);
     }
 
     static String glyph(boolean ascii, int cell, int start, int end) {
@@ -195,7 +393,8 @@ public class ScrollBar implements View {
     }
 
     private int size(Range range) {
-        return range.maximum() == 0 ? length : thumbSize(length, range.page(), range.total());
+        int span = trackLength();
+        return range.maximum() == 0 ? span : thumbSize(span, range.page(), range.total());
     }
 
     private boolean move(Range range, long position) {
@@ -205,6 +404,12 @@ public class ScrollBar implements View {
         }
         model.position(next);
         invalidate.run();
+        if (changes != null && changes.active() && !(model instanceof ObservableModel)) {
+            Range actual = model.range();
+            if (!range.equals(actual)) {
+                emit(Kind.RANGE, range, actual);
+            }
+        }
         return true;
     }
 
@@ -216,6 +421,15 @@ public class ScrollBar implements View {
      */
     @Override
     public boolean handle(Input input) {
+        var prior = events.begin(Observation.Cause.KEYBOARD);
+        try {
+            return keyboard(input);
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private boolean keyboard(Input input) {
         Range range = model.range();
         long offset = range.position();
         return switch (input.key()) {
@@ -238,16 +452,31 @@ public class ScrollBar implements View {
      */
     @Override
     public boolean hit(int row, int column) {
-        grab = -1;
+        var prior = events.begin(Observation.Cause.POINTER);
+        try {
+            return pointer(row, column);
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private boolean pointer(int row, int column) {
+        cancelPress();
         int cell = axis == Axis.VERTICAL ? row : column;
         Range range = model.range();
         if (cell < 0 || cell >= length || length < 2 || range.maximum() == 0) {
             return false;
         }
+        if (inset() > 0 && (cell == 0 || cell == length - 1)) {
+            move(range, (long) range.position() + (cell == 0 ? -1 : 1));
+            return true;
+        }
+        cell -= inset();
         int size = size(range);
-        int start = thumbStart(length - size, range.position(), range.maximum());
+        int start = thumbStart(trackLength() - size, range.position(), range.maximum());
         if (cell >= start && cell < start + size) {
             grab = cell - start;
+            emit(Kind.DRAG_STARTED, range, range);
         } else {
             seek(range, cell - size / 2);
         }
@@ -255,7 +484,7 @@ public class ScrollBar implements View {
     }
 
     private void seek(Range range, int cell) {
-        int travel = length - size(range);
+        int travel = trackLength() - size(range);
         if (travel > 0) {
             move(range, Math.round((double) Math.clamp(cell, 0, travel) * range.maximum() / travel));
         }
@@ -270,8 +499,13 @@ public class ScrollBar implements View {
     @Override
     public void drag(int row, int column) {
         if (grab >= 0) {
-            int cell = axis == Axis.VERTICAL ? row : column;
-            seek(model.range(), cell - grab);
+            var prior = events.begin(Observation.Cause.POINTER);
+            try {
+                int cell = axis == Axis.VERTICAL ? row : column;
+                seek(model.range(), cell - grab - inset());
+            } finally {
+                events.end(prior);
+            }
         }
     }
 
@@ -281,7 +515,83 @@ public class ScrollBar implements View {
      */
     @Override
     public void blur() {
+        cancelPress();
+    }
+
+    /**
+     * Routes a pointer press through the scrollbar hit test. A track or arrow action can move the model
+     * without capturing the pointer.
+     *
+     * @param row row relative to the bar
+     * @param column column relative to the bar
+     * @return whether the thumb captured the press
+     */
+    @Override public boolean press(int row, int column) {
+        hit(row, column);
+        return grab >= 0;
+    }
+
+    /**
+     * Ends an active thumb gesture and reports DRAG_FINISHED. Release coordinates do not change the last
+     * applied position.
+     *
+     * @param row release row relative to the bar
+     * @param column release column relative to the bar
+     */
+    @Override public void release(int row, int column) {
+        finish(Kind.DRAG_FINISHED);
+    }
+
+    /**
+     * Completes a captured drag outside the track. Without capture there is no notification.
+     */
+    @Override public void releaseOutside() {
+        finish(Kind.DRAG_FINISHED);
+    }
+
+    /**
+     * Drops active capture and reports DRAG_CANCELLED. Previously applied movement is retained and repeated
+     * cancellation has no effect.
+     */
+    @Override public void cancelPress() {
+        finish(Kind.DRAG_CANCELLED);
+    }
+
+    private void finish(Kind kind) {
+        if (grab >= 0) {
+            var prior = events.begin(kind == Kind.DRAG_FINISHED ? Observation.Cause.POINTER : Observation.Cause.LIFECYCLE);
+            try {
+                grab = -1;
+                if (changes != null && changes.active()) {
+                    Range range = model.range();
+                    emit(kind, range, range);
+                }
+            } finally {
+                events.end(prior);
+            }
+        }
+    }
+
+    /**
+     * Releases standalone registrations and clears capture. Closing the bar leaves the shared model intact.
+     */
+    @Override public void close() {
         grab = -1;
+        events.detach();
+    }
+
+    private String mark(Canvas canvas, int cell, int start, int end, boolean thumb) {
+        if (style == Style.LEGACY || canvas.legacy()) {
+            return glyph(canvas.ascii(), cell, start, end);
+        }
+        if (inset() > 0 && (cell == 0 || cell == length - 1)) {
+            return canvas.glyph(cell == 0 ? axis == Axis.VERTICAL ? Role.UP : Role.LEFT
+                    : axis == Axis.VERTICAL ? Role.DOWN : Role.RIGHT);
+        }
+        if (style == Style.BLOCK) {
+            return canvas.glyph(thumb ? Role.GAUGE_FILL : Role.GAUGE_TRACK);
+        }
+        return canvas.track(axis == Axis.HORIZONTAL, cell, start, end);
     }
 
     /**
@@ -292,15 +602,18 @@ public class ScrollBar implements View {
     @Override
     public void paint(Canvas canvas) {
         Range range = model.range();
+        if (decorated() && conceal && range.maximum() == 0) {
+            return;
+        }
         int size = size(range);
-        int start = thumbStart(length - size, range.position(), range.maximum());
+        int start = inset() + thumbStart(trackLength() - size, range.position(), range.maximum());
+        TrackInk inks = canvas.scrollInk();
         for (int cell = 0; cell < length; cell++) {
             int y = axis == Axis.VERTICAL ? cell : 0;
             int x = axis == Axis.HORIZONTAL ? cell : 0;
             if (canvas.visible(y, x, 1)) {
                 boolean thumb = cell >= start && cell < start + size;
-                String state = thumb && canvas.focused() ? "focus" : "";
-                canvas.strip(y, x, 1, thumb ? "thumb" : "track", state).text(0, glyph(canvas.ascii(), cell, start, start + size));
+                canvas.scrollCell(y, x, mark(canvas, cell, start, start + size, thumb), inks.cell(thumb));
             }
         }
     }

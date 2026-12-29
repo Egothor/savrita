@@ -4,6 +4,7 @@
 
 # Local workspace and review records
 /INBOX/
+/OUTBOX/
 /.agents/
 /.aws/
 /.codex/

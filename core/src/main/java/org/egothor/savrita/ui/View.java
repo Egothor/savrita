@@ -39,6 +39,7 @@ import org.egothor.savrita.layout.Layout;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen.Input;
@@ -305,13 +306,88 @@ public interface View extends AutoCloseable {
         }
 
         /**
+         * Reports the effective disabled state of this surface.
+         *
+         * @return true for a disabled surface
+         */
+        public boolean disabled() {
+            return style.disabled();
+        }
+
+        /**
          * Chooses a horizontal line glyph.
          *
          * @return single-cell horizontal rule glyph for this profile
          * @throws IllegalStateException outside painting
          */
         public String rule() {
-            return ascii() ? "-" : "─";
+            return glyph(GlyphSet.Role.SEPARATOR);
+        }
+
+        /**
+         * Resolves a semantic decoration without changing text measurement.
+         *
+         * @param role requested slot
+         * @return one logical cell
+         * @throws IllegalStateException outside painting
+         * @throws NullPointerException for a null role
+         */
+        public String glyph(GlyphSet.Role role) {
+            if (frame == null || owner != null && owner.frame == null) {
+                throw new IllegalStateException("Canvas expired");
+            }
+            return frame.glyph(role);
+        }
+
+        void repeat(int row, int column, int width, String glyph) {
+            frame.repeat(box.below(row).top(1).split(column)[1].split(width)[0], glyph, ink);
+        }
+
+        ScrollBar.TrackInk scrollInk() {
+            return ScrollBar.inks(theme, style, legacy(), disabled(), focused);
+        }
+
+        void scrollCell(int row, int column, String glyph, Ink style) {
+            frame.text(box.below(row).top(1), column, glyph, style);
+        }
+
+        String track(boolean horizontal, int cell, int start, int end) {
+            return ScrollBar.glyph(frame.glyphs(), frame.profile(), horizontal, cell, start, end);
+        }
+
+        Canvas below(int rows) {
+            Canvas target = new Canvas(frame, box.below(rows), theme, style, focused, defaultButton, clippedLeft);
+            target.owner = owner == null ? this : owner;
+            return target;
+        }
+
+        boolean detailed() {
+            return !legacy() && !asciiGlyphs() && !basicGlyphs();
+        }
+
+        int plotWidth() {
+            return Math.min(box.width(), frame.profile().columns());
+        }
+
+        int plotHeight() {
+            return Math.min(box.height(), frame.profile().rows());
+        }
+
+        boolean legacy() {
+            return frame.glyphs().legacy();
+        }
+
+        boolean monochrome() {
+            return frame.profile().palette() == org.egothor.savrita.render.Palette.MONO
+                    || frame.profile().palette() == org.egothor.savrita.render.Palette.UNKNOWN;
+        }
+
+        boolean asciiGlyphs() {
+            return frame.glyphs().ascii(frame.profile());
+        }
+
+        boolean basicGlyphs() {
+            return frame.glyphs().basic();
         }
 
         /**
@@ -371,7 +447,7 @@ public interface View extends AutoCloseable {
          * @param row row relative to the content origin
          * @param column first relative column
          * @param width maximum width
-         * @param role theme class
+         * @param role theme class, joined by the internal part class for nonempty roles up to 123 characters
          * @param state transient state or empty string
          * @return clipped row target
          * @throws IllegalArgumentException for an invalid theme selector
@@ -380,6 +456,13 @@ public interface View extends AutoCloseable {
          */
         public Canvas strip(int row, int column, int width, String role, String state) {
             return styledArea(box.below(row).top(1).split(column)[1].split(width)[0], role, state, false);
+        }
+
+        Canvas display(int row, int column, int width, String role) {
+            if (disabled() && !legacy()) {
+                return strip(row, column, width, "displayLabel", "disabled");
+            }
+            return strip(row, column, width, role, "");
         }
 
         /**
@@ -404,8 +487,10 @@ public interface View extends AutoCloseable {
             if (frame == null || owner != null && owner.frame == null) {
                 throw new IllegalStateException("Canvas expired");
             }
-            Theme.Style resolved = theme.resolve(new Theme.Node("surface", "", role,
-                    state.isEmpty() ? Set.of() : Set.of(state)), style);
+            // Keep role selectors distinct from a leaf whose implicit class is its ID.
+            String classes = role.isEmpty() || role.length() > 123 ? role : role + " part";
+            Theme.Style resolved = theme.resolve(new Theme.Node("surface", "", classes,
+                    state.isEmpty() ? Set.of() : Set.of(state.split(" "))), style);
             if ((clear || !resolved.textBackground()) && frame.visible(area)) {
                 frame.fill(area, Surface.ink(resolved));
             }
@@ -416,11 +501,21 @@ public interface View extends AutoCloseable {
 
         Canvas menuInterior() {
             Theme.Style outline = new Theme.Style(style.foreground(), style.background(), style.fill(),
-                    style.attributes(), 0, style.separation(), style.gap(), true, style.foreground());
+                    style.attributes(), 0, style.separation(), style.gap(), true,
+                    legacy() || style.borderColor() < 0 ? style.foreground() : style.borderColor());
             Surface.paintBorder(frame, box, outline, Surface.Border.PLAIN);
             Canvas target = new Canvas(frame, Surface.content(box, outline), theme, style, focused, defaultButton, 0);
             target.owner = owner == null ? this : owner;
             return target;
+        }
+
+        void caret(int row, int column) {
+            if (frame == null || owner != null && owner.frame == null) {
+                throw new IllegalStateException("Canvas expired");
+            }
+            if (focused && row >= 0 && row < box.height()) {
+                frame.invert(box.below(row), column);
+            }
         }
 
         // Preserve the entry's disabled styling and emphasize only the active key.
@@ -433,7 +528,12 @@ public interface View extends AutoCloseable {
             } else {
                 text(0, 1, hint);
             }
-            text(0, cells + 1, " " + label);
+            if (legacy()) {
+                text(0, cells + 1, " " + label);
+            } else {
+                strip(0, cells + 1, Math.max(0, box.width() - cells - 1), "shortcutCaption", enabled ? "" : "disabled")
+                        .text(0, " " + label);
+            }
         }
 
         boolean shadowed() {
@@ -446,26 +546,34 @@ public interface View extends AutoCloseable {
         }
 
         boolean buttonShadow(int row, int offset, int width) {
-            if (row + 1 < box.height() && offset + width < box.width() && color()) {
-                Theme.Style shadow = theme.resolve(new Theme.Node("surface", "", "shadow buttonShadow", Set.of()), style);
-                // Decorative half blocks need less contrast than button text.
-                Ink edge = new Ink(shadow.fill(), style.fill(), 0, true);
-                Rect below = box.below(row + 1).top(1);
-                int right = offset + width;
-                if (!visible(row, right, 1) || !visible(row + 1, offset + 1, width)) {
-                    return false;
+            int right = offset + width;
+            if (right >= box.width() || legacy() && (!color() || row + 1 >= box.height())) {
+                return false;
+            }
+            boolean belowFace = row + 1 < box.height();
+            if (legacy() && (!visible(row, right, 1) || !visible(row + 1, offset + 1, width))) {
+                return false;
+            }
+            Rect below = box.below(row + 1).top(1);
+            if (!color()) {
+                frame.text(box.below(row).top(1), right, "|", ink);
+                if (belowFace) {
+                    frame.text(below, offset + 1, "_".repeat(width), ink);
                 }
-                if (ascii()) {
-                    frame.text(box.below(row).top(1), right, "|", edge);
-                    frame.fill(below.split(offset + 1)[1].split(width)[0], Surface.ink(shadow));
-                    return true;
-                }
-                frame.text(box.below(row).top(1), right, "▖", edge);
-                frame.text(below, offset + 1, "▀".repeat(width - 1), edge);
-                frame.text(below, right, "▘", edge);
                 return true;
             }
-            return false;
+            Theme.Style shadow = theme.resolve(new Theme.Node("surface", "", "shadow buttonShadow", Set.of()), style);
+            // Decorative half blocks need less contrast than button text.
+            Ink edge = new Ink(shadow.fill(), style.fill(), 0, true);
+            boolean simple = asciiGlyphs() || basicGlyphs();
+            frame.text(box.below(row).top(1), right, simple ? "|" : "▖", edge);
+            if (belowFace && simple) {
+                frame.fill(below.split(offset + 1)[1].split(width)[0], Surface.ink(shadow));
+            } else if (belowFace) {
+                frame.text(below, offset + 1, "▀".repeat(width - 1), edge);
+                frame.text(below, right, "▘", edge);
+            }
+            return true;
         }
 
         // Fixed-width views retain the logical origin inside a horizontal scroll region.
@@ -478,6 +586,10 @@ public interface View extends AutoCloseable {
          *
          * @param text display text to draw on the first row
          */
+        void prefixText(String text, int width) {
+            frame.text(box.top(1).split(width)[0], -clippedLeft, text, ink);
+        }
+
         void label(String text) {
             text(0, -clippedLeft, text);
         }

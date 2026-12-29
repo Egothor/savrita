@@ -112,3 +112,14 @@ For a clock, define an accessible no-argument instance method returning `void` a
 The owner coalesces overdue ticks. Do not count callbacks as elapsed time. Read a clock when accurate time matters. A timer-only owner needs `Resources` but can omit Conflux if it has no shared keys. A timer-only window opens with `OwnerWindow.open(root, owner, resources)`.
 
 See the [workbench](../examples.md#workbench) for a shared settings snapshot and a periodic clock. The [live binding tests](../examples.md#livebindingstest) show cross-thread delivery, removal and cleanup.
+
+Live updates delivered to controls use the `BINDING` cause. The ordinary setter remains the single change boundary. Observing a field adds no requests or polling.
+
+## States, listeners and transitions
+
+A generated subscription or timer updates the application on the owner thread. The model supplies the subscription and its close handle. A timer callback can change a widget through its public API. Neither the clock nor repaint generates a widget event. Observe a changed value on the actual control.
+
+```mermaid
+stateDiagram-v2
+    Model --> Display : deliver current shared value / bound setter events if changed, no extra view event
+```

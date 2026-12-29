@@ -45,8 +45,30 @@ import org.egothor.savrita.terminal.Screen.Key;
  * Collects one line of input and displays the result of a synchronous action.
  * Use {@link Session#run(org.egothor.savrita.terminal.Screen, Form)} to present the form and let the session restore the terminal.
  */
-public final class Form {
-    private enum Focus { FIELD, BUTTON }
+public final class Form implements FormChanges {
+    /**
+     * Identifies the destination for input in the standalone form. Focus can move between editing and
+     * submission without changing the field value.
+     */
+    public enum Focus {
+        /**
+         * The single-line editor. Input is routed to the editor for changes to the draft value.
+         */
+        FIELD,
+        /**
+         * The action button. Activation requests submission through the form action.
+         */
+        BUTTON
+    }
+
+    /**
+     * A standalone form moved between its editor and action.
+     *
+     * @param previous prior destination
+     * @param current new destination
+     * @param cause origin of the transition
+     */
+    public record FocusChange(Focus previous, Focus current, Observation.Cause cause) {}
 
     private final String label;
     private final String button;
@@ -80,19 +102,99 @@ public final class Form {
      * @param input one event, with text limited to 128 UTF-16 units in total
      */
     public void handle(Input input) {
+        var prior = events.begin(Observation.Cause.KEYBOARD);
+        try {
+            Focus previous = focus;
+            route(input);
+            if (previous != focus && focusChanges != null && focusChanges.active()) {
+                focusChanges.emit(new FocusChange(previous, focus, events.cause()));
+            }
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private final ControlEvents events = new ControlEvents();
+    private final EditEvents edits = new EditEvents(events, editor, false);
+    private Delivery.Signal<FocusChange> focusChanges;
+    private Delivery.Signal<Observation.FormChange> changes;
+
+    /**
+     * Observes changes between editor and button focus, without initial replay.
+     * The event compares the previous and new focus targets. A repeated focus operation is silent. Close the
+     * registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer
+     * @return scoped removal handle
+     */
+    public Observation.Subscription observeFocus(java.util.function.Consumer<FocusChange> listener) {
+        if (focusChanges == null) {
+            focusChanges = events.signal();
+        }
+        return focusChanges.subscribe(listener);
+    }
+
+    /**
+     * Exposes ordinary text and caret changes. The form has no independent scroll position.
+     *
+     * @return shared editor capability for the lifetime of the form
+     */
+    public TextChanges textChanges() {
+        return edits.ordinary();
+    }
+
+    /**
+     * Observes refused edits and cleared warnings without exposing rejected input.
+     * The event carries safe validity and rejection flags. It excludes the rejected input and error text.
+     * Close the registration on the owner thread. Detachment retires it.
+     *
+     * @param listener owner-thread observer without replay
+     * @return scoped removal handle
+     */
+    public Observation.Subscription observeValidation(java.util.function.Consumer<Observation.Validation> listener) {
+        return edits.validation(listener);
+    }
+
+    @Override public Observation.Subscription observeForm(java.util.function.Consumer<Observation.FormChange> listener) {
+        if (changes == null) {
+            changes = events.signal();
+        }
+        return changes.subscribe(listener);
+    }
+
+    private void publish(Observation.FormKind kind) {
+        if (changes != null && changes.active()) {
+            changes.emit(new Observation.FormChange(this, kind, false, java.util.List.of(), events.cause()));
+        }
+    }
+
+    private void route(Input input) {
         switch (input.key()) {
             case NEXT, PREVIOUS, UP, DOWN -> focus = focus == Focus.FIELD ? Focus.BUTTON : Focus.FIELD;
             case ENTER -> {
                 if (focus == Focus.BUTTON) {
-                    status = Objects.requireNonNull(action.apply(editor.value));
+                    publish(Observation.FormKind.SUBMITTED);
+                    try {
+                        status = Objects.requireNonNull(action.apply(editor.value));
+                    } catch (RuntimeException failure) {
+                        publish(Observation.FormKind.FAILED);
+                        throw failure;
+                    }
                 } else {
                     focus = Focus.BUTTON;
                 }
             }
             case TEXT, BACKSPACE, DELETE, HOME, END, LEFT, RIGHT, PASTE_LIMIT -> {
                 if (focus == Focus.FIELD || input.key() == Key.PASTE_LIMIT) {
+                    var before = edits.before(0, 0);
+                    String previous = editor.value;
+                    String warning = editor.warning;
                     if (editor.edit(input)) {
                         status = editor.warning == null ? "Ready" : editor.warning;
+                        edits.after(before, !previous.equals(editor.value), 0, 0);
+                        if (editor.rejected() || !Objects.equals(warning, editor.warning)) {
+                            edits.validate(editor.warning != null, editor.rejected());
+                        }
                     }
                 }
             }
@@ -122,9 +224,9 @@ public final class Form {
         if (field) {
             frame.text(fieldRow, 0, " ".repeat(Math.min(fieldRow.width(), 4096)), true);
         }
-        Rect[] columns = fieldRow.split(label.length() + 3);
+        Rect[] columns = fieldRow.split(Editor.cells(label, frame.profile().ascii()) + 3);
         frame.text(columns[0], 0, (field ? ">" : " ") + label + ": ", field);
-        frame.text(columns[1], 0, editor.tail(columns[1].width()), field);
+        editor.paintForm(frame, columns[1], field);
         frame.text(box.below(2).top(1), 0, (field ? " " : ">") + "[" + button + "]", !field);
         frame.text(box.below(3).top(1), 0, status, false);
     }

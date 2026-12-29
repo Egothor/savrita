@@ -8,9 +8,50 @@ plugins {
     id 'base'
 }
 
+// Read the checked-in default even for releases so a missing or invalid file fails closed.
+def versionFile = layout.projectDirectory.file('VERSION')
+def contents = providers.fileContents(versionFile).asText
+if (!contents.present) {
+    throw new GradleException('Missing root VERSION file')
+}
+def number = '(?:0|[1-9][0-9]*)'
+def triplet = "${number}\\.${number}\\.${number}"
+def defaultVersion = contents.get().replaceFirst(/\r?\n\z/, '')
+if (!(defaultVersion ==~ /(?:${triplet})(?:-SNAPSHOT)?/)) {
+    throw new GradleException('VERSION must contain one MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-SNAPSHOT')
+}
+def release = providers.gradleProperty('releaseVersion')
+def effectiveVersion = release.getOrElse(defaultVersion)
+if (release.present && !(effectiveVersion ==~ triplet)) {
+    throw new GradleException('releaseVersion must be MAJOR.MINOR.PATCH without leading zeros or suffixes')
+}
+if (release.present && !defaultVersion.endsWith('-SNAPSHOT') && defaultVersion != effectiveVersion) {
+    throw new GradleException('releaseVersion conflicts with the release in VERSION')
+}
+def tag = providers.gradleProperty('releaseTag')
+if (tag.present && (!release.present || tag.get() != "release@${effectiveVersion}")) {
+    throw new GradleException('releaseTag requires a matching explicit releaseVersion')
+}
+if (providers.gradleProperty('version').isPresent()) {
+    throw new GradleException('Use VERSION or -PreleaseVersion instead of -Pversion')
+}
+
+tasks.register('printVersion') {
+    description = 'Print the effective Savrita build version for local consumers.'
+    doLast { println effectiveVersion }
+}
+
 allprojects {
     group = 'org.egothor'
-    version = providers.gradleProperty('releaseVersion').getOrElse('0.9.0')
+    version = effectiveVersion
+
+    tasks.withType(Jar).configureEach {
+        manifest {
+            attributes('Implementation-Title': project == rootProject ? 'savrita-processor' : "savrita-${project.name}",
+                       'Implementation-Version': project.version.toString(),
+                       'Implementation-Vendor': 'Leo Galambos')
+        }
+    }
 }
 
 subprojects {
@@ -75,7 +116,6 @@ tasks.register('compileSavritaProcessor', JavaCompile) {
 tasks.register('processorJar', Jar) {
     archiveBaseName = 'savrita-processor'
     destinationDirectory = layout.buildDirectory.dir('libs')
-    archiveVersion = project(':core').version.toString()
     dependsOn 'compileSavritaProcessor'
     from(processorClasses) {
         include '**/*.class'
