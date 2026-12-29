@@ -84,6 +84,7 @@ final class KeyDecoder {
             case SS3 -> {
                 state = State.KEY;
                 yield switch (c) {
+                    case 'P' -> FunctionKey.F1.input();
                     case 'Q' -> FunctionKey.F2.input();
                     case 'R' -> FunctionKey.F3.input();
                     case 'S' -> FunctionKey.F4.input();
@@ -180,6 +181,7 @@ final class KeyDecoder {
             return mnemonic(Integer.parseInt(alt.group(1) == null ? alt.group(2) : alt.group(1)));
         }
         return switch (buffer.toString()) {
+            case "1;1P", "11~" -> FunctionKey.F1.input();
             case "1;1Q" -> FunctionKey.F2.input();
             case "1;1R" -> FunctionKey.F3.input();
             case "1;1S" -> FunctionKey.F4.input();

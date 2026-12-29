@@ -84,6 +84,9 @@ class KeyDecoderTest {
 
     @Test
     void acceptsAltEncodingsAndFunctionKeyFallbacksWithoutConsumingText() {
+        for (String sequence : new String[]{"\033h", "\033OP", "\033[11~", "\033[1;1P"}) {
+            assertEquals(new Input(MNEMONIC, "h"), feed(sequence));
+        }
         for (String sequence : new String[]{"\033s", "\033S", "\033[115;3u", "\033[27;3;115~", "\033OQ", "\033[12~"}) {
             assertEquals(new Input(MNEMONIC, "s"), feed(sequence));
         }

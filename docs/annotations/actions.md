@@ -85,6 +85,7 @@ A focused control can consume Enter before a window's default command. A default
 
 | Function key | Mnemonic | Role |
 | --- | --- | --- |
+| F1 | Alt+H | Assignable |
 | F2 | Alt+S | Assignable |
 | F3 | Alt+I | Assignable |
 | F4 | Alt+W | Assignable, subject to window routing |

@@ -97,7 +97,8 @@ final class Presentation {
             .tab:disabled { background-color: #6c7d80; color: #e9eeee }
             .status { background-color: #003f78; color: #ffffff }
             .footer { background-color: #cccccc; color: #000000 }
-            .shortcut { background-color: #cccccc; color: #0000aa; font-weight: bold }
+            .shortcut { background-color: #cccccc; color: #000000; font-weight: normal }
+            .shortcutKey { color: #990000; font-weight: bold }
             .shortcut:disabled { color: #666666; dim: false; font-weight: normal }
             .clock { color: #001a69; background-color: #cccccc }
             .record:focus { background-color: #00b3ac; color: #000000; reverse: false }
@@ -143,7 +144,8 @@ final class Presentation {
             .day:selected { color: #ffffff; background-color: #17668a }
             .logo { color: #17668a; font-weight: bold }
             .clock { color: #ffe39c; background-color: #203d60; font-weight: bold }
-            .shortcut { color: #a7f6e2; background-color: #203d60; font-weight: bold }
+            .shortcut { color: #e4ecfc; background-color: #203d60; font-weight: normal }
+            .shortcutKey { color: #ffcc62; font-weight: bold }
             .shortcut:disabled { color: #8b9bb1; dim: true; font-weight: normal }
             .button { background-color: #17668a; color: #ffffff; font-weight: bold }
             .button:focus { background-extent: box; background-color: #ffcc62; color: #162640 }

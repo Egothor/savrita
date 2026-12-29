@@ -423,6 +423,19 @@ public interface View extends AutoCloseable {
             return target;
         }
 
+        // Preserve the entry's disabled styling and emphasize only the active key.
+        void shortcut(String hint, String label, boolean enabled) {
+            text(0, !enabled && !color() ? "-" : " ");
+            int cells = Editor.cells(hint, ascii());
+            if (enabled) {
+                Theme.Style key = theme.resolve(new Theme.Node("surface", "", "shortcutKey", Set.of()), style);
+                frame.text(box, 1, hint, new Ink(key.foreground(), key.fill(), key.attributes() | 1));
+            } else {
+                text(0, 1, hint);
+            }
+            text(0, cells + 1, " " + label);
+        }
+
         boolean shadowed() {
             return style.shadow();
         }

@@ -24,13 +24,13 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 | Ctrl+Q, Ctrl+C, Ctrl+D, end of input | Session `QUIT` |
 | Terminal resize signal | Session `RESIZE` |
 
-F2 through F10 generate the same mnemonic events as Alt plus the letters below. Applications receive the letter and cannot distinguish the two physical shortcuts.
+F1 through F10 generate the same mnemonic events as Alt plus the letters below. Applications receive the letter and cannot distinguish the two physical shortcuts.
 
-| Key | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Letter | s | i | w | m | r | x | a | c | d |
+| Key | F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Letter | h | s | i | w | m | r | x | a | c | d |
 
-F1 has no mapping. Window management can consume W, M, R, X and Z. An open context menu handles C as dismissal. See [window controls](widgets/window.md) for the applicable conditions.
+Window management can consume W, M, R, X and Z. An open context menu handles C as dismissal. See [window controls](widgets/window.md) for the applicable conditions.
 
 ## Bind a command and test Enter
 

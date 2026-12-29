@@ -264,8 +264,7 @@ public final class Controls {
                     }
                     boolean enabled = item.enabled();
                     View.Canvas line = canvas.strip(0, offset, length, "shortcut", enabled ? "" : "disabled");
-                    String prefix = !enabled && !canvas.color() ? "-" : " ";
-                    line.text(0, prefix + items.get(item) + " " + item.label());
+                    line.shortcut(items.get(item), item.label(), enabled);
                     offset += length;
                 }
             }
@@ -285,6 +284,17 @@ public final class Controls {
                 return false;
             }
         };
+    }
+
+    /**
+     * Creates a status bar with typed shortcuts, text and optional menus.
+     *
+     * @param layout initial left and right groups
+     * @return configurable status bar
+     * @throws NullPointerException for a null layout
+     */
+    public static StatusBar statusBar(StatusBar.Layout layout) {
+        return new StatusBar(layout);
     }
 
     /** Direction in which a command bar arranges its faces. */
@@ -2215,6 +2225,10 @@ public final class Controls {
             reveal();
             invalidate.run();
             return this;
+        }
+
+        String label() {
+            return label;
         }
 
         Menu child() {

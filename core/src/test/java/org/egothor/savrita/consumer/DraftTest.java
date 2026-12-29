@@ -63,7 +63,7 @@ class DraftTest {
 
     @Test
     void enumSelectionUsesCommittedIndices() {
-        assertEquals(Set.of(FunctionKey.F2), Draft.selected(FunctionKey.values(), Set.of(0)));
+        assertEquals(Set.of(FunctionKey.F1), Draft.selected(FunctionKey.values(), Set.of(0)));
         assertTrue(Draft.selected(FunctionKey.values(), Set.of()).isEmpty());
         assertThrows(IndexOutOfBoundsException.class, () -> Draft.selected(FunctionKey.values(), Set.of(-1)));
         assertThrows(IllegalArgumentException.class, () -> new FieldError("name", ""));

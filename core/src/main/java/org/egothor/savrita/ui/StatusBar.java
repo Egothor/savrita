@@ -1,0 +1,459 @@
+/*
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * BSD 3-Clause License
+ *
+ * Copyright (c) 2026, Leo Galambos
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package org.egothor.savrita.ui;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.terminal.FunctionKey;
+import org.egothor.savrita.terminal.Screen;
+
+/**
+ * A single-row status bar with left and right groups. The bar is not a keyboard
+ * traversal stop. Its shortcuts and pointer targets share the same actions.
+ * Configure it on the UI owner thread.
+ */
+public final class StatusBar implements View {
+    /** One independently identifiable element in a status layout. */
+    public sealed interface Item permits Action, Text, Popup {
+        /** Identifies this element across layout changes.
+         * @return unique identifier within the layout
+         */
+        String id();
+    }
+
+    /**
+     * A command with a function-key binding and live availability.
+     *
+     * @param key shortcut for the command
+     * @param command shared action
+     */
+    public record Action(FunctionKey key, Command command) implements Item {
+        /** Validates the shortcut and command. */
+        public Action {
+            checkKey(key);
+            Objects.requireNonNull(command);
+        }
+
+        /** @return the shared command ID */
+        @Override public String id() {
+            return command.id();
+        }
+    }
+
+    /**
+     * A single line of read-only text, sampled during updates.
+     *
+     * @param id unique element ID
+     * @param value supplier of up to 4,096 UTF-16 units
+     */
+    public record Text(String id, Supplier<String> value) implements Item {
+        /** Validates the identifier and supplier. */
+        public Text {
+            Controls.caption(id);
+            Objects.requireNonNull(value);
+        }
+    }
+
+    /**
+     * A shortcut that opens a fresh menu above the bar.
+     *
+     * @param id unique element ID
+     * @param key shortcut for opening the menu
+     * @param menu menu owned by this bar
+     * @param enabled availability predicate
+     */
+    public record Popup(String id, FunctionKey key, Controls.Menu menu, BooleanSupplier enabled) implements Item {
+        /** Validates the identifier, shortcut, menu and predicate. */
+        public Popup {
+            Controls.caption(id);
+            checkKey(key);
+            Objects.requireNonNull(menu);
+            Objects.requireNonNull(enabled);
+        }
+    }
+
+    private static void checkKey(FunctionKey key) {
+        if (key == FunctionKey.NONE || "mrx".indexOf(key.mnemonic()) >= 0) {
+            throw new IllegalArgumentException("Expected a nonreserved shortcut");
+        }
+    }
+
+    /**
+     * Immutable layout with up to 64 elements, ordered left to right within each group.
+     *
+     * @param left elements aligned to the left
+     * @param right elements aligned to the right
+     */
+    public record Layout(List<Item> left, List<Item> right) {
+        /** Copies both groups and rejects duplicate IDs, shortcuts and menu instances. */
+        public Layout {
+            left = List.copyOf(left);
+            right = List.copyOf(right);
+            if (left.size() + right.size() > 64) {
+                throw new IllegalArgumentException("Too many status items");
+            }
+            Set<String> ids = new HashSet<>();
+            Set<FunctionKey> keys = new HashSet<>();
+            Set<Controls.Menu> menus = new HashSet<>();
+            for (List<Item> group : List.of(left, right)) {
+                for (Item item : group) {
+                    if (!ids.add(item.id()) || item instanceof Action action && !keys.add(action.key())
+                            || item instanceof Popup popup && (!keys.add(popup.key()) || !menus.add(popup.menu()))) {
+                        throw new IllegalArgumentException("Duplicate status item or shortcut");
+                    }
+                }
+            }
+        }
+    }
+
+    /** Source of the current status line. */
+    public enum Mode {
+        /** The bar's own layout. */
+        NORMAL,
+        /** The active window's temporary layout. */
+        CONTEXTUAL
+    }
+
+    /**
+     * The effective layout and its source.
+     *
+     * @param mode normal or contextual presentation
+     * @param layout effective left and right groups
+     */
+    public record LineState(Mode mode, Layout layout) {}
+
+    /**
+     * A change of the complete line, independent of changes to its individual items.
+     *
+     * @param previous previous presentation, empty on the first update
+     * @param current new presentation
+     */
+    public record LineChange(Optional<LineState> previous, LineState current) {}
+
+    /** Changes reported to an item observer. */
+    public enum Kind {
+        /** An element appeared in the layout. */
+        ADDED,
+        /** The text or availability changed. */
+        CHANGED,
+        /** An element left the layout. */
+        REMOVED,
+        /** A command completed successfully. */
+        ACTIVATED,
+        /** A menu opened. */
+        MENU_OPENED,
+        /** A menu closed. */
+        MENU_CLOSED
+    }
+
+    /**
+     * A snapshot of one status element.
+     *
+     * @param text rendered caption or supplied text
+     * @param enabled whether the item is available
+     */
+    public record State(String text, boolean enabled) {}
+
+    /**
+     * An element notification, with absent snapshots for addition or removal.
+     *
+     * @param id stable element identifier
+     * @param kind change or interaction
+     * @param previous state before the event
+     * @param current state after the event
+     */
+    public record Event(String id, Kind kind, Optional<State> previous, Optional<State> current) {}
+
+    private record Slot(Item item, State state, int column, int width) {}
+
+    private final List<Consumer<Event>> itemListeners = new ArrayList<>();
+    private final List<Consumer<LineChange>> lineListeners = new ArrayList<>();
+    private LineState line;
+    private Layout normal;
+    private Layout context;
+    private Map<String, State> states = Map.of();
+    private List<Slot> slots = List.of();
+    private Runnable invalidate = () -> {};
+    private BiPredicate<Controls.Menu, Integer> openMenu;
+    private Popup opened;
+
+    /**
+     * Creates a status bar with a normal layout.
+     *
+     * @param layout initial layout
+     */
+    public StatusBar(Layout layout) {
+        normal = Objects.requireNonNull(layout);
+    }
+
+    /**
+     * Changes the normal layout. A window override temporarily takes precedence.
+     *
+     * @param layout replacement layout
+     */
+    public void layout(Layout layout) {
+        normal = Objects.requireNonNull(layout);
+        invalidate.run();
+    }
+
+    void context(Layout layout) {
+        context = layout;
+    }
+
+    /**
+     * Observes the first presentation and subsequent changes of mode or layout.
+     * Text ticks and command availability are reported only to item observers.
+     *
+     * @param listener callback registered at most once
+     */
+    public void addLineListener(Consumer<LineChange> listener) {
+        Objects.requireNonNull(listener);
+        if (!lineListeners.contains(listener)) {
+            lineListeners.add(listener);
+        }
+    }
+
+    /**
+     * Stops observing changes of the complete line.
+     *
+     * @param listener callback to remove
+     */
+    public void removeLineListener(Consumer<LineChange> listener) {
+        lineListeners.remove(listener);
+    }
+
+    /**
+     * Observes individual elements on the UI thread, in registration order.
+     *
+     * @param listener callback registered at most once
+     */
+    public void addItemListener(Consumer<Event> listener) {
+        Objects.requireNonNull(listener);
+        if (!itemListeners.contains(listener)) {
+            itemListeners.add(listener);
+        }
+    }
+
+    /**
+     * Stops observing this bar.
+     *
+     * @param listener callback to remove
+     */
+    public void removeItemListener(Consumer<Event> listener) {
+        itemListeners.remove(listener);
+    }
+
+    private void emit(String id, Kind kind, State previous, State current) {
+        if (!itemListeners.isEmpty()) {
+            Event event = new Event(id, kind, Optional.ofNullable(previous), Optional.ofNullable(current));
+            for (Consumer<Event> listener : List.copyOf(itemListeners)) {
+                listener.accept(event);
+            }
+        }
+    }
+
+    @Override public boolean focusable() {
+        return false;
+    }
+
+    @Override public void attached(Runnable invalidate) {
+        this.invalidate = Objects.requireNonNull(invalidate);
+    }
+
+    void attachPopup(BiPredicate<Controls.Menu, Integer> callback) {
+        openMenu = callback;
+    }
+
+    private static State sample(Item item) {
+        return switch (item) {
+            case Text text -> {
+                String value = Objects.requireNonNull(text.value().get());
+                if (value.length() > 4096) {
+                    throw new IllegalArgumentException("Status text too long");
+                }
+                yield new State(value, true);
+            }
+            case Action action -> new State(action.key().name() + " " + action.command().label(),
+                    action.command().enabled());
+            case Popup popup -> new State(popup.key().name() + " " + popup.menu().label(), popup.enabled().getAsBoolean());
+        };
+    }
+
+    @Override public void update(Rect box) {
+        Layout layout = context == null ? normal : context;
+        Map<String, State> next = new LinkedHashMap<>();
+        for (List<Item> group : List.of(layout.left(), layout.right())) {
+            for (Item item : group) {
+                next.put(item.id(), sample(item));
+            }
+        }
+        List<Slot> visible = new ArrayList<>();
+        int right = box.width();
+        for (Item item : layout.right().reversed()) {
+            State state = next.get(item.id());
+            int width = width(item, state);
+            if (width > right) {
+                break;
+            }
+            right -= width;
+            visible.add(new Slot(item, state, right, width));
+        }
+        int column = 0;
+        for (Item item : layout.left()) {
+            State state = next.get(item.id());
+            int width = width(item, state);
+            if (column + width > right) {
+                if (item instanceof Text && column < right) {
+                    visible.add(new Slot(item, state, column, right - column));
+                }
+                break;
+            }
+            visible.add(new Slot(item, state, column, width));
+            column += width;
+        }
+        if (opened != null && visible.stream().noneMatch(slot -> slot.item() == opened && slot.state().enabled())) {
+            opened.menu().blur();
+        }
+        slots = List.copyOf(visible);
+        Map<String, State> previous = states;
+        states = next;
+        LineState current = new LineState(context == null ? Mode.NORMAL : Mode.CONTEXTUAL, layout);
+        if (!current.equals(line)) {
+            LineState old = line;
+            line = current;
+            if (!lineListeners.isEmpty()) {
+                LineChange change = new LineChange(Optional.ofNullable(old), current);
+                for (Consumer<LineChange> listener : List.copyOf(lineListeners)) {
+                    listener.accept(change);
+                }
+            }
+        }
+        for (String id : previous.keySet()) {
+            if (!next.containsKey(id)) {
+                emit(id, Kind.REMOVED, previous.get(id), null);
+            }
+        }
+        next.forEach((id, state) -> {
+            State old = previous.get(id);
+            if (!state.equals(old)) {
+                emit(id, old == null ? Kind.ADDED : Kind.CHANGED, old, state);
+            }
+        });
+    }
+
+    private static int width(Item item, State state) {
+        return Editor.cells(state.text()) + (item instanceof Text ? 0 : 2);
+    }
+
+    @Override public void paint(Canvas canvas) {
+        for (Slot slot : slots) {
+            State state = slot.state();
+            if (slot.item() instanceof Text) {
+                canvas.text(0, slot.column(), slot.width(), state.text());
+            } else {
+                Canvas line = canvas.strip(0, slot.column(), slot.width(), "shortcut", state.enabled() ? "" : "disabled");
+                int separator = state.text().indexOf(' ');
+                line.shortcut(state.text().substring(0, separator), state.text().substring(separator + 1), state.enabled());
+            }
+        }
+    }
+
+    @Override public boolean hit(int row, int column) {
+        if (row == 0) {
+            for (Slot slot : slots) {
+                if (column >= slot.column() && column < slot.column() + slot.width()) {
+                    return activate(slot);
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override public boolean handle(Screen.Input input) {
+        if (input.key() != Screen.Key.MNEMONIC) {
+            return false;
+        }
+        for (Slot slot : slots) {
+            FunctionKey key = switch (slot.item()) {
+                case Action action -> action.key();
+                case Popup popup -> popup.key();
+                case Text ignored -> FunctionKey.NONE;
+            };
+            if (key != FunctionKey.NONE && key.mnemonic() == input.text().charAt(0)) {
+                activate(slot);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean activate(Slot slot) {
+        if (!slot.state().enabled()) {
+            return false;
+        }
+        if (slot.item() instanceof Action action && action.command().invoke()) {
+            emit(action.id(), Kind.ACTIVATED, slot.state(), slot.state());
+            return true;
+        }
+        if (slot.item() instanceof Popup popup && popup.enabled().getAsBoolean() && openMenu != null) {
+            if (!openMenu.test(popup.menu(), slot.column())) {
+                return false;
+            }
+            opened = popup;
+            emit(popup.id(), Kind.MENU_OPENED, slot.state(), slot.state());
+            return true;
+        }
+        return false;
+    }
+
+    void popupClosed() {
+        if (opened != null) {
+            String id = opened.id();
+            opened = null;
+            emit(id, Kind.MENU_CLOSED, states.get(id), states.get(id));
+        }
+    }
+}
