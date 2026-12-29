@@ -163,17 +163,17 @@ class RootTest {
                     new Screen.Profile(32, 8, false));
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
-            assertTrue(frame.row(1).contains("╭[×]"));
-            assertTrue(frame.row(6).contains("[Tab focus]"), frame.row(6));
+            assertTrue(frame.row(1).contains("╭─[■]"));
+            assertTrue(frame.row(6).contains("─ Tab focus ─"), frame.row(6));
             assertThrows(IllegalArgumentException.class, () -> window.footer("bad\nline"));
             window.footer("Long help text for a narrow window");
             root.update(box, frame.profile().palette());
             frame = new Frame(frame.profile());
             root.paint(frame, box);
-            assertTrue(frame.row(6).contains("[Long help text for ]"), frame.row(6));
+            assertTrue(frame.row(6).contains(" Long help text for a "), frame.row(6));
             window.footer("");
             assertEquals(builds, root.visibilityBuilds());
-            assertTrue(frame.row(1).contains("[↕]╮"));
+            assertTrue(frame.row(1).contains("[↑]─╮"));
             root.click(5, 1);
             assertFalse(window.open());
             assertThrows(IllegalStateException.class, () -> window.frame(org.egothor.savrita.layout.Surface.Border.THICK));
@@ -301,6 +301,146 @@ class RootTest {
     }
 
     @Test
+    void windowListenersTrackActualGeometryAndFrameGesturesIndependently() {
+        Rect box = new Rect(0, 0, 50, 16);
+        Rect original = new Rect(2, 1, 26, 6);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            var geometry = new java.util.ArrayList<Root.GeometryChange>();
+            var actions = new java.util.ArrayList<Root.FrameAction>();
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", original, false).title("Entry")
+                    .addGeometryListener(geometry::add)
+                    .addFrameListener(event -> actions.add(event.action()));
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            window.place(original);
+            root.click(14, 1);
+            root.handle(new Screen.Input(Screen.Key.DRAG, 16, 2));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 16, 2));
+            assertEquals(1, geometry.size());
+            assertEquals(original, geometry.getFirst().before());
+            assertEquals(new Rect(4, 2, 26, 6), geometry.getFirst().after());
+            assertTrue(actions.isEmpty());
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(29, 7);
+            root.handle(new Screen.Input(Screen.Key.DRAG, 30, 8));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 30, 8));
+            assertEquals(new Rect(4, 2, 27, 7), geometry.getLast().after());
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(16, 2);
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 16, 2));
+            root.click(16, 2);
+            assertTrue(window.zoomed());
+            assertEquals(box, geometry.getLast().after());
+            assertTrue(geometry.getLast().zoomed());
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(47, 0);
+            assertFalse(window.zoomed());
+            assertEquals(new Rect(4, 2, 27, 7), window.bounds());
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(7, 2);
+            assertFalse(window.open());
+            assertEquals(java.util.List.of(Root.FrameAction.RESIZE, Root.FrameAction.TITLE_DOUBLE_CLICK,
+                    Root.FrameAction.ZOOM, Root.FrameAction.CLOSE), actions);
+            assertEquals(4, geometry.size());
+        }
+    }
+
+    @Test
+    void windowListenerRemovalAndExplicitIconsStayLocalToTheWindow() {
+        Rect box = new Rect(0, 0, 40, 10);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            var actions = new java.util.ArrayList<Root.FrameAction>();
+            var geometry = new java.util.ArrayList<Root.GeometryChange>();
+            java.util.function.Consumer<Root.FrameEvent> frame = event -> actions.add(event.action());
+            java.util.function.Consumer<Root.GeometryChange> change = geometry::add;
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", new Rect(2, 1, 26, 6), false).title("Entry").controls(Root.FrameControl.values())
+                    .addFrameListener(frame).addGeometryListener(change);
+            assertThrows(NullPointerException.class, () -> window.addFrameListener(null));
+            assertThrows(NullPointerException.class, () -> window.addGeometryListener(null));
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(8, 1);
+            root.handle(new Screen.Input(Screen.Key.DRAG, 9, 1));
+            assertEquals(java.util.List.of(Root.FrameAction.MOVE), actions);
+            assertEquals(1, geometry.size());
+            window.removeFrameListener(frame);
+            window.removeGeometryListener(change);
+            window.place(new Rect(3, 1, 26, 6));
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(26, 1);
+            root.handle(new Screen.Input(Screen.Key.DRAG, 27, 1));
+            assertEquals(27, window.bounds().width());
+            assertEquals(1, actions.size());
+            assertEquals(1, geometry.size());
+            window.close();
+            assertThrows(IllegalStateException.class, () -> window.addFrameListener(frame));
+            assertThrows(IllegalStateException.class, () -> window.addGeometryListener(change));
+        }
+    }
+
+    @Test
+    void titleGesturesRespectZoomPermissionAndIgnoreMotionAndOtherClicks() {
+        Rect box = new Rect(0, 0, 40, 10);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            var actions = new java.util.ArrayList<Root.FrameAction>();
+            var geometry = new java.util.ArrayList<Root.GeometryChange>();
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", new Rect(2, 1, 26, 6), false).title("Entry").zoomable(false)
+                    .addFrameListener(event -> actions.add(event.action()))
+                    .addGeometryListener(geometry::add);
+            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.click(14, 1);
+            root.handle(new Screen.Input(Screen.Key.DRAG, 14, 1));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 14, 1));
+            root.click(14, 1);
+            root.click(14, 2);
+            root.click(14, 1);
+            assertTrue(actions.isEmpty());
+            root.click(14, 1);
+            assertEquals(java.util.List.of(Root.FrameAction.TITLE_DOUBLE_CLICK), actions);
+            assertFalse(window.zoomed());
+            assertTrue(geometry.isEmpty());
+            window.zoomable(true);
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "m"));
+            root.handle(new Screen.Input(Screen.Key.RIGHT));
+            assertTrue(geometry.getLast().moved());
+            assertFalse(geometry.getLast().resized());
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            window.zoom();
+            root.update(new Rect(0, 0, 45, 10), org.egothor.savrita.render.Palette.MONO);
+            assertEquals(3, geometry.size());
+            assertEquals(box, geometry.getLast().before());
+            assertTrue(geometry.getLast().resized());
+            assertTrue(geometry.getLast().zoomed());
+            assertEquals(1, actions.size());
+        }
+    }
+
+    @Test
+    void modalBorderAndCenteredTitleRespectExplicitShapeAndCellWidths() {
+        Rect box = new Rect(0, 0, 40, 10);
+        try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
+                new Theme(".window { border-style: line }"))) {
+            Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
+                    "field", new Rect(2, 1, 26, 6), true).title("中A");
+            Frame frame = new Frame(new Screen.Profile(40, 10, false));
+            root.update(box, frame.profile().palette());
+            root.paint(frame, box);
+            assertTrue(frame.row(1).contains("╔═[■]═════ 中·A ══════════╗"), frame.row(1));
+            assertTrue(frame.row(2).contains("║"));
+            window.frame(org.egothor.savrita.layout.Surface.Border.THICK);
+            root.update(box, frame.profile().palette());
+            frame = new Frame(frame.profile());
+            root.paint(frame, box);
+            assertTrue(frame.row(1).contains("┏━[■]"));
+            assertTrue(frame.row(2).contains("┃"));
+        }
+    }
+
+    @Test
     void frameControlsRespectVisibilityAndKeyboardRemainsAvailable() {
         Rect box = new Rect(0, 0, 40, 10);
         Rect original = new Rect(2, 1, 26, 6);
@@ -312,6 +452,10 @@ class RootTest {
             Frame frame = new Frame(
                     new Screen.Profile(40, 10, true));
             root.paint(frame, box);
+            window.controls(Root.FrameControl.values());
+            root.update(box, frame.profile().palette());
+            frame = new Frame(frame.profile());
+            root.paint(frame, box);
             assertTrue(frame.row(1).contains("[X][M]"));
             assertTrue(frame.row(1).contains("[Z][+]"));
             root.click(22, 1);
@@ -320,7 +464,7 @@ class RootTest {
             frame = new Frame(frame.profile());
             root.paint(frame, box);
             assertTrue(frame.row(0).contains("[U]"));
-            root.click(38, 0);
+            root.click(37, 0);
             assertEquals(original, window.bounds());
             window.controls(Root.FrameControl.ZOOM);
             root.update(box, frame.profile().palette());

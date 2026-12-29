@@ -94,6 +94,8 @@ Progress uses `.bar` and `.track` for the indicator and the enclosing surface fo
 
 `Palette.RGB` retains explicit colors. `ANSI16` and `ANSI256` map them to the nearest xterm entry. `MONO` and `UNKNOWN` use terminal defaults. ASCII mode independently changes glyph choices. Test a narrow allocation with both color and monochrome profiles, especially when using selected and focused styles.
 
-A bordered window with the `window` class exposes `.window:selected` when active and `.window:disabled` when inactive. The frame uses `.caption:selected` or `.caption:disabled`. A title requires a line border and room for the frame. `window.frame(Surface.Border.ROUNDED)` changes its shape. Other shapes are `PLAIN`, `DOUBLE` and `THICK`. The theme controls border presence and color.
+A bordered window with the `window` class exposes `.window:selected` when active and `.window:disabled` when inactive. The title and footer use `.caption:selected` or `.caption:disabled`. The icons use `.frameControl` with the same states. Modal icons also expose `.dialogControl`. Leave the background transparent to follow the window fill.
+
+The theme controls border presence and color. The active titled window and modal dialogs use double lines by default. Inactive modeless windows use single lines. To keep a particular shape, use `window.frame(Surface.Border.ROUNDED)` or choose `PLAIN`, `DOUBLE` or `THICK`. See [window decoration and listeners](window.md#decorate-the-frame).
 
 A window shadow requires a bordered, unzoomed window, an explicit color profile and an allocation of at least 12 by 5 cells. Set `shadow: true` on the window and style `.shadow` separately. A button shadow requires a color profile and spare cells below and to the right of the face.

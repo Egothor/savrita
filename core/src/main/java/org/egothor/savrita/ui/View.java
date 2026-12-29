@@ -448,7 +448,8 @@ public interface View extends AutoCloseable {
         boolean buttonShadow(int row, int offset, int width) {
             if (row + 1 < box.height() && offset + width < box.width() && color()) {
                 Theme.Style shadow = theme.resolve(new Theme.Node("surface", "", "shadow buttonShadow", Set.of()), style);
-                Ink edge = new Ink(shadow.fill(), style.fill(), 0);
+                // Decorative half blocks need less contrast than button text.
+                Ink edge = new Ink(shadow.fill(), style.fill(), 0, true);
                 Rect below = box.below(row + 1).top(1);
                 int right = offset + width;
                 if (!visible(row, right, 1) || !visible(row + 1, offset + 1, width)) {

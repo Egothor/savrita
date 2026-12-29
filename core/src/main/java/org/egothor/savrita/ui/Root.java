@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Frame;
@@ -91,6 +92,10 @@ public final class Root implements Session.View {
     private int thumbGrab = -1;
     private boolean deferredPress;
     private Rect dragOrigin;
+    private TitlePress titlePress;
+
+    // A title click is eligible for a second press only until motion or another action.
+    private record TitlePress(Window window, int x, int y, long time) {}
     private int pressX;
     private int pressY;
     private boolean resizing;
@@ -620,15 +625,135 @@ public final class Root implements Session.View {
     }
 
     /**
+     * A change to requested window geometry, before viewport clipping.
+     * Compare the origins and dimensions to distinguish movement from resizing.
+     *
+     * @param window affected window
+     * @param before previous rectangle
+     * @param after new rectangle
+     * @param zoomed whether the window follows the zoom area after the change
+     */
+    public record GeometryChange(Window window, Rect before, Rect after, boolean zoomed) {
+        /**
+         * Compares the origins of the two rectangles.
+         *
+         * @return whether the origin changed
+         */
+        public boolean moved() {
+            return before.x() != after.x() || before.y() != after.y();
+        }
+
+        /**
+         * Compares the dimensions of the two rectangles.
+         *
+         * @return whether the width or height changed
+         */
+        public boolean resized() {
+            return before.width() != after.width() || before.height() != after.height();
+        }
+    }
+
+    /** Pointer actions on a window frame. */
+    public enum FrameAction {
+        /** The close icon closed the window. */
+        CLOSE,
+        /** The move icon started a drag. */
+        MOVE,
+        /** A resize icon or the corner started a drag. */
+        RESIZE,
+        /** The zoom icon enlarged or restored the window. */
+        ZOOM,
+        /** Two presses on the same title bar cell, outside the icons. */
+        TITLE_DOUBLE_CLICK
+    }
+
+    /**
+     * A frame action reported after the built-in response.
+     *
+     * @param window affected window, already closed for {@link FrameAction#CLOSE}
+     * @param action activated target or title gesture
+     * @param x absolute column
+     * @param y absolute row
+     */
+    public record FrameEvent(Window window, FrameAction action, int x, int y) {}
+
+    /**
      * Owner-thread handle. Closing removes the tree and releases its views once.
      * The handle retains the last requested geometry after closure.
      */
     public final class Window implements AutoCloseable {
         private Scope layer;
         private Rect finalBounds;
+        private final List<Consumer<GeometryChange>> geometryListeners = new ArrayList<>();
+        private final List<Consumer<FrameEvent>> frameListeners = new ArrayList<>();
 
         private Window(Scope layer) {
             this.layer = layer;
+        }
+
+        /**
+         * Observes actual rectangle changes from pointer, keyboard, placement,
+         * limits and zoom. Each changed drag step produces one event.
+         *
+         * @param listener owner-thread callback
+         * @return this window
+         * @throws IllegalStateException for a closed or blocked window
+         */
+        public Window addGeometryListener(Consumer<GeometryChange> listener) {
+            check();
+            geometryListeners.add(Objects.requireNonNull(listener));
+            return this;
+        }
+
+        /**
+         * Observes frame controls and title double clicks independently of
+         * geometry changes. An ordinary title drag reports geometry only.
+         *
+         * @param listener owner-thread callback
+         * @return this window
+         * @throws IllegalStateException for a closed or blocked window
+         */
+        public Window addFrameListener(Consumer<FrameEvent> listener) {
+            check();
+            frameListeners.add(Objects.requireNonNull(listener));
+            return this;
+        }
+
+        /**
+         * Removes one registration for geometry changes.
+         *
+         * @param listener previously registered callback
+         * @throws IllegalStateException for a closed or blocked window
+         */
+        public void removeGeometryListener(Consumer<GeometryChange> listener) {
+            check();
+            geometryListeners.remove(listener);
+        }
+
+        /**
+         * Removes one registration for frame actions.
+         *
+         * @param listener previously registered callback
+         * @throws IllegalStateException for a closed or blocked window
+         */
+        public void removeFrameListener(Consumer<FrameEvent> listener) {
+            check();
+            frameListeners.remove(listener);
+        }
+
+        private void notifyGeometry(GeometryChange change) {
+            for (var listener : List.copyOf(geometryListeners)) {
+                listener.accept(change);
+            }
+        }
+
+        private void notifyFrame(FrameAction action, int x, int y) {
+            if (!frameListeners.isEmpty()) {
+                FrameEvent event = new FrameEvent(this, action, x, y);
+                for (var listener : List.copyOf(frameListeners)) {
+                    listener.accept(event);
+                }
+            }
         }
 
         /**
@@ -712,7 +837,7 @@ public final class Root implements Session.View {
          */
         public Window frame(Surface.Border border) {
             check();
-            layer.tree.border = Objects.requireNonNull(border);
+            layer.border = Objects.requireNonNull(border);
             dirty = true;
             return this;
         }
@@ -733,7 +858,8 @@ public final class Root implements Session.View {
 
         /**
          * Selects the visible frame controls. Narrow borders omit targets that
-         * would leave too little room for the title. The default enables all four.
+         * would leave too little room for the title. By default the title and
+         * corner handle motion and resizing without additional top-row icons.
          *
          * @param controls desired controls, or no arguments for a plain title
          * @return this window
@@ -743,9 +869,8 @@ public final class Root implements Session.View {
         public Window controls(FrameControl... controls) {
             check();
             layer.controls = Set.copyOf(List.of(controls));
-            if (layer == scope()) {
-                dragOrigin = null;
-            }
+            layer.explicitControls = true;
+            cancelGeometry();
             dirty = true;
             return this;
         }
@@ -798,6 +923,7 @@ public final class Root implements Session.View {
         private void cancelGeometry() {
             if (layer == scope()) {
                 dragOrigin = null;
+                titlePress = null;
                 operation = 0;
             }
         }
@@ -830,6 +956,7 @@ public final class Root implements Session.View {
             layer.maxWidth = maxWidth;
             layer.maxHeight = maxHeight;
             cancelGeometry();
+            Rect before = layer.bounds;
             if (zoomed()) {
                 layer.restoreBounds = layer.constrain(layer.restoreBounds);
                 if (viewport != null && viewport.width() > 0) {
@@ -839,6 +966,7 @@ public final class Root implements Session.View {
                 layer.bounds = layer.constrain(layer.bounds);
             }
             dirty = true;
+            layer.notifyGeometry(before);
             return this;
         }
 
@@ -881,8 +1009,8 @@ public final class Root implements Session.View {
         }
 
         /**
-         * Displays a bracketed navigation hint on the bottom border of a titled window.
-         * The hint is clipped inside its brackets and leaves both corners available.
+         * Displays a centered navigation hint on the bottom border of a titled window.
+         * The hint is clipped to leave both corners available.
          *
          * @param text single-line hint up to 128 UTF-16 units, or empty to clear
          * @return this window
@@ -971,9 +1099,11 @@ public final class Root implements Session.View {
             if (deferredPress && layer == scope() && !next.equals(layer.bounds)) {
                 cancelCapture();
             }
+            Rect before = layer.bounds;
             layer.restoreBounds = null;
             layer.bounds = next;
             dirty = true;
+            layer.notifyGeometry(before);
         }
 
         /**
@@ -1029,9 +1159,11 @@ public final class Root implements Session.View {
         if (zoom == (layer.restoreBounds != null)) {
             return;
         }
+        Rect before = layer.bounds;
         if (layer == scope()) {
             cancelCapture();
             dragOrigin = null;
+            titlePress = null;
             operation = 0;
             layer.cancelPopup();
         }
@@ -1045,6 +1177,7 @@ public final class Root implements Session.View {
             layer.restoreBounds = null;
         }
         dirty = true;
+        layer.notifyGeometry(before);
     }
 
     private static Rect validate(Rect bounds) {
@@ -1079,7 +1212,11 @@ public final class Root implements Session.View {
         cancelCapture();
         dragOrigin = null;
         next.bounds = bounds;
+        titlePress = null;
         next.modal = modal;
+        if (modal) {
+            next.controls.remove(FrameControl.ZOOM);
+        }
         scope().cancelPopup();
         next.restore = modal ? selected : null;
         layers.add(next);
@@ -1184,6 +1321,7 @@ public final class Root implements Session.View {
     private void removeLayer(Scope layer) {
         cancelCapture();
         dragOrigin = null;
+        titlePress = null;
         layers.remove(layer);
         if (selected == layer) {
             selected = layer.modal && layers.contains(layer.restore) ? layer.restore : layers.getLast();
@@ -1197,6 +1335,7 @@ public final class Root implements Session.View {
         if (layer != scope()) {
             cancelCapture();
             dragOrigin = null;
+            titlePress = null;
             scope().cancelPopup();
             if (layer != base) {
                 layers.remove(layer);
@@ -1288,6 +1427,7 @@ public final class Root implements Session.View {
                 cancelCapture();
             }
             dragOrigin = null;
+            titlePress = null;
         }
         viewport = fits(box) ? box : Region.HIDDEN;
         ArrayList<Rect> rectangles = new ArrayList<>();
@@ -1296,10 +1436,20 @@ public final class Root implements Session.View {
         if (status != null) {
             ((StatusBar) status.node.view).context(scope().statusLayout);
         }
+        List<GeometryChange> zoomChanges = null;
         for (Scope layer : layers) {
             if (layer.restoreBounds != null && viewport.width() > 0) {
+                Rect before = layer.bounds;
                 layer.bounds = zoomArea(layer);
+                GeometryChange change = layer.geometryChange(before);
+                if (change != null) {
+                    if (zoomChanges == null) {
+                        zoomChanges = new ArrayList<>();
+                    }
+                    zoomChanges.add(change);
+                }
             }
+            layer.tree.border = layer.frameShape();
             Rect area = clip(layer.bounds);
             layer.update(area, palette);
             rectangles.add(area);
@@ -1342,6 +1492,14 @@ public final class Root implements Session.View {
             }
         }
         prepared = true;
+        // Defer notifications until iteration and mask construction are complete.
+        if (zoomChanges != null) {
+            for (GeometryChange change : zoomChanges) {
+                if (change.window().open() && change.after().equals(change.window().bounds())) {
+                    change.window().notifyGeometry(change);
+                }
+            }
+        }
     }
 
     /**
@@ -1438,28 +1596,30 @@ public final class Root implements Session.View {
     }
 
     private FrameSlots slots(Scope layer) {
+        int width = layer.tree.box.width();
+        int inset = width >= 16 ? 2 : 1;
         int start = 1;
-        int end = layer.tree.box.width() - 1;
+        int end = width - 1;
         boolean enlarged = layer.restoreBounds != null;
         int close = -1;
         int move = -1;
         int zoom = -1;
         int resize = -1;
         if (layer.shows(FrameControl.CLOSE)) {
-            close = start;
-            start += 3;
+            close = inset;
+            start = close + 3;
         }
-        if (!enlarged && layer.shows(FrameControl.RESIZE)) {
-            end -= 3;
-            resize = end;
+        if (!enlarged && layer.explicitControls && layer.shows(FrameControl.RESIZE) && end - start >= 6) {
+            resize = width - inset - 3;
+            end = resize;
         }
         if (layer.shows(FrameControl.ZOOM) && (enlarged || end - start >= 8)) {
-            end -= 3;
-            zoom = end;
+            zoom = Math.min(end, width - inset) - 3;
+            end = zoom;
         }
-        if (!enlarged && layer.shows(FrameControl.MOVE) && end - start >= 12) {
-            move = start;
-            start += 3;
+        if (!enlarged && layer.explicitControls && layer.shows(FrameControl.MOVE) && end - start >= 12) {
+            move = Math.max(start, inset);
+            start = move + 3;
         }
         return new FrameSlots(close, move, zoom, resize, start, end);
     }
@@ -1469,70 +1629,99 @@ public final class Root implements Session.View {
             return;
         }
         Rect box = layer.tree.box;
-        Theme.Style style = theme.resolve(new Theme.Node("surface", "", "caption",
-                Set.of(layer == scope() ? "selected" : "disabled")), null);
-        org.egothor.savrita.render.Ink ink = Surface.ink(style);
-        int right = box.width() - 1;
+        Set<String> state = Set.of(layer == scope() ? "selected" : "disabled");
+        Theme.Style caption = theme.resolve(new Theme.Node("surface", "", "caption", state), layer.tree.style);
+        Ink ink = Surface.ink(caption);
+        String controls = layer.modal ? "frameControl dialogControl" : "frameControl";
+        Ink icon = Surface.ink(theme.resolve(new Theme.Node("surface", "", controls, state), caption));
         FrameSlots slots = slots(layer);
         boolean ascii = frame.profile().ascii();
         if (slots.close() >= 0) {
-            frame.text(box, slots.close(), ascii ? "[X]" : "[×]", ink);
+            frame.text(box, slots.close(), ascii ? "[X]" : "[■]", icon);
         }
         if (slots.move() >= 0) {
-            frame.text(box, slots.move(), ascii ? "[M]" : "[↔]", ink);
+            frame.text(box, slots.move(), ascii ? "[M]" : "[↔]", icon);
         }
-        int space = slots.end() - slots.start();
-        if (space > 0) {
-            String title = space >= layer.caption.length() + 2 ? " " + layer.caption + " " : layer.caption;
-            frame.text(box.split(slots.start())[1].split(space)[0], 0, title, ink);
-        }
+        frameLabel(frame, box, slots.start(), slots.end(), layer.caption, ink);
         if (slots.zoom() >= 0) {
-            String icon = layer.restoreBounds == null ? ascii ? "[Z]" : "[□]" : ascii ? "[U]" : "[▣]";
-            frame.text(box, slots.zoom(), icon, ink);
+            String glyph = layer.restoreBounds == null ? ascii ? "[Z]" : "[↑]" : ascii ? "[U]" : "[↕]";
+            frame.text(box, slots.zoom(), glyph, icon);
         }
         if (slots.resize() >= 0) {
-            frame.text(box, slots.resize(), ascii ? "[+]" : "[↕]", ink);
+            frame.text(box, slots.resize(), ascii ? "[+]" : "[↘]", icon);
         }
         Rect bottom = box.below(box.height() - 1);
         if (!layer.footer.isEmpty()) {
-            int length = Math.min(right - 4, frame.profile().ascii() ? layer.footer.length() : Editor.cells(layer.footer));
-            int start = (box.width() - length - 2) / 2;
-            frame.text(bottom, start, "[", ink);
-            frame.text(bottom.split(start + 1)[1].split(length)[0], 0, layer.footer, ink);
-            frame.text(bottom, start + length + 1, "]", ink);
+            frameLabel(frame, bottom, 1, box.width() - 1, layer.footer, ink);
         }
-        if (slots.resize() >= 0) {
-            frame.text(bottom, right, ascii ? "/" : "◢", ink);
+        if (layer.restoreBounds == null && layer.shows(FrameControl.RESIZE)) {
+            frame.text(bottom, box.width() - 1, ascii ? "/" : "◢", icon);
         }
     }
 
-    private boolean framePress(Scope layer, int x, int y) {
+    // Center on the whole window, then fit between the actual targets on narrow frames.
+    private static void frameLabel(Frame frame, Rect box, int start, int end, String label, Ink ink) {
+        int space = end - start;
+        if (space <= 0) {
+            return;
+        }
+        int width = Editor.cells(label, frame.profile().ascii());
+        int padding = space >= 3 && (width > space || space - width >= 2) ? 1 : 0;
+        int length = Math.min(space - 2 * padding, width);
+        int offset = Math.clamp((box.width() - length) / 2, start + padding, end - padding - length);
+        Rect text = box.split(offset)[1].split(length)[0];
+        frame.text(text, 0, label, ink);
+        if (padding != 0) {
+            frame.text(box, offset - 1, " ", ink);
+            frame.text(box, offset + length, " ", ink);
+        }
+    }
+
+    private boolean framePress(Scope layer, int x, int y, TitlePress previous) {
         if (!framed(layer)) {
             return false;
         }
         Rect box = layer.tree.box;
-        int right = box.x() + box.width() - 1;
         boolean top = y == box.y();
         FrameSlots slots = slots(layer);
         int column = x - box.x();
+        Window window = layer.handle;
         if (top && slots.hit(slots.close(), column)) {
             removeLayer(layer);
+            window.notifyFrame(FrameAction.CLOSE, x, y);
             return true;
         }
         if (top && slots.hit(slots.zoom(), column)) {
             setZoom(layer, layer.restoreBounds == null);
+            window.notifyFrame(FrameAction.ZOOM, x, y);
             return true;
         }
-        if (layer.restoreBounds != null || !top && (y != box.y() + box.height() - 1 || x != right)) {
+        boolean corner = !top && y == box.y() + box.height() - 1 && column == box.width() - 1;
+        boolean resize = corner || top && slots.hit(slots.resize(), column);
+        boolean move = top && slots.hit(slots.move(), column);
+        if (top && !move && !resize) {
+            long now = System.nanoTime();
+            if (previous != null && previous.window() == window && previous.x() == x && previous.y() == y
+                    && now - previous.time() <= 400_000_000L) {
+                if (layer.allowed.contains(FrameControl.ZOOM)) {
+                    setZoom(layer, layer.restoreBounds == null);
+                }
+                window.notifyFrame(FrameAction.TITLE_DOUBLE_CLICK, x, y);
+                return true;
+            }
+            titlePress = new TitlePress(window, x, y, now);
+        }
+        if (layer.restoreBounds != null || !top && !corner
+                || !layer.shows(resize ? FrameControl.RESIZE : FrameControl.MOVE)) {
             return false;
         }
-        resizing = !top || slots.hit(slots.resize(), column);
-        if (!layer.shows(resizing ? FrameControl.RESIZE : FrameControl.MOVE)) {
-            return false;
-        }
+        resizing = resize;
         dragOrigin = layer.bounds;
         pressX = x;
         pressY = y;
+        if (resize || move) {
+            window.notifyFrame(resize ? FrameAction.RESIZE : FrameAction.MOVE, x, y);
+        }
         return true;
     }
 
@@ -1544,6 +1733,7 @@ public final class Root implements Session.View {
     }
 
     private void adjustGeometry(Scope layer, Rect initial, int dx, int dy, boolean resize) {
+        Rect before = layer.bounds;
         int left = viewport.x();
         int top = viewport.y();
         int right = left + viewport.width();
@@ -1565,6 +1755,7 @@ public final class Root implements Session.View {
             int y = Math.clamp((long) initial.y() + dy, top, Math.max(top, bottom - initial.height()));
             layer.bounds = new Rect(x, y, initial.width(), initial.height());
         }
+        layer.notifyGeometry(before);
     }
 
     /**
@@ -1580,6 +1771,9 @@ public final class Root implements Session.View {
     public void handle(Screen.Input input) {
         live();
         Scope active = scope();
+        if (input.key() != Screen.Key.CLICK && input.key() != Screen.Key.RELEASE) {
+            titlePress = null;
+        }
         if (prepared && !fits(viewport)) {
             return;
         }
@@ -1649,6 +1843,9 @@ public final class Root implements Session.View {
     }
 
     private void release(Scope active, int x, int y) {
+        if (titlePress != null && (titlePress.x() != x || titlePress.y() != y)) {
+            titlePress = null;
+        }
         Region target = captured;
         boolean deferred = deferredPress;
         captured = null;
@@ -1864,6 +2061,8 @@ public final class Root implements Session.View {
     }
 
     private void routePointer(Screen.Input input) {
+        TitlePress previous = titlePress;
+        titlePress = null;
         if (!prepared) {
             return;
         }
@@ -1906,7 +2105,7 @@ public final class Root implements Session.View {
         for (Scope layer : layers.reversed()) {
             if (Region.contains(layer.tree.box, x, y)) {
                 activate(layer);
-                if (input.key() != Screen.Key.CLICK || !framePress(layer, x, y)) {
+                if (input.key() != Screen.Key.CLICK || !framePress(layer, x, y, previous)) {
                     pointer(layer, input);
                 }
                 return;
@@ -2124,6 +2323,8 @@ public final class Root implements Session.View {
         private final List<Region> overlays = new ArrayList<>();
         private Rect bounds;
         private Rect restoreBounds;
+        private Surface.Border border;
+        private boolean explicitControls;
         private Set<FrameControl> controls = java.util.EnumSet.allOf(FrameControl.class);
         private final Set<FrameControl> allowed = java.util.EnumSet.allOf(FrameControl.class);
         private boolean customLimits;
@@ -2134,6 +2335,28 @@ public final class Root implements Session.View {
 
         private boolean shows(FrameControl control) {
             return allowed.contains(control) && controls.contains(control);
+        }
+
+        private Surface.Border frameShape() {
+            if (border != null) {
+                return border;
+            }
+            boolean prominent = modal || caption != null && this == scope();
+            return prominent ? Surface.Border.DOUBLE : Surface.Border.PLAIN;
+        }
+
+        private GeometryChange geometryChange(Rect before) {
+            if (handle.geometryListeners.isEmpty() || before.equals(bounds)) {
+                return null;
+            }
+            return new GeometryChange(handle, before, bounds, restoreBounds != null);
+        }
+
+        private void notifyGeometry(Rect before) {
+            GeometryChange change = geometryChange(before);
+            if (change != null) {
+                handle.notifyGeometry(change);
+            }
         }
 
         private Rect constrain(Rect requested) {

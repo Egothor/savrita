@@ -425,13 +425,13 @@ final class Workbench {
                 line("runtime", Controls.label("Java 25")),
                 line("close", Controls.button(command("close", "Close", root::dismiss))));
         root.open(about.style("split", "dialog"), "close", new Rect(8, 3, 51, 10), true)
-                .frame(Surface.Border.ROUNDED).title("About");
+                .title("About");
     }
 
     private void guide() {
         Paragraph help = new Paragraph("""
                 %s opens the workspace settings. %s opens a live inspector. %s switches between views and windows.
-                Drag the title to move or the lower right corner to resize. Alt-Z or the square toggles zoom. Click the cross to close.
+                Drag the title to move or the lower right corner to resize. Double-click the title or press Alt-Z to zoom. Click the square to close.
                 %s opens the context menu. Select a record with Enter before saving it with %s.
                 In Notes, use the wheel or Page Up and Page Down to scroll. Drag the bottom track for long lines.
                 Ctrl-G closes the active window or opens the main menu. Ctrl-Q exits the application.
@@ -442,7 +442,7 @@ final class Workbench {
                 Node.leaf("position", bar).size(1, 1, 0));
         root.open(Node.rows("guide", reading,
                 line("close", Controls.button(command("close", "Close", root::dismiss))))
-                .style("split", "dialog"), "close", new Rect(6, 3, 54, 12), true).frame(Surface.Border.ROUNDED).title("Keyboard guide");
+                .style("split", "dialog"), "close", new Rect(6, 3, 54, 12), true).title("Keyboard guide");
     }
 
     private void calendar() {

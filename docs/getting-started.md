@@ -114,7 +114,8 @@ public final class Handover {
                 .entry { background-color: #003f78 }
                 .dialog { color: black; background-color: #d7d7d7;
                           border-color: #0000aa; border-style: line; shadow: true }
-                .caption:selected { background-color: #0000aa; color: white }
+                .caption:selected { font-weight: bold }
+                .frameControl:selected { color: #006543 }
                 .shadow { background-color: #060c1a }
                 .button { background-color: #006543; color: white }
                 .button:focus { background-color: #00c472; color: black; font-weight: bold }

@@ -170,12 +170,12 @@ class WorkbenchIT {
             assertTrue(ui.row(12).contains("(*) Rows: Compact"));
             assertTrue(ui.row(15).contains("Review failed imports."));
             assertTrue(ui.row(16).contains("Notify the support team."));
-            assertTrue(ui.row(22).contains("[Tab  Space select  Enter save  Ctrl-G cancel]"));
+            assertTrue(ui.row(22).contains(" Tab  Space select  Enter save  Ctrl-G cancel "));
             assertTrue(ui.row(20).substring(5, 57).isBlank(), ui.row(20));
             ui.input(new Screen.Input(MNEMONIC, "i"));
             assertEquals(3, ui.root.windows());
             assertTrue(ui.row(5).contains("Live inspector"), ui.row(5));
-            assertTrue(ui.row(15).contains("[F9 Context   Ctrl-G Back]"), ui.row(15));
+            assertTrue(ui.row(15).contains(" F9 Context   Ctrl-G Back "), ui.row(15));
             assertTrue(ui.row(12).substring(25, 71).isBlank(), ui.row(12));
             assertTrue(ui.row(13).contains("Read"), ui.row(13));
             ui.key(ENTER);
@@ -684,7 +684,7 @@ class WorkbenchIT {
             root.paint(frame, box);
             assertEquals(0xfff7e2, frame.ink(20, 4).background());
             assertEquals(0xfff7e2, frame.ink(18, 21).background());
-            assertTrue(frame.row(3).contains("[×]"));
+            assertTrue(frame.row(3).contains("[■]"));
             assertTrue(frame.row(22).contains("◢"));
             root.click(18, 21);
             assertEquals(2, root.windows());
@@ -701,13 +701,13 @@ class WorkbenchIT {
             assertEquals(0xffcc62, frame.ink(26, 13).background());
             assertEquals(0x17668a, frame.ink(42, 13).background());
             assertEquals(0x17668a, frame.ink(56, 13).background());
-            root.click(25, 5);
+            root.click(27, 5);
             root.update(box, Palette.RGB);
             frame = new Frame(profile);
             root.paint(frame, box);
             assertEquals(0xfff7e2, frame.ink(20, 4).background());
             assertEquals("actions", root.focused());
-            root.click(5, 3);
+            root.click(7, 3);
             assertEquals(1, root.windows());
         }
     }
@@ -1473,6 +1473,7 @@ class WorkbenchIT {
                 String row = frame.row(y);
                 assertTrue(row.contains("▖"), row);
                 assertTrue(frame.row(y + 1).contains("▀"), frame.row(y + 1));
+                assertEquals(0, frame.ink(frame.row(y + 1).indexOf('▀'), y + 1).foreground());
                 assertTrue(frame.row(y + 1).contains("▘"), frame.row(y + 1));
                 ui.key(ESCAPE);
             }
@@ -1488,7 +1489,7 @@ class WorkbenchIT {
             ui.key(END);
             ui.input(new Screen.Input(TEXT, "2"));
             assertTrue(ui.row(3).contains("[Z]"));
-            ui.input(new Screen.Input(CLICK, 52, 3));
+            ui.input(new Screen.Input(CLICK, 55, 3));
             assertTrue(ui.row(5).contains("[U]"), ui.row(5));
             assertTrue(ui.row(7).contains("Explorer2"), ui.row(7));
             assertTrue(ui.row(1).contains("Display"));

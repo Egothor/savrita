@@ -8,16 +8,15 @@ In the handover application, the Team editor belongs to the base tree. Review op
 
 ## Open an inspector
 
-![Modeless Inspector window with an editable note, a rounded border and a close shortcut](../assets/screens/parts/window.webp)
+![Modeless Inspector with a centered title, editable note and a close shortcut](../assets/screens/parts/window.webp)
 
-Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../getting-started.md). Press F3 to open the inspector, type a note, then press F4 to return to the base editor. Press F3 again to raise the same inspector with its note intact. Close it with F7 and reopen it to start a fresh note.
+Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../getting-started.md). Press Alt+I to open the inspector, type a note, then press Alt+W to return to the base editor. Press Alt+I again to raise the same inspector with its note intact. Close it with F7 and reopen it to start a fresh note.
 
 ```java
 package demo;
 
 import java.io.IOException;
 import org.egothor.savrita.layout.Rect;
-import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.adapter.JLineBackend;
@@ -31,9 +30,13 @@ public final class Inspector {
     private final Root root = new Root(Node.leaf("query", Controls.input("Query")),
             "query", 50, 15, new Theme("""
                 :root { color: white; background-color: #0000aa }
-                .window { border-style: line; border-color: white; shadow: true }
-                .caption:selected { color: black; background-color: #b8d5df }
-                .caption:disabled { color: white; background-color: #003f78 }
+                .window { background-color: #0044bb; border-style: line; border-color: white; shadow: true }
+                .caption:selected { font-weight: bold }
+                .caption:disabled { color: #b8d5df }
+                .frameControl:selected { color: #00df86 }
+                .button { background-color: #006543; color: white; shadow: true }
+                .buttonShadow { background-color: black }
+                .shadow { background-color: #060c1a; color: #acb7c9 }
                 """));
     private Root.Window inspector;
 
@@ -47,7 +50,7 @@ public final class Inspector {
                 Node.leaf("note", Controls.input("Note")),
                 Node.leaf("button", Controls.button(close))).style("split", "window");
         inspector = root.open(body, "note", new Rect(4, 3, 40, 8), false)
-                .title("Inspector").frame(Surface.Border.ROUNDED)
+                .title("Inspector")
                 .footer("F7 Close").limits(24, 6, 80, 20).defaultButton(close);
     }
 
@@ -94,7 +97,21 @@ Share a `Command` between a button and `defaultButton(command)`. Enter invokes t
 
 ## Decorate the frame
 
-Apply a line border through the theme on the outer node. `frame(shape)` changes the stroke without adding a border or changing dimensions. The caption and its controls require a bounded, titled window with a visible border, inset content and at least 8 × 3 allocated cells.
+Apply `border-style: line` to the outer node. The active titled window uses a double line. A modeless window behind it uses a single line. A modal keeps its double line even when another dialog opens over it. An explicit `frame(shape)` takes precedence in every state and keeps the same one-cell inset.
+
+The title and footer are centered in terminal cells. The caption and controls require a bounded, titled window with a visible border, inset content and at least 8 × 3 allocated cells. Narrow frames omit extra icons and clip long labels.
+
+=== "Retro"
+
+    ![The active inspector has a double white frame, green controls and a shadow](../assets/screens/parts/window-retro.webp)
+
+=== "Dark"
+
+    ![The same inspector in Dark with a cream background and a blue-gray frame](../assets/screens/parts/window-dark.webp)
+
+=== "Modal"
+
+    ![A double-framed confirmation dialog above the inactive inspector with its single line](../assets/screens/parts/window-modal.webp)
 
 | Setting | Visible result |
 | --- | --- |
@@ -103,21 +120,23 @@ Apply a line border through the theme on the outer node. `frame(shape)` changes 
 | `frame(Surface.Border.DOUBLE)` | Double strokes. |
 | `frame(Surface.Border.THICK)` | Heavy strokes. |
 | `title("Queue details")` | Caption in the top border. Use a nonblank caption up to 128 UTF-16 units. |
-| `footer("F7 Close")` | Centered bracketed hint on the bottom border. Use one nonblank line up to 128 UTF-16 units. Clear with `footer("")`. |
+| `footer("F7 Close")` | Centered hint on the bottom border. Use one nonblank line up to 128 UTF-16 units. Clear with `footer("")`. |
 | `controls(Root.FrameControl.CLOSE, Root.FrameControl.ZOOM)` | Show only the close and zoom targets. Call `controls()` for a plain title. |
 
-ASCII profiles use a common border fallback. Long captions and hints are clipped. Narrow frames omit targets to preserve caption space. All four targets are selected by default. The theme's `.caption:selected` and `.caption:disabled` rules distinguish active and inactive captions. Use `shadow: true` on the window style and a `.shadow` rule for the shaded area.
+ASCII profiles use a common border fallback. Use `.caption:selected` and `.caption:disabled` for the text. The `.frameControl` role inherits caption ink and accepts the same states. Use `.dialogControl:selected` to give modal icons a separate color. Leave the caption background transparent to follow the window fill. Use `shadow: true` on the window style and a `.shadow` rule for the shaded area.
 
 ## Control movement, resizing and zoom
 
-Visibility and permission are separate. Hiding a target with `controls` does not disable its keyboard operation. Use the permission methods to restrict geometry changes.
+By default, the close icon sits at the left, the modeless zoom icon at the right and the resize grip in the lower-right corner. Drag the title bar to move. A modal starts with the close icon and the same drag targets. To show dedicated move and resize icons, call `inspector.controls(Root.FrameControl.values())`.
+
+The `controls` list selects pointer targets. The permission methods also govern keyboard operations and double-click zoom. For example, `controls()` hides the icons and drag targets while `zoomable(false)` disables zoom itself.
 
 | Target | Pointer action | Keyboard action | Configuration |
 | --- | --- | --- | --- |
-| CLOSE | Press `[×]` or `[X]` | F7 or Alt+X | Hide with `controls` |
-| MOVE | Drag the caption or `[↔]` | F5 or Alt+M, then arrows | `movable(false)` |
-| RESIZE | Drag `[↕]` or the lower-right corner | F6 or Alt+R, then arrows | `resizable(false)` |
-| ZOOM | Press `[□]` to enlarge or `[▣]` to restore | Alt+Z when unbound | `zoomable(false)` |
+| CLOSE | Press `[■]` or `[X]` | F7 or Alt+X | Hide with `controls` |
+| MOVE | Drag the title bar or explicit `[↔]` / `[M]` | F5 or Alt+M, then arrows | `movable(false)` |
+| RESIZE | Drag the corner `◢` / `/` or explicit `[↘]` / `[+]` | F6 or Alt+R, then arrows | `resizable(false)` |
+| ZOOM | Press `[↑]` / `[Z]` to enlarge or `[↕]` / `[U]` to restore. Double-click the title bar for either action. | Alt+Z when unbound | `zoomable(false)` |
 
 Press Enter or Ctrl+G to finish a keyboard move or resize. Both retain the adjusted geometry. Restore a zoomed window before using these gestures. Disabling zoom while enlarged restores the previous rectangle.
 
@@ -147,6 +166,64 @@ inspector.unzoom();
 | `zoomed()` | True while the open window follows the zoom area. |
 
 Configure and mutate windows on the root's owner thread. A closed or blocked handle rejects configuration with `IllegalStateException`. A full-allocation dialog has no independent rectangle for placement, limits or zoom. For a test, inspect `exposed()` after presentation using [automation](../automation.md).
+
+## Window listeners and state transitions
+
+Register callbacks on the window handle. A geometry listener receives the old and new requested rectangles. A frame listener receives pointer actions, including the cell where the action started. Both run on the root's owner thread.
+
+```java
+java.util.function.Consumer<Root.GeometryChange> geometry = change -> {
+    if (change.moved() || change.resized()) {
+        lastBounds = change.after();
+    }
+};
+java.util.function.Consumer<Root.FrameEvent> frame = event -> {
+    if (event.action() == Root.FrameAction.TITLE_DOUBLE_CLICK) {
+        zoomed = event.window().zoomed();
+    }
+};
+inspector.addGeometryListener(geometry).addFrameListener(frame);
+```
+
+In this example `lastBounds` and `zoomed` are application fields of type `Rect` and `boolean`. To stop observing an open window, pass the same callbacks to `removeGeometryListener(geometry)` and `removeFrameListener(frame)`.
+
+### Geometry listener
+
+Each actual rectangle change produces one `GeometryChange`. A single placement can move and resize the window together. A drag emits one change per effective step. Keyboard arrows, `place`, `limits`, zoom and viewport changes while zoomed use the same event. A step clamped to the current bounds produces no event.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Normal --> Normal: GeometryChange on move or resize
+    Normal --> Zoomed: GeometryChange on enlargement
+    Zoomed --> Zoomed: GeometryChange on viewport or limit change
+    Zoomed --> Normal: GeometryChange on restore or placement
+```
+
+The diagram shows transitions that change the rectangle. If zoom leaves the rectangle identical, only the zoom state changes. The event's `zoomed()` flag describes the resulting state. For deferred zoom, the first allocation can produce the geometry event.
+
+### Frame listener
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Normal --> Normal: MOVE or RESIZE
+    Normal --> Zoomed: ZOOM or TITLE_DOUBLE_CLICK
+    Zoomed --> Normal: ZOOM or TITLE_DOUBLE_CLICK
+    Normal --> Normal: TITLE_DOUBLE_CLICK with zoom disabled
+    Normal --> Closed: CLOSE
+    Zoomed --> Closed: CLOSE
+```
+
+| Action | When the listener runs |
+| --- | --- |
+| `MOVE` | Pressing an explicit move icon starts capture. Dragging the plain title bar generates geometry changes only. |
+| `RESIZE` | Pressing the corner or resize icon starts capture. Actual size changes follow as the pointer moves. |
+| `ZOOM` | The zoom icon has switched the window between normal and zoomed. |
+| `TITLE_DOUBLE_CLICK` | Two presses on the same title bar cell within 400 ms, outside the icons, with no intervening drag or other action. When zoom is allowed the window has already toggled. |
+| `CLOSE` | The close icon has closed the window. The handle still exposes the final bounds. |
+
+Pointer zoom reports the rectangle change first when applicable, followed by one frame event. Keyboard and programmatic operations can change geometry without activating an icon.
 
 ## Use built-in dialogs
 

@@ -83,6 +83,41 @@ class ViewTest {
     }
 
     @Test
+    void outsideReleaseDelegatesToCancellationEvenWithoutAnActivePress() {
+        class Capture implements View {
+            int cancellations;
+            boolean pressed;
+
+            @Override public void paint(Canvas canvas) {}
+
+            @Override public boolean press(int row, int column) {
+                pressed = true;
+                return true;
+            }
+
+            @Override public void cancelPress() {
+                cancellations++;
+                pressed = false;
+            }
+        }
+        Capture capture = new Capture();
+        assertTrue(capture.press(0, 0));
+        capture.releaseOutside();
+        assertFalse(capture.pressed);
+        assertEquals(1, capture.cancellations);
+        capture.releaseOutside();
+        assertEquals(2, capture.cancellations);
+        View failing = new View() {
+            @Override public void paint(Canvas canvas) {}
+
+            @Override public void cancelPress() {
+                throw new IllegalStateException("Cancellation failed");
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> failing.releaseOutside());
+    }
+
+    @Test
     void regionRequestsAreClippedToTheAttachedLeaf() {
         View.Invalidation[] signal = new View.Invalidation[1];
         View view = new View() {

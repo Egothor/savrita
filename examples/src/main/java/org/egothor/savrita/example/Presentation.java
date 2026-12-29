@@ -69,12 +69,13 @@ final class Presentation {
             .popup:focus { reverse: false }
             .menuItem { color: #000000; background-color: #cecece }
             .menuItem:focus { color: #ffffff; background-color: #0000aa; reverse: false }
-            .window { background-color: #a9cad2; color: #001f54; border-color: #001f54; shadow: true }
-            .window:selected { color: #000000; background-color: #d3e2e4; border-color: #0000aa }
-            .window:disabled { color: #183850; background-color: #aec4cc; dim: false }
-            .caption:selected { background-color: #0000aa; color: #ffffff; font-weight: bold }
-            .caption:disabled { background-color: #506f7f; color: #ffffff; dim: false }
-            .dialog { color: #000000; background-color: #d7d7d7; border-color: #0000aa; shadow: true }
+            .window { background-color: #0044bb; color: #ffffff; border-color: #ffffff; shadow: true }
+            .window:disabled { color: #cccccc; border-color: #a9b5ce; dim: false }
+            .caption:selected { font-weight: bold }
+            .caption:disabled { color: #c4cce1; dim: false }
+            .frameControl:selected { color: #00df86 }
+            .dialogControl:selected { color: #006543 }
+            .dialog { color: #000000; background-color: #d7d7d7; border-color: #454545; shadow: true }
             .shadow { background-color: #060c1a; color: #acb7c9 }
             .buttonShadow { background-color: black }
             .button { background-color: #006543; color: #ffffff; shadow: true }
@@ -82,7 +83,7 @@ final class Presentation {
             .button:pressed { background-color: #003c29; color: #ffffff; font-weight: bold }
             .button:disabled { background-color: #536f71; color: #c9d7d7 }
             .actions { shadow: true }
-            #settings { separation: adaptive }
+            #settings { separation: adaptive; background-color: #d3e2e4; color: #000000; border-color: #001f54 }
             #General { separation: adaptive }
             #accessPage { separation: adaptive }
             .editable { background-color: #0000aa; color: #ffffff }
@@ -129,11 +130,12 @@ final class Presentation {
             .popup:focus { background-extent: box; color: #e4faff; background-color: #215570; font-weight: normal }
             .menuItem { color: #e4faff; background-color: #215570; font-weight: normal }
             .window { background-color: #243855; border-style: line; border-color: #6588ac }
-            .window:selected { color: #172f49; background-color: #fff7e2; border-color: #f4cb70; font-weight: normal }
-            .caption:selected { color: #132d46; background-color: #f4cb70; font-weight: bold }
-            .caption:disabled { color: #c9d6ec; background-color: #40546c; dim: false }
+            .window:selected { color: #172f49; background-color: #fff7e2; border-color: #526880; font-weight: normal }
+            .caption:selected { color: #172f49; font-weight: bold }
+            .caption:disabled { color: #c9d6ec; dim: false }
+            .frameControl:selected { color: #006a57 }
             .window:disabled { border-color: #7185a6; dim: false }
-            .dialog { color: #34284b; background-color: #fff3d3; border-style: line; border-color: #ffce58 }
+            .dialog { color: #34284b; background-color: #fff3d3; border-style: line; border-color: #715629 }
             .footer { color: #e4ecfc; background-color: #203d60 }
             .bar { color: #155467; background-color: #83d8c8 }
             .secondaryBar { color: #b56122; background-color: #ffda8b }

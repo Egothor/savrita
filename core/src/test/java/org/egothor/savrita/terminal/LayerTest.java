@@ -247,7 +247,8 @@ class LayerTest {
         Theme theme = new Theme(".window { border-style: line }");
         try (Root root = new Root(Node.leaf("base", new Probe()), "base", 1, 1, theme)) {
             Root.Window top = root.open(Node.leaf("field", new Probe()).style("surface", "window"),
-                    null, new Rect(0, 0, 13, 4), false).title("Notes");
+                    null, new Rect(0, 0, 13, 4), false).title("Notes")
+                    .controls(Root.FrameControl.CLOSE, Root.FrameControl.MOVE, Root.FrameControl.RESIZE);
             assertTrue(paint(root).row(0).contains("Notes"));
             root.click(5, 0);
             root.handle(new Screen.Input(DRAG, 7, 1));
