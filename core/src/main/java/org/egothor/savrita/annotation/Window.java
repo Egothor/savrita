@@ -38,6 +38,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.egothor.savrita.ui.Controls;
 
 /**
  * Generates a window opener for a public {@link Region}.
@@ -165,4 +166,12 @@ public @interface Window {
      *         must be unique within the tree
      */
     String bar() default "actions";
+
+    /**
+     * Places actions below the form or in a column on its right.
+     * A vertical bar also reserves the derived form ID ending in {@code -row}.
+     *
+     * @return orientation of the generated command bar
+     */
+    Controls.Orientation barOrientation() default Controls.Orientation.HORIZONTAL;
 }

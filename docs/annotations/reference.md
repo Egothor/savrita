@@ -165,6 +165,7 @@ The method must be accessible, non-static, parameterless, return `void` and decl
 | `footer` | `""` | Optional lower-frame hint of at most 128 units. |
 | `modal` | `false` | Block underlying input while the window is modal. |
 | `bar` | `"actions"` | Nonblank action-bar ID of at most 124 units. Reserve the ID and its `-gap` variant. |
+| `barOrientation` | `Controls.Orientation.HORIZONTAL` | Place actions below the form. Use `Controls.Orientation.VERTICAL` for a right-hand column and reserve the bar ID with the suffix `-row` for the form body. |
 
 The initial area and each exclusive far edge must not exceed 65,536. Buttons require a vertical split. Where the processor can resolve all part IDs, it checks the requested focus target. A supplied node tree can defer that check until opening. See [Open a window and dispatch commands](actions.md).
 

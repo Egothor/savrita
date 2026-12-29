@@ -204,16 +204,16 @@ public class Button implements View {
      * @param canvas drawing target valid for this paint call only
      */
     @Override public void paint(Canvas canvas) {
-        paintFace(canvas, command, inset, width, sideCells, canvas.focused(), pressed, true);
+        paintFace(canvas, command, 0, inset, width, canvas.focused(), pressed, true);
     }
 
-    static void paintFace(Canvas canvas, Command command, int start, int width, int sideCells,
+    static void paintFace(Canvas canvas, Command command, int row, int start, int width,
                           boolean focused, boolean pressed, boolean allowShadow) {
         boolean enabled = command.enabled();
         boolean down = enabled && pressed;
         String state = !enabled ? "disabled" : down ? "pressed" : focused ? "focus" : "";
-        View.Canvas face = canvas.strip(0, start, width, "button", state);
-        boolean shadow = !down && allowShadow && face.shadowed() && canvas.buttonShadow(start, width);
+        View.Canvas face = canvas.strip(row, start, width, "button", state);
+        boolean shadow = !down && allowShadow && face.shadowed() && canvas.buttonShadow(row, start, width);
         String label = command.label();
         if (canvas.defaultButton(command)) {
             label += canvas.ascii() ? " *" : " ↵";
@@ -222,8 +222,9 @@ public class Button implements View {
         String left = down ? "<" : shadow ? " " : "[";
         String right = down ? ">" : shadow ? " " : "]";
         String marker = !enabled ? "-" : focused && !canvas.color() ? ">" : " ";
-        String padding = " ".repeat(sideCells - 2);
-        face.text(0, left + marker + padding + label + padding + " ");
+        int padding = width - Editor.cells(label);
+        int before = padding / 2;
+        face.text(0, left + marker + " ".repeat(before - 2) + label + " ".repeat(padding - before - 1));
         // ASCII replaces a wide glyph with a single cell. Keep the edge at the hit boundary.
         face.text(0, width - 1, right);
     }

@@ -101,6 +101,6 @@ The processor rejects duplicate IDs and assigned mnemonics within one owner. It 
 
 The coordinates and dimensions are requested screen cells. Initial size must fit the declared minimum and maximum bounds. The processor checks the requested area and far edges. The root handles actual placement on the available screen.
 
-An action bar requires a vertical split. Its default ID is `actions`, and the generated spacer uses `actions-gap`. Reserve both IDs. Use `bar` to choose another prefix if the region already owns either name. A modal window blocks input to the underlying tree.
+An action bar requires a vertical split. Its default ID is `actions`, and the generated spacer uses `actions-gap`. The default horizontal bar sits below the form. Set `barOrientation = Controls.Orientation.VERTICAL` on `@Window` to place the bar on the right. This layout also reserves `actions-row` for the form body. Use `bar` to choose another prefix if the region already owns any of these names. A modal window blocks input to the underlying tree.
 
 See [live updates](live.md) for the additional parameters required when the window subscribes to shared values or starts timers.

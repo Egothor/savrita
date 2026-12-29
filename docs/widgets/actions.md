@@ -1,8 +1,32 @@
 # Action bar
 
-Group related actions in a single focus stop. In the gallery, Count enables Reset and Reset clears the counter.
+Group related actions in a single focus stop. Choose a horizontal row below the content or a vertical column beside it. Both layouts give every button the same width.
 
-![Action bar in the widget gallery](../assets/screens/parts/actions.webp)
+## Horizontal and vertical layouts
+
+The same form shows Save as the default action, Reset as unavailable and Cancel as an ordinary action.
+
+=== "Horizontal"
+
+    ![Report form with three equal-width buttons below the fields](../assets/screens/parts/actions.webp)
+
+    ```java
+    View bar = Controls.bar(commands);
+    Node panel = Node.rows("panel", form,
+            Node.leaf("actions", bar).size(2, 2, 0));
+    ```
+
+=== "Vertical"
+
+    ![Report form with three equal-width buttons to the right of the fields](../assets/screens/parts/actions-vertical.webp)
+
+    ```java
+    View bar = Controls.bar(commands, Controls.Orientation.VERTICAL);
+    Node panel = Node.columns("panel", form,
+            Node.leaf("actions", bar).size(1, 14, 0));
+    ```
+
+Here `form` is the content node and `commands` is a list of commands. The vertical example reserves a preferred width of 14 cells for the three illustrated actions. For an annotated window, set `barOrientation = Controls.Orientation.VERTICAL` on `@Window` to place the bar on the right automatically.
 
 ## Create the control
 
@@ -18,15 +42,74 @@ View bar = Controls.bar(java.util.List.of(increment, reset));
 Node leaf = Node.leaf("actions", bar).size(2, 2, 0);
 ```
 
-Supply 1–64 commands in display order with distinct IDs. The bar copies the list. It accepts focus when at least one command is enabled. Initially the first entry is highlighted. Disabled entries remain visible.
+Supply 1–64 commands in display order with distinct IDs. The bar copies the list. It accepts focus when at least one command is enabled. The first enabled entry is initially selected. Disabled entries remain visible.
+
+## Contextual help
+
+Use `Controls.actionBar` when you need to observe the selection. Show the effect of the selected command before the operator runs it. The example uses the Count and Reset commands above.
+
+After one press of Space on Count, both commands are available. Press Right to select Reset. The help changes immediately and the counter stays at 1.
+
+=== "Count selected"
+
+    ![Clicks is 1. Count is selected and the help says Count adds one click.](../assets/screens/parts/actions-help-count.webp)
+
+=== "Reset selected"
+
+    ![Clicks is still 1. Reset is selected and the help says Reset clears the counter.](../assets/screens/parts/actions-help-reset.webp)
+
+```java
+Controls.ActionBar actions = Controls.actionBar(java.util.List.of(increment, reset));
+var descriptions = java.util.Map.of(
+        increment, "Count adds one click.",
+        reset, "Reset clears the counter.");
+String[] help = {actions.selected().map(descriptions::get).orElse("No action available.")};
+java.util.function.Consumer<Controls.SelectionChange> listener = change ->
+        help[0] = change.current().map(descriptions::get).orElse("No action available.");
+actions.addSelectionListener(listener);
+Node panel = Node.rows("panel",
+        Node.leaf("count", Controls.value("Clicks", () -> Integer.toString(count[0]))).size(1, 1, 0),
+        Node.leaf("help", Controls.text(() -> help[0])).size(1, 1, 0),
+        Node.leaf("actions", actions).size(2, 2, 0));
+```
+
+For a vertical bar use `Controls.actionBar(commands, Controls.Orientation.VERTICAL, 3)`. For an annotated window, retrieve the generated bar with `window.actionBar("actions")` or the ID declared in `@Window.bar`.
+
+Read `selected()` once to initialize the help. Registration sends no initial event. The listener receives `previous()` and `current()` as optional commands when keyboard navigation, a pointer press or an availability change selects a different action. An empty selection means all commands are unavailable. A repeated selection, activation alone or a focus change without a new selection sends no event. A cancelled press retains the new selection.
+
+Callbacks run synchronously on the UI owner thread. Keep them short and update the displayed text without invoking the command. Remove an observer with `actions.removeSelectionListener(listener)`.
+
+## Action bar states and listener events
+
+The selection listener observes two states. **Active** means an enabled command is selected. **Unavailable** means no command is enabled. These states are independent of keyboard focus. The selected command is a value within the Active state, so changing it can return the bar to the same state.
+
+The diagram shows only transitions that notify the listener. The table gives the cause of each transition. `SelectionChange` is delivered **after** the selection changes. The listener receives the old and new values through `previous()` and `current()`.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Active --> Active: SelectionChange
+    Active --> Unavailable: SelectionChange
+    Unavailable --> Active: SelectionChange
+```
+
+| Transition | Cause | `previous()` | `current()` |
+| --- | --- | --- | --- |
+| Active → Active | Navigation or a press selects a different command, or the selected command becomes unavailable and another is enabled. | Old command | New command |
+| Active → Unavailable | The last enabled command becomes unavailable. | Old command | Empty |
+| Unavailable → Active | At least one command becomes available. | Empty | First enabled command |
+
+The initial selection sends no event. Availability changes are reconciled on the next update. An activation that leaves the selection unchanged sends no event. A press on a different command sends the event immediately. Releasing outside cancels activation and retains that selection.
+
+In the counter example, moving from Count to Reset is an **Active → Active** transition. Pressing Space on Reset clears the counter and disables Reset. The next update selects Count and sends another **Active → Active** notification.
 
 ## Move and invoke
 
-Left or Up moves back. Right or Down moves forward. Navigation wraps and skips disabled commands. Home and End select the first and last enabled entries. The bar scrolls horizontally to keep the current entry visible.
+Left or Up moves back. Right or Down moves forward. Navigation wraps and skips disabled commands. Home and End select the first and last enabled entries. When space runs out, the bar scrolls along its own axis to keep the current entry visible. A vertical bar with enough height reserves a row below each face for the shadow. In a shorter allocation the faces occupy consecutive rows.
 
 Space activates the highlighted entry. Enter does the same unless a window default takes precedence. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside removes the pressed appearance. Returning inside restores it. Release outside cancels activation.
 
-Each face adds three cells on each side of the caption, with two more for a default marker. Use `Controls.bar(commands, 2)` for a narrower face. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow a second row and spare space to the right for optional color shadows. Use `.buttonShadow` to style them.
+The widest caption determines the common width. Count two extra cells for the default marker and at least three cells on each side. Shorter captions are centered. Use `Controls.bar(commands, Controls.Orientation.VERTICAL, 2)` for narrower padding. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow spare space to the right and below for optional color shadows. Use `.buttonShadow` to style them.
 
 ## Command contract
 
@@ -49,4 +132,4 @@ List<Command> entries = counter.group("Counter");
 
 The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(name)` returns an immutable list, empty for an absent group. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
 
-For an annotated window, `counter.open(root, owner)` uses its `@Window` declaration. An overload accepts `UiOptions` for the same presentation used when constructing the registry. A button or default role adds a bar and a gap to a vertical split. Context entries produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.
+For an annotated window, `counter.open(root, owner)` uses its `@Window` declaration. An overload accepts `UiOptions` for the same presentation used when constructing the registry. The form uses a vertical split. A button or default role adds a bar and a gap below the form by default, or to its right with `barOrientation = Controls.Orientation.VERTICAL`. Context entries produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.

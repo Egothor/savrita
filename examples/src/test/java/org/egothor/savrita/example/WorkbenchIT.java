@@ -694,13 +694,13 @@ class WorkbenchIT {
             root.paint(frame, box);
             assertEquals(0x243855, frame.ink(20, 4).background());
             assertEquals(0xfff7e2, frame.ink(40, 6).background());
-            for (int x : new int[]{25, 36, 50, 66, 70}) {
+            for (int x : new int[]{25, 39, 53, 67, 70}) {
                 assertEquals(frame.ink(x, 12).background(), frame.ink(x, 13).background());
                 assertFalse(frame.ink(x, 13).reverse());
             }
             assertEquals(0xffcc62, frame.ink(26, 13).background());
-            assertEquals(0x17668a, frame.ink(39, 13).background());
-            assertEquals(0x17668a, frame.ink(52, 13).background());
+            assertEquals(0x17668a, frame.ink(42, 13).background());
+            assertEquals(0x17668a, frame.ink(56, 13).background());
             root.click(25, 5);
             root.update(box, Palette.RGB);
             frame = new Frame(profile);
@@ -1267,6 +1267,24 @@ class WorkbenchIT {
      * Cross every partial allocation, including the first and last row of each widget.
      * The test advances the gallery one row at a time in each direction.
      */
+    @Test
+    void galleryActionHelpChangesBeforeTheSelectedCommandRuns() {
+        try (Driver ui = new Driver(null)) {
+            ui.resize(100, 25);
+            ui.command("Widget gallery");
+            ui.root.focus("actions");
+            ui.render();
+            assertTrue(ui.row(13).contains("Count adds one click."), ui.row(13));
+            ui.input(new Screen.Input(TEXT, " "));
+            ui.key(RIGHT);
+            assertTrue(ui.row(13).contains("Reset clears the counter."), ui.row(13));
+            assertTrue(ui.row(11).contains("Clicks: 1"));
+            ui.input(new Screen.Input(TEXT, " "));
+            assertTrue(ui.row(11).contains("Clicks: 0"));
+            assertTrue(ui.row(13).contains("Count adds one click."));
+        }
+    }
+
     @Test
     void galleryScrollsThroughEveryRowInBothDirections() {
         try (Driver ui = new Driver(null)) {

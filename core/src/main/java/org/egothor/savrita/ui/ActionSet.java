@@ -169,8 +169,17 @@ public final class ActionSet {
             if (tree.kind != Node.Kind.SPLIT || tree.horizontal) {
                 throw new IllegalArgumentException("Action bar requires a vertical split");
             }
-            tree.children.add(Node.leaf(spec.bar() + "-gap", Controls.text(() -> "")).size(1, 1, 0));
-            tree.children.add(Node.leaf(spec.bar(), Controls.bar(buttons)).size(1, 1, 0));
+            Node gap = Node.leaf(spec.bar() + "-gap", Controls.text(() -> "")).size(1, 1, 0);
+            Node bar = Node.leaf(spec.bar(), Controls.bar(buttons, spec.barOrientation()));
+            if (spec.barOrientation() == Controls.Orientation.VERTICAL) {
+                int width = buttons.stream().mapToInt(command ->
+                        Button.faceWidth(command, command == primary, Button.DEFAULT_SIDE_CELLS)).max().orElseThrow();
+                Node form = Node.rows(spec.bar() + "-row", tree.children.toArray(Node[]::new));
+                tree = Node.columns(tree.id, form, gap, bar.size(1, width + 2, 0)).style(tree.type, tree.cssClass);
+            } else {
+                tree.children.add(gap);
+                tree.children.add(bar.size(1, 1, 0));
+            }
         }
         tree.onInput(this::handle);
         Root.Window window = root.open(tree, spec.focus().isEmpty() ? null : spec.focus(),

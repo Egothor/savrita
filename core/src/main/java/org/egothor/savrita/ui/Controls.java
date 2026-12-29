@@ -41,8 +41,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.egothor.savrita.terminal.Screen.Input;
@@ -285,7 +287,50 @@ public final class Controls {
         };
     }
 
-    interface ActionBar extends View {
+    /** Direction in which a command bar arranges its faces. */
+    public enum Orientation {
+        /** One row, from left to right. */
+        HORIZONTAL,
+        /** One column, from top to bottom. */
+        VERTICAL
+    }
+
+    /**
+     * A change in the current action, independent of activation.
+     * An empty selection means that no command is enabled.
+     *
+     * @param previous selection before the change
+     * @param current selection after the change
+     */
+    public record SelectionChange(Optional<Command> previous, Optional<Command> current) {}
+
+    /** A command bar with observable selection, owned by the UI thread. */
+    public interface ActionBar extends View {
+        /**
+         * Returns the current command even when the bar is out of focus.
+         *
+         * @return the selected command, or empty when no command is available
+         */
+        Optional<Command> selected();
+
+        /**
+         * Registers a synchronous observer once. Registration does not emit an initial event.
+         * Use {@link #selected()} to initialize a help display.
+         *
+         * @param listener observer of changes in the selected command
+         * @throws NullPointerException for a null listener
+         */
+        void addSelectionListener(Consumer<SelectionChange> listener);
+
+        /**
+         * Removes an observer. Changes to registration take effect on the next event.
+         *
+         * @param listener previously registered observer
+         */
+        void removeSelectionListener(Consumer<SelectionChange> listener);
+    }
+
+    interface ManagedBar extends ActionBar {
         void defaultCommand(Command command);
 
         @Override
@@ -316,7 +361,61 @@ public final class Controls {
      * @throws IllegalArgumentException for invalid actions or side width
      */
     public static View bar(List<Command> commands, int sideCells) {
+        return bar(commands, Orientation.HORIZONTAL, sideCells);
+    }
+
+    /**
+     * Creates a command bar with three cells on each side of the captions.
+     *
+     * @param commands actions in display order
+     * @param orientation horizontal row or vertical column
+     * @return one focus stop for the entire bar
+     * @throws IllegalArgumentException for invalid actions
+     * @throws NullPointerException for a null orientation, collection or command
+     */
+    public static View bar(List<Command> commands, Orientation orientation) {
+        return bar(commands, orientation, Button.DEFAULT_SIDE_CELLS);
+    }
+
+    /**
+     * Creates an oriented command bar with a common side width.
+     *
+     * @param commands one to 64 commands with distinct IDs
+     * @param orientation horizontal row or vertical column
+     * @param sideCells cells per side including the outer edge, from 2 through 128
+     * @return navigable action bar
+     * @throws IllegalArgumentException for invalid actions or side width
+     * @throws NullPointerException for a null orientation, collection or command
+     */
+    public static View bar(List<Command> commands, Orientation orientation, int sideCells) {
+        return actionBar(commands, orientation, sideCells);
+    }
+
+    /**
+     * Creates an observable horizontal bar using the default side width.
+     *
+     * @param commands actions in display order
+     * @return bar with a readable and observable selection
+     * @throws IllegalArgumentException for invalid actions
+     * @throws NullPointerException for a null collection or command
+     */
+    public static ActionBar actionBar(List<Command> commands) {
+        return actionBar(commands, Orientation.HORIZONTAL, Button.DEFAULT_SIDE_CELLS);
+    }
+
+    /**
+     * Creates an observable bar in either orientation.
+     *
+     * @param commands one to 64 commands with distinct IDs
+     * @param orientation horizontal row or vertical column
+     * @param sideCells cells per side including the outer edge, from 2 through 128
+     * @return bar with a readable and observable selection
+     * @throws IllegalArgumentException for invalid actions or side width
+     * @throws NullPointerException for a null orientation, collection or command
+     */
+    public static ActionBar actionBar(List<Command> commands, Orientation orientation, int sideCells) {
         Button.checkedSideCells(sideCells);
+        boolean vertical = Objects.requireNonNull(orientation) == Orientation.VERTICAL;
         List<Command> items = new Group("Commands", commands).commands();
         HashSet<String> ids = new HashSet<>();
         for (Command item : items) {
@@ -324,29 +423,62 @@ public final class Controls {
                 throw new IllegalArgumentException("Duplicate command ID");
             }
         }
-        return new ActionBar() {
-            private final int[] widths = items.stream().mapToInt(item -> Button.faceWidth(item, false, sideCells)).toArray();
-            private int index;
+        return new ManagedBar() {
+            private Command primary;
+            private int index = -1;
+            private boolean initialized;
+            private final List<Consumer<SelectionChange>> listeners = new ArrayList<>();
             private int first;
             private boolean armed;
             private int pressed = -1;
             private int inset;
             private int gap;
-            private int primary = -1;
+            private int faceWidth;
+
+            // The model may only be available after the bar has been constructed.
+            private void initializeSelection() {
+                if (!initialized) {
+                    index = nextEnabled(-1, 1);
+                    initialized = true;
+                }
+            }
+
+            @Override
+            public Optional<Command> selected() {
+                initializeSelection();
+                return index < 0 ? Optional.empty() : Optional.of(items.get(index));
+            }
+
+            @Override
+            public void addSelectionListener(Consumer<SelectionChange> listener) {
+                Objects.requireNonNull(listener);
+                if (!listeners.contains(listener)) {
+                    listeners.add(listener);
+                }
+            }
+
+            @Override
+            public void removeSelectionListener(Consumer<SelectionChange> listener) {
+                listeners.remove(listener);
+            }
+
+            private void select(int target) {
+                if (index == target) {
+                    return;
+                }
+                Optional<Command> previous = selected();
+                index = target;
+                if (!listeners.isEmpty()) {
+                    SelectionChange change = new SelectionChange(previous, selected());
+                    for (Consumer<SelectionChange> listener : List.copyOf(listeners)) {
+                        listener.accept(change);
+                    }
+                }
+            }
 
             @Override
             public void defaultCommand(Command command) {
-                if (primary >= 0) {
-                    widths[primary] -= 2;
-                    primary = -1;
-                }
-                for (int i = 0; i < items.size(); i++) {
-                    if (items.get(i) == command) {
-                        primary = i;
-                        widths[i] += 2;
-                        break;
-                    }
-                }
+                primary = command;
             }
 
             @Override
@@ -356,13 +488,24 @@ public final class Controls {
 
             @Override
             public void update(org.egothor.savrita.layout.Rect box) {
-                if (!items.get(index).enabled()) {
-                    move(1);
+                initializeSelection();
+                if (index < 0 || !items.get(index).enabled()) {
+                    select(nextEnabled(index, 1));
                 }
                 if (pressed >= 0) {
                     return;
                 }
-                int natural = java.util.Arrays.stream(widths).sum();
+                faceWidth = items.stream().mapToInt(item ->
+                        Button.faceWidth(item, item == primary, sideCells)).max().orElseThrow();
+                int current = Math.max(0, index);
+                if (vertical) {
+                    inset = box.width() >= faceWidth + 2 ? 1 : 0;
+                    gap = box.height() >= 2 * items.size() ? 1 : 0;
+                    int capacity = Math.max(1, box.height() / (gap + 1));
+                    first = Math.clamp(first, Math.max(0, current - capacity + 1), current);
+                    return;
+                }
+                int natural = faceWidth * items.size();
                 int separators = items.size() - 1;
                 gap = box.width() >= natural + items.size() ? 1 : 0;
                 if (box.height() >= 2 && box.width() >= natural + 2 * separators + 3) {
@@ -370,57 +513,52 @@ public final class Controls {
                 }
                 inset = box.width() >= natural + gap * separators + 2 ? 1 : 0;
                 int remaining = box.width() - inset * 2;
-                first = index;
-                while (first > 0 && remaining >= size(first) + gap + size(first - 1)) {
-                    remaining -= size(first--) + gap;
+                first = current;
+                while (first > 0 && remaining >= 2 * faceWidth + gap) {
+                    remaining -= faceWidth + gap;
+                    first--;
                 }
             }
 
-            private int size(int item) {
-                return widths[item];
-            }
-
-            private void move(int direction) {
+            private int nextEnabled(int start, int direction) {
                 for (int step = 1; step <= items.size(); step++) {
-                    int target = Math.floorMod(index + direction * step, items.size());
+                    int target = Math.floorMod(start + direction * step, items.size());
                     if (items.get(target).enabled()) {
-                        index = target;
-                        return;
+                        return target;
                     }
                 }
+                return -1;
             }
 
             @Override
             public void paint(Canvas canvas) {
-                int offset = inset;
-                for (int i = first; i < items.size() && offset < canvas.box().width(); i++) {
+                int offset = vertical ? 0 : inset;
+                int limit = vertical ? canvas.box().height() : canvas.box().width();
+                for (int i = first; i < items.size() && offset < limit; i++) {
                     Command item = items.get(i);
                     boolean selected = i == index && canvas.focused();
-                    Button.paintFace(canvas, item, offset, size(i), sideCells, selected, armed && pressed == i,
+                    int row = vertical ? offset : 0;
+                    int column = vertical ? inset : offset;
+                    Button.paintFace(canvas, item, row, column, faceWidth, selected, armed && pressed == i,
                             gap > 0 || i == items.size() - 1);
-                    offset += size(i) + gap;
+                    offset += (vertical ? 1 : faceWidth) + gap;
                 }
             }
 
             @Override
             public boolean handle(Input input) {
+                initializeSelection();
                 switch (input.key()) {
-                    case LEFT, UP -> move(-1);
-                    case RIGHT, DOWN -> move(1);
-                    case HOME -> {
-                        index = items.size() - 1;
-                        move(1);
-                    }
-                    case END -> {
-                        index = 0;
-                        move(-1);
-                    }
-                    case ENTER -> items.get(index).invoke();
+                    case LEFT, UP -> select(nextEnabled(index < 0 ? 0 : index, -1));
+                    case RIGHT, DOWN -> select(nextEnabled(index, 1));
+                    case HOME -> select(nextEnabled(-1, 1));
+                    case END -> select(nextEnabled(0, -1));
+                    case ENTER -> selected().ifPresent(Command::invoke);
                     case TEXT -> {
                         if (!input.space()) {
                             return false;
                         }
-                        items.get(index).invoke();
+                        selected().ifPresent(Command::invoke);
                     }
                     default -> {
                         return false;
@@ -430,12 +568,17 @@ public final class Controls {
             }
 
             private int target(int row, int column) {
+                if (vertical) {
+                    int item = first + row / (gap + 1);
+                    return row >= 0 && row % (gap + 1) == 0 && item < items.size()
+                            && column >= inset && column < inset + faceWidth ? item : -1;
+                }
                 if (row != 0 || column < inset) {
                     return -1;
                 }
                 column -= inset;
                 for (int i = first; i < items.size(); i++) {
-                    column -= size(i);
+                    column -= faceWidth;
                     if (column < 0) {
                         return i;
                     }
@@ -453,8 +596,8 @@ public final class Controls {
                 if (target < 0 || !items.get(target).enabled()) {
                     return false;
                 }
-                index = target;
-                return items.get(index).invoke();
+                select(target);
+                return items.get(target).invoke();
             }
 
             @Override
@@ -464,7 +607,7 @@ public final class Controls {
                     pressed = -1;
                     return false;
                 }
-                index = pressed;
+                select(pressed);
                 armed = true;
                 return true;
             }

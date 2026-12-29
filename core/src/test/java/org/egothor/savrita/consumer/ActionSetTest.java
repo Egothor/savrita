@@ -59,6 +59,44 @@ class ActionSetTest {
         public final TextField name = new TextField("Name");
     }
 
+    /** A form with a right-hand action column. */
+    @org.egothor.savrita.annotation.Window(title = "Test", width = 40, height = 8, focus = "name",
+            barOrientation = Controls.Orientation.VERTICAL)
+    @org.egothor.savrita.annotation.Region(id = "panel", style = "window")
+    public static final class SidePanel {
+        /** Editable field next to the commands. */
+        @org.egothor.savrita.annotation.Part(order = 0)
+        public final TextField name = new TextField("Name");
+    }
+
+    @Test
+    void annotatedWindowPlacesEqualWidthActionsToTheRightOfTheForm() {
+        AtomicInteger calls = new AtomicInteger();
+        Command save = new Command("save", "Save", () -> true, calls::incrementAndGet);
+        Command cancel = new Command("cancel", "Cancel", () -> true, () -> {});
+        ActionSet actions = new ActionSet(List.of(
+                new ActionSet.Entry(save, FunctionKey.NONE, "", false, true, true, false, false),
+                new ActionSet.Entry(cancel, FunctionKey.NONE, "", false, true, false, false, false)));
+        try (Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1,
+                new Theme("split { separation: none } .window { border-style: line }"))) {
+            Root.Window window = actions.open(root, new SidePanel());
+            var bar = window.actionBar("actions");
+            assertSame(save, bar.selected().orElseThrow());
+            assertThrows(IllegalArgumentException.class, () -> window.actionBar("name"));
+            var box = new org.egothor.savrita.layout.Rect(0, 0, 50, 12);
+            root.update(box, org.egothor.savrita.render.Palette.RGB);
+            var frame = new org.egothor.savrita.render.Frame(new Screen.Profile(50, 12, false,
+                    org.egothor.savrita.render.Palette.RGB));
+            root.paint(frame, box);
+            int start = frame.row(2).indexOf("[  Save ↵  ]");
+            assertTrue(start > frame.row(2).indexOf("Name") && start > 20, frame.row(2));
+            assertEquals(start, frame.row(4).indexOf("[  Cancel  ]"));
+            assertEquals("name", root.focused());
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertEquals(1, calls.get());
+        }
+    }
+
     @Test
     void defaultCommandNeedsNoShortcutAndIsLocalToItsWindow() {
         AtomicInteger calls = new AtomicInteger();

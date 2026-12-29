@@ -102,10 +102,17 @@ final class WidgetGallery {
                 file -> chosen = file.name());
         WaveText wave = new WaveText("Savrita", () -> true);
         wave.intervalMillis(160);
+        Controls.ActionBar actions = Controls.actionBar(List.of(increment, reset));
+        String[] help = {"Count adds one click."};
+        actions.addSelectionListener(change -> help[0] = change.current()
+                .map(item -> item == increment ? "Count adds one click." : "Reset clears the counter.")
+                .orElse("No action available."));
         Node samples = Node.scroll("gallery", false,
                 sample("button", "Button", 2, new Button(increment)),
                 sample("value", "Label / Value", 1, Controls.value("Clicks", () -> Integer.toString(count))),
-                sample("actions", "Action bar", 2, Controls.bar(List.of(increment, reset))),
+                Node.rows("actionsSection",
+                        Node.leaf("actionsHeading", Controls.text(() -> "Action bar   " + help[0])).size(1, 1, 0),
+                        Node.leaf("actions", actions).size(2, 2, 0)).size(4, 4, 0),
                 sample("check", "CheckBox", 1, new CheckBox("Include archived", true)),
                 sample("toggle", "Toggle", 1, new Toggle("Notifications", true)),
                 sample("input", "TextField", 1, input),

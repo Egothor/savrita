@@ -289,6 +289,112 @@ class ControlsTest {
     }
 
     @Test
+    void constructingABarDoesNotReadTheModelBeforeItIsReady() {
+        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        Command save = new Command("save", "Save", () -> {
+            assertTrue(ready.get());
+            return true;
+        }, () -> {});
+        View plain = Controls.bar(List.of(save));
+        Controls.ActionBar observed = Controls.actionBar(List.of(save));
+        ready.set(true);
+        assertTrue(plain.focusable());
+        assertSame(save, observed.selected().orElseThrow());
+    }
+
+    @Test
+    void selectionListenersTrackNavigationPointerAndAvailabilityWithoutInvokingActions() {
+        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var calls = new AtomicInteger();
+        Command save = new Command("save", "Save", enabled::get, calls::incrementAndGet);
+        Command off = new Command("off", "Off", () -> false, () -> fail("disabled"));
+        Command reset = new Command("reset", "Reset", enabled::get, calls::incrementAndGet);
+        for (Controls.Orientation direction : Controls.Orientation.values()) {
+            var bar = Controls.actionBar(List.of(save, off, reset), direction, 3);
+            var events = new java.util.ArrayList<Controls.SelectionChange>();
+            java.util.function.Consumer<Controls.SelectionChange> observer = events::add;
+            bar.addSelectionListener(observer);
+            bar.addSelectionListener(observer);
+            assertSame(save, bar.selected().orElseThrow());
+            try (Root root = root(bar)) {
+                paint(root, 48, 6);
+                root.handle(new Input(DOWN));
+                root.handle(new Input(END));
+                assertSame(reset, bar.selected().orElseThrow());
+                assertEquals(1, events.size());
+                assertSame(save, events.getFirst().previous().orElseThrow());
+                assertSame(reset, events.getFirst().current().orElseThrow());
+                root.handle(new Input(CLICK, 3, 0));
+                root.handle(new Input(RELEASE, 3, 1));
+                assertEquals(0, calls.get());
+                assertEquals(2, events.size());
+                assertSame(save, events.getLast().current().orElseThrow());
+                enabled.set(false);
+                paint(root, 48, 6);
+                paint(root, 48, 6);
+                assertEquals(3, events.size());
+                assertTrue(bar.selected().isEmpty());
+                assertTrue(events.getLast().current().isEmpty());
+                enabled.set(true);
+                paint(root, 48, 6);
+                assertEquals(4, events.size());
+                assertTrue(events.getLast().previous().isEmpty());
+                bar.removeSelectionListener(observer);
+                root.handle(new Input(DOWN));
+                assertEquals(4, events.size());
+            }
+        }
+    }
+
+    @Test
+    void commandBarsCenterCaptionsInEqualWidthFaces() {
+        Command save = new Command("save", "Save", () -> true, () -> {});
+        Command cancel = new Command("cancel", "Cancel", () -> true, () -> {});
+        var commands = List.of(save, cancel);
+        try (Root root = root(Controls.bar(commands, Controls.Orientation.HORIZONTAL, 2))) {
+            assertEquals(" [> Save  ] [ Cancel ] ", paint(root, 23, 1).row(0));
+        }
+        try (Root root = root(Controls.bar(commands, Controls.Orientation.VERTICAL, 2))) {
+            Frame frame = paint(root, 12, 2);
+            assertEquals(" [> Save  ] ", frame.row(0));
+            assertEquals(" [ Cancel ] ", frame.row(1));
+        }
+    }
+
+    @Test
+    void verticalBarScrollsSkipsDisabledEntriesAndIgnoresShadowRows() {
+        AtomicInteger calls = new AtomicInteger();
+        Command first = new Command("first", "Save", () -> true, calls::incrementAndGet);
+        Command off = new Command("off", "Off", () -> false, () -> fail("disabled"));
+        Command last = new Command("last", "Cancel", () -> true, () -> calls.addAndGet(10));
+        View bar = Controls.bar(List.of(first, off, last), Controls.Orientation.VERTICAL);
+        try (Root root = root(bar)) {
+            paint(root, 16, 2);
+            root.handle(new Input(DOWN));
+            Frame frame = paint(root, 16, 2);
+            assertTrue(frame.row(0).contains("Off"));
+            assertTrue(frame.row(1).contains("Cancel"));
+            root.click(4, 0);
+            assertEquals(0, calls.get());
+            root.click(4, 1);
+            assertEquals(10, calls.get());
+            root.handle(new Input(DOWN));
+            assertTrue(paint(root, 16, 2).row(0).contains("Save"));
+            root.handle(new Input(END));
+            root.handle(new Input(ENTER));
+            assertEquals(20, calls.get());
+            root.handle(new Input(HOME));
+            paint(root, 16, 6);
+            root.click(4, 1);
+            root.click(4, 3);
+            root.click(4, 5);
+            assertEquals(20, calls.get());
+            root.click(4, 4);
+            assertEquals(30, calls.get());
+        }
+    }
+
+    @Test
     void commandBarUsesTheSameGraphemeSlotsForPaintingAndHitTesting() {
         AtomicInteger count = new AtomicInteger();
         Command wide = new Command("wide", "界", () -> true, () -> count.set(1));
@@ -298,9 +404,9 @@ class ControlsTest {
             paint(root, 24, 1);
             root.click(4, 0);
             assertEquals(1, count.get());
-            root.click(9, 0);
+            root.click(12, 0);
             assertEquals(2, count.get());
-            root.click(17, 0);
+            root.click(21, 0);
             assertEquals(3, count.get());
         }
     }

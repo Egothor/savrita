@@ -423,21 +423,21 @@ public interface View extends AutoCloseable {
             frame.text(box.top(1), column, glyph, color);
         }
 
-        boolean buttonShadow(int offset, int width) {
-            if (box.height() >= 2 && offset + width < box.width() && color()) {
+        boolean buttonShadow(int row, int offset, int width) {
+            if (row + 1 < box.height() && offset + width < box.width() && color()) {
                 Theme.Style shadow = theme.resolve(new Theme.Node("surface", "", "shadow buttonShadow", Set.of()), style);
                 Ink edge = new Ink(shadow.fill(), style.fill(), 0);
-                Rect below = box.below(1).top(1);
+                Rect below = box.below(row + 1).top(1);
                 int right = offset + width;
-                if (!visible(0, right, 1) || !visible(1, offset + 1, width)) {
+                if (!visible(row, right, 1) || !visible(row + 1, offset + 1, width)) {
                     return false;
                 }
                 if (ascii()) {
-                    frame.text(box.top(1), right, "|", edge);
+                    frame.text(box.below(row).top(1), right, "|", edge);
                     frame.fill(below.split(offset + 1)[1].split(width)[0], Surface.ink(shadow));
                     return true;
                 }
-                frame.text(box.top(1), right, "▖", edge);
+                frame.text(box.below(row).top(1), right, "▖", edge);
                 frame.text(below, offset + 1, "▀".repeat(width - 1), edge);
                 frame.text(below, right, "▘", edge);
                 return true;
