@@ -115,6 +115,18 @@ class FrameTest {
     }
 
     @Test
+    void checkedBoxWithTextSelectorOccupiesOneCell() {
+        Rect box = new Rect(0, 0, 3, 1);
+        String text = "☑\uFE0EX☑\uFE0F";
+        Frame frame = new Frame(new Screen.Profile(3, 1, false));
+        frame.text(box, 0, text, false);
+        assertEquals("☑\uFE0EX?", frame.row(0));
+        Frame ascii = new Frame(new Screen.Profile(3, 1, true));
+        ascii.text(box, 0, text, false);
+        assertEquals("?X?", ascii.row(0));
+    }
+
+    @Test
     void shadowRecolorsWholeGraphemesWithoutErasingThem() {
         Rect box = new Rect(0, 0, 8, 1);
         Frame frame = new Frame(new Screen.Profile(8, 1, false, Palette.RGB));

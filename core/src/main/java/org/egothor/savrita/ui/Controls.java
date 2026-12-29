@@ -1913,6 +1913,88 @@ public final class Controls {
      * Open it with Enter and use the arrow keys to select a command.
      */
     public static final class Menu implements View {
+        /** Current state of an independent menu check. */
+        public enum CheckState {
+            /** No selection. */
+            UNCHECKED,
+            /** Full selection. */
+            CHECKED,
+            /** Partial selection, available through the three-state supplier. */
+            MIXED
+        }
+
+        /** Single-cell Unicode marks in unchecked, checked and mixed order. */
+        public enum CheckStyle {
+            /** Ballot boxes with a text check mark, the default. */
+            BALLOT("☐", "☑\uFE0E", "⊟"),
+            /** Ballot boxes with a cross. */
+            CROSS("☐", "☒", "⊟"),
+            /** Large squares. */
+            SQUARE("□", "■", "▣"),
+            /** Nested and shaded squares. */
+            SHADED("□", "▣", "▨"),
+            /** Medium squares. */
+            MEDIUM("◻", "◼", "▣"),
+            /** Mathematical box symbols. */
+            BOX("⊡", "⊠", "⊟");
+
+            private final String unchecked;
+            private final String checked;
+            private final String mixed;
+
+            CheckStyle(String unchecked, String checked, String mixed) {
+                this.unchecked = unchecked;
+                this.checked = checked;
+                this.mixed = mixed;
+            }
+
+            private String glyph(CheckState state) {
+                return switch (state) {
+                    case UNCHECKED -> unchecked;
+                    case CHECKED -> checked;
+                    case MIXED -> mixed;
+                };
+            }
+        }
+
+        /** Single-cell Unicode marks for radio groups. */
+        public enum RadioStyle {
+            /** Large circles with a central dot, the default. */
+            CIRCLES("◯", "◉"),
+            /** Empty and filled circles. */
+            DOTS("○", "●");
+
+            private final String empty;
+            private final String selected;
+
+            RadioStyle(String empty, String selected) {
+                this.empty = empty;
+                this.selected = selected;
+            }
+        }
+
+        /** Single-cell Unicode indicators for items that open submenus. */
+        public enum SubmenuIndicator {
+            /** Filled right-pointing triangle, the default. */
+            TRIANGLE("▶"),
+            /** Three centered dots. */
+            MIDLINE_ELLIPSIS("⋯"),
+            /** Three dots on the baseline. */
+            ELLIPSIS("…"),
+            /** Three vertical dots. */
+            VERTICAL_ELLIPSIS("⋮"),
+            /** Heavy right-pointing chevron. */
+            CHEVRON("❯"),
+            /** Right angle bracket. */
+            ANGLE("⟩");
+
+            private final String glyph;
+
+            SubmenuIndicator(String glyph) {
+                this.glyph = glyph;
+            }
+        }
+
         /** Events delivered by a menu level and its ancestors. */
         public enum Kind {
             /** A menu level opened with an initial highlight. */
@@ -1935,10 +2017,25 @@ public final class Controls {
          */
         public record Event(Menu menu, Kind kind, Command command, boolean enabled) {}
 
-        private final List<Consumer<Event>> listeners = new ArrayList<>();
+        private enum Channel {
+            ALL, MENU, ITEM;
+
+            boolean accepts(Kind kind) {
+                return switch (this) {
+                    case ALL -> true;
+                    case MENU -> kind == Kind.OPENED || kind == Kind.CLOSED;
+                    case ITEM -> kind == Kind.HIGHLIGHTED || kind == Kind.ACTIVATED;
+                };
+            }
+        }
+
+        private record Subscription(Channel channel, Consumer<Event> listener) {}
+
+        private final List<Subscription> listeners = new ArrayList<>();
         private final Set<String> disabled = new HashSet<>();
         private boolean bordered;
         private boolean showGroups = true;
+        private SubmenuIndicator indicator = SubmenuIndicator.TRIANGLE;
         private int inset;
         private int pressed = -1;
         private int width;
@@ -1951,10 +2048,7 @@ public final class Controls {
          * @throws NullPointerException for a null observer
          */
         public void addListener(Consumer<Event> listener) {
-            Objects.requireNonNull(listener);
-            if (!listeners.contains(listener)) {
-                listeners.add(listener);
-            }
+            subscribe(Channel.ALL, listener);
         }
 
         /**
@@ -1963,18 +2057,65 @@ public final class Controls {
          * @param listener registered observer
          */
         public void removeListener(Consumer<Event> listener) {
-            listeners.remove(listener);
+            listeners.remove(new Subscription(Channel.ALL, listener));
+        }
+
+        /**
+         * Observes opening and closing of this menu and its descendants.
+         *
+         * @param listener observer of {@link Kind#OPENED} and {@link Kind#CLOSED}
+         * @throws NullPointerException for a null observer
+         */
+        public void addMenuListener(Consumer<Event> listener) {
+            subscribe(Channel.MENU, listener);
+        }
+
+        /**
+         * Removes an observer of menu opening and closing.
+         *
+         * @param listener registered observer
+         */
+        public void removeMenuListener(Consumer<Event> listener) {
+            listeners.remove(new Subscription(Channel.MENU, listener));
+        }
+
+        /**
+         * Observes highlight changes and successful actions in this menu and its descendants.
+         *
+         * @param listener observer of {@link Kind#HIGHLIGHTED} and {@link Kind#ACTIVATED}
+         * @throws NullPointerException for a null observer
+         */
+        public void addItemListener(Consumer<Event> listener) {
+            subscribe(Channel.ITEM, listener);
+        }
+
+        /**
+         * Removes an observer of item highlights and activations.
+         *
+         * @param listener registered observer
+         */
+        public void removeItemListener(Consumer<Event> listener) {
+            listeners.remove(new Subscription(Channel.ITEM, listener));
+        }
+
+        private void subscribe(Channel channel, Consumer<Event> listener) {
+            Subscription subscription = new Subscription(channel, Objects.requireNonNull(listener));
+            if (!listeners.contains(subscription)) {
+                listeners.add(subscription);
+            }
         }
 
         private void notifyListeners(Kind kind, Command command) {
             Event event = null;
             for (Menu level = this; level != null; level = level.parent) {
                 if (!level.listeners.isEmpty()) {
-                    if (event == null) {
-                        event = new Event(this, kind, command, enabled(command));
-                    }
-                    for (Consumer<Event> listener : List.copyOf(level.listeners)) {
-                        listener.accept(event);
+                    for (Subscription subscription : List.copyOf(level.listeners)) {
+                        if (subscription.channel().accepts(kind)) {
+                            if (event == null) {
+                                event = new Event(this, kind, command, enabled(command));
+                            }
+                            subscription.listener().accept(event);
+                        }
                     }
                 }
             }
@@ -2043,6 +2184,20 @@ public final class Controls {
             return this;
         }
 
+        /**
+         * Selects the indicator for all submenu entries at this level.
+         * New child menus inherit this choice. ASCII always uses a greater-than sign.
+         *
+         * @param indicator Unicode indicator, including when the menu is already open
+         * @return this menu
+         * @throws NullPointerException for a null indicator
+         */
+        public Menu submenuIndicator(SubmenuIndicator indicator) {
+            this.indicator = Objects.requireNonNull(indicator);
+            invalidate.run();
+            return this;
+        }
+
         private record Item(String group, Command command) {
             boolean separator() {
                 return command == null;
@@ -2051,7 +2206,9 @@ public final class Controls {
         private final String label;
         private final List<Item> items = new ArrayList<>();
         private final java.util.Map<String, Menu> submenus = new java.util.HashMap<>();
-        private final java.util.Map<String, BooleanSupplier> checks = new java.util.HashMap<>();
+        private CheckStyle checkStyle = CheckStyle.BALLOT;
+        private RadioStyle radioStyle = RadioStyle.CIRCLES;
+        private final java.util.Map<String, Supplier<CheckState>> checks = new java.util.HashMap<>();
         private final java.util.Map<String, Supplier<String>> radios = new java.util.HashMap<>();
         private Menu child;
         private Menu parent;
@@ -2076,8 +2233,45 @@ public final class Controls {
          * @throws IllegalStateException if this level is open
          */
         public Menu check(String id, BooleanSupplier checked) {
+            Objects.requireNonNull(checked);
+            return checkState(id, () -> checked.getAsBoolean() ? CheckState.CHECKED : CheckState.UNCHECKED);
+        }
+
+        /**
+         * Displays a check that may also represent a partial selection.
+         * The command controls state changes. Painting reads the supplied state.
+         *
+         * @param id command ID at this level
+         * @param checked supplier of the current non-null state
+         * @return this menu
+         * @throws IllegalArgumentException for an unknown, marked or submenu ID
+         * @throws IllegalStateException if this level is open
+         */
+        public Menu checkState(String id, Supplier<CheckState> checked) {
             requireMarkable(id);
             checks.put(id, Objects.requireNonNull(checked));
+            return this;
+        }
+
+        /**
+         * Sets Unicode checks at this level and for subsequently created children.
+         *
+         * @param style check symbols
+         * @return this menu
+         */
+        public Menu checkStyle(CheckStyle style) {
+            checkStyle = Objects.requireNonNull(style);
+            return this;
+        }
+
+        /**
+         * Sets Unicode radio marks at this level and for subsequently created children.
+         *
+         * @param style radio symbols
+         * @return this menu
+         */
+        public Menu radioStyle(RadioStyle style) {
+            radioStyle = Objects.requireNonNull(style);
             return this;
         }
 
@@ -2117,9 +2311,17 @@ public final class Controls {
         }
 
         private String mark(String id, boolean ascii, java.util.Map<Supplier<String>, String> selected) {
-            BooleanSupplier check = checks.get(id);
+            Supplier<CheckState> check = checks.get(id);
             if (check != null) {
-                return check.getAsBoolean() ? "[x] " : "[ ] ";
+                CheckState state = check.get();
+                if (ascii) {
+                    return switch (state) {
+                        case UNCHECKED -> "[ ] ";
+                        case CHECKED -> "[x] ";
+                        case MIXED -> "[-] ";
+                    };
+                }
+                return checkStyle.glyph(state) + " ";
             }
             Supplier<String> radio = radios.get(id);
             if (radio == null) {
@@ -2132,7 +2334,7 @@ public final class Controls {
             if (ascii) {
                 return active ? "(*) " : "( ) ";
             }
-            return active ? "● " : "○ ";
+            return (active ? radioStyle.selected : radioStyle.empty) + " ";
         }
 
         /**
@@ -2160,6 +2362,9 @@ public final class Controls {
             next.parent = this;
             next.bordered = bordered;
             next.showGroups = showGroups;
+            next.indicator = indicator;
+            next.checkStyle = checkStyle;
+            next.radioStyle = radioStyle;
             next.depth = depth + 1;
             next.tree = tree;
             tree.count += next.items.size();
@@ -2422,7 +2627,8 @@ public final class Controls {
                         + (showGroups ? item.group + ": " : "") + item.command.label();
                 String hint = shortcuts.get(item.command.id());
                 if (submenus.containsKey(item.command.id())) {
-                    hint = hint == null ? ">" : hint + " >";
+                    String arrow = canvas.ascii() ? ">" : indicator.glyph;
+                    hint = hint == null ? arrow : hint + " " + arrow;
                 }
                 if (hint == null) {
                     line.text(0, text);

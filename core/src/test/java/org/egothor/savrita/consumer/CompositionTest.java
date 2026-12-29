@@ -465,17 +465,46 @@ class CompositionTest {
     }
 
     @Test
+    void menuDisplaysMixedChecksAndConfigurableMarks() {
+        var state = new java.util.concurrent.atomic.AtomicReference<>(Controls.Menu.CheckState.MIXED);
+        Command toggle = new Command("all", "All", () -> true, () -> state.set(Controls.Menu.CheckState.CHECKED));
+        Command mode = new Command("auto", "Auto", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("View", List.of(new Controls.Group("Mode", List.of(toggle, mode))))
+                .checkState("all", state::get)
+                .radioGroup(List.of("auto"), () -> "auto");
+        try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
+                "base", 1, 1, PLAIN)) {
+            paint(root, 40, 6);
+            root.openMenu("menu");
+            Frame unicode = new Frame(new Screen.Profile(40, 6, false));
+            root.paint(unicode, new Rect(0, 0, 40, 6));
+            assertTrue(unicode.row(0).contains("⊟ Mode: All"));
+            assertTrue(paint(root, 40, 6).row(0).contains("[-] Mode: All"));
+            menu.checkStyle(Controls.Menu.CheckStyle.SHADED).radioStyle(Controls.Menu.RadioStyle.DOTS);
+            root.paint(unicode, new Rect(0, 0, 40, 6));
+            assertTrue(unicode.row(0).contains("▨ Mode: All"));
+            assertTrue(unicode.row(1).contains("● Mode: Auto"));
+            press(root, ENTER);
+            root.openMenu("menu");
+            root.paint(unicode, new Rect(0, 0, 40, 6));
+            assertTrue(unicode.row(0).contains("▣ Mode: All"));
+            assertTrue(paint(root, 40, 6).row(0).contains("[x] Mode: All"));
+        }
+    }
+
+    @Test
     void menuMarksFollowLiveStateAndRespectDisabledCommands() {
         AtomicInteger calls = new AtomicInteger();
         java.util.concurrent.atomic.AtomicReference<String> selected = new java.util.concurrent.atomic.AtomicReference<>("a");
         Command a = new Command("a", "One", () -> true, () -> selected.set("a"));
         Command b = new Command("b", "Two", () -> true, () -> selected.set("b"));
         Command toggle = new Command("toggle", "Wrap", () -> false, calls::incrementAndGet);
+        var checked = new java.util.concurrent.atomic.AtomicBoolean(true);
         Controls.Menu menu = Controls.menu("View", List.of(new Controls.Group("Mode", List.of(a, b, toggle))));
         assertThrows(IllegalArgumentException.class, () -> menu.radioGroup(List.of("a", "missing"), selected::get));
         assertThrows(IllegalArgumentException.class, () -> menu.radioGroup(List.of("a", "a"), selected::get));
         assertThrows(IllegalArgumentException.class, () -> menu.check("missing", () -> false));
-        menu.radioGroup(List.of("a", "b"), selected::get).check("toggle", () -> true);
+        menu.radioGroup(List.of("a", "b"), selected::get).check("toggle", checked::get);
         assertThrows(IllegalArgumentException.class, () -> menu.check("a", () -> true));
         assertThrows(IllegalArgumentException.class, () -> menu.submenu("toggle",
                 List.of(new Controls.Group("Test", List.of(a)))));
@@ -489,8 +518,15 @@ class CompositionTest {
             assertTrue(frame.row(2).contains("-[x] Mode: Wrap"));
             Frame unicode = new Frame(new Screen.Profile(40, 6, false));
             root.paint(unicode, new Rect(0, 0, 40, 6));
-            assertTrue(unicode.row(0).contains("● Mode: One"));
-            assertTrue(unicode.row(1).contains("○ Mode: Two"));
+            assertTrue(unicode.row(0).contains("◉ Mode: One"));
+            assertTrue(unicode.row(1).contains("◯ Mode: Two"));
+            assertTrue(unicode.row(2).startsWith("-☑\uFE0E Mode: Wrap"));
+            checked.set(false);
+            Frame unchecked = new Frame(new Screen.Profile(40, 6, false));
+            root.paint(unchecked, new Rect(0, 0, 40, 6));
+            assertTrue(unchecked.row(2).startsWith("-☐ Mode: Wrap"));
+            assertEquals(unicode.row(0).indexOf("Mode:"), unchecked.row(2).indexOf("Mode:"));
+            assertTrue(paint(root, 40, 6).row(2).startsWith("-[ ] Mode: Wrap"));
             assertThrows(IllegalStateException.class, () -> menu.check("b", () -> false));
             press(root, END);
             press(root, ENTER);
@@ -541,12 +577,57 @@ class CompositionTest {
     }
 
     @Test
+    void menuAndItemListenersFilterEventsAcrossSubmenusAndUnsubscribeIndependently() {
+        Command branch = new Command("export", "Export", () -> true, () -> fail("Parent invoked"));
+        Command csv = new Command("csv", "CSV", () -> true, () -> {});
+        Command text = new Command("text", "Text", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File", List.of(branch))));
+        Controls.Menu child = menu.submenu("export", List.of(new Controls.Group("Format", List.of(csv, text))));
+        var levels = new java.util.ArrayList<Controls.Menu.Event>();
+        var items = new java.util.ArrayList<Controls.Menu.Event>();
+        java.util.function.Consumer<Controls.Menu.Event> levelListener = levels::add;
+        java.util.function.Consumer<Controls.Menu.Event> itemListener = items::add;
+        assertThrows(NullPointerException.class, () -> menu.addMenuListener(null));
+        assertThrows(NullPointerException.class, () -> menu.addItemListener(null));
+        menu.addMenuListener(levelListener);
+        menu.addMenuListener(levelListener);
+        menu.addItemListener(itemListener);
+        menu.addItemListener(itemListener);
+        menu.open();
+        menu.handle(new Screen.Input(Screen.Key.RIGHT));
+        menu.handle(new Screen.Input(Screen.Key.DOWN));
+        menu.handle(new Screen.Input(Screen.Key.ENTER));
+        assertEquals(List.of(Controls.Menu.Kind.OPENED, Controls.Menu.Kind.OPENED,
+                Controls.Menu.Kind.CLOSED, Controls.Menu.Kind.CLOSED),
+                levels.stream().map(Controls.Menu.Event::kind).toList());
+        assertEquals(List.of(Controls.Menu.Kind.HIGHLIGHTED, Controls.Menu.Kind.ACTIVATED),
+                items.stream().map(Controls.Menu.Event::kind).toList());
+        assertSame(child, levels.get(1).menu());
+        assertSame(child, items.getFirst().menu());
+        assertSame(text, items.getLast().command());
+        menu.removeMenuListener(levelListener);
+        menu.removeMenuListener(levelListener);
+        menu.open();
+        menu.handle(new Screen.Input(Screen.Key.RIGHT));
+        menu.handle(new Screen.Input(Screen.Key.ENTER));
+        assertEquals(4, levels.size());
+        assertEquals(3, items.size());
+        menu.removeItemListener(itemListener);
+        menu.removeItemListener(itemListener);
+        menu.open();
+        menu.handle(new Screen.Input(Screen.Key.RIGHT));
+        menu.handle(new Screen.Input(Screen.Key.ENTER));
+        assertEquals(3, items.size());
+    }
+
+    @Test
     void nestedMenusKeepTheirPositionsAndSupportOptInRotation() {
         AtomicInteger calls = new AtomicInteger();
         Command branch = new Command("theme", "Theme", () -> true, () -> fail("Parent invoked"));
         Command item = new Command("light", "Light", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Display", List.of(new Controls.Group("Display", List.of(branch, item))));
         Controls.Menu child = menu.submenu("theme", List.of(new Controls.Group("Theme", List.of(item))));
+        menu.shortcuts(java.util.Map.of("theme", "F2"));
         var events = new java.util.ArrayList<Controls.Menu.Event>();
         menu.addListener(events::add);
         assertThrows(IllegalArgumentException.class, () -> menu.submenu("theme", List.of(new Controls.Group("Other", List.of(item)))));
@@ -554,6 +635,22 @@ class CompositionTest {
                 "base", 1, 1, PLAIN)) {
             paint(root, 80, 8);
             root.openMenu("menu");
+            Frame ascii = paint(root, 80, 8);
+            assertTrue(ascii.row(0).substring(0, 32).stripTrailing().endsWith("F2 >"));
+            Frame unicode = new Frame(new Screen.Profile(80, 8, false));
+            root.paint(unicode, new Rect(0, 0, 80, 8));
+            assertTrue(unicode.row(0).substring(0, 32).stripTrailing().endsWith("F2 ▶"));
+            var indicators = Controls.Menu.SubmenuIndicator.values();
+            String[] glyphs = {"▶", "⋯", "…", "⋮", "❯", "⟩"};
+            assertEquals(glyphs.length, indicators.length);
+            for (int i = 0; i < indicators.length; i++) {
+                assertSame(menu, menu.submenuIndicator(indicators[i]));
+                Frame changed = new Frame(new Screen.Profile(80, 8, false));
+                root.paint(changed, new Rect(0, 0, 80, 8));
+                assertEquals("F2 " + glyphs[i], changed.row(0).substring(27, 31));
+                assertEquals("F2 >", paint(root, 80, 8).row(0).substring(27, 31));
+            }
+            assertThrows(NullPointerException.class, () -> menu.submenuIndicator(null));
             press(root, DOWN);
             assertTrue(paint(root, 80, 8).row(0).contains("Display: Theme"));
             press(root, UP);

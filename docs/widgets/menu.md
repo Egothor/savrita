@@ -64,36 +64,156 @@ Configure borders, marks, separators and children while the level is closed. New
 
 Submenus overlap the parent by three columns when space permits. They open to the right or, near the right edge, to the left. The Retro theme sets `.popup { shadow: true }` for both levels. The shadow uses the same `.shadow` colors as a window and extends two cells to the right and one below. It preserves the underlying text and clips at the viewport edge. Monochrome profiles omit the shadow.
 
-Labels align left and shortcuts align right. A submenu adds a right arrow. A narrow row clips the label to make room for the hint. The macOS Command symbol `⌘` appears as `@` in ASCII. These strings are display hints. Bind supported keys separately, for example through `Shortcuts.bind(root)`. Showing `⌘-A` does not add a key mapping to the terminal.
+Labels align left and shortcuts align right. A narrow row clips the label to make room for the hint. The macOS Command symbol `⌘` appears as `@` in ASCII. These strings are display hints. Bind supported keys separately, for example through `Shortcuts.bind(root)`. Showing `⌘-A` does not add a key mapping to the terminal.
+
+### Submenu indicators
+
+The indicator follows the shortcut, if present. Set it on the menu containing the submenu entries. The change applies even while the menu is open. New child menus inherit the setting and can override it for their own entries.
+
+```java
+menu.submenuIndicator(Controls.Menu.SubmenuIndicator.CHEVRON);
+```
+
+| `Controls.Menu.SubmenuIndicator` | Unicode | With a shortcut |
+| --- | --- | --- |
+| `TRIANGLE` (default) | `▶` | `F2 ▶` |
+| `MIDLINE_ELLIPSIS` | `⋯` | `F2 ⋯` |
+| `ELLIPSIS` | `…` | `F2 …` |
+| `VERTICAL_ELLIPSIS` | `⋮` | `F2 ⋮` |
+| `CHEVRON` | `❯` | `F2 ❯` |
+| `ANGLE` | `⟩` | `F2 ⟩` |
+
+All six indicators occupy one cell. ASCII uses `>` for every style. A directional symbol makes a submenu easy to distinguish from an action that opens a dialog, for which a trailing ellipsis is common.
+
+## Checkboxes and radio items
+
+The Example workbench uses both kinds of marks in the **Display** menu. A command changes the application state. The menu reads that state when it paints the marks. Moving the highlight alone leaves the settings unchanged.
+
+### Independent checkboxes
+
+Open **Display → Editor options**. Word wrap and Line numbers can be switched independently. Press Enter on Word wrap and reopen the submenu to see both checks.
+
+=== "Before toggling Word wrap"
+
+    ![Word wrap is highlighted and unchecked. Line numbers is checked.](../assets/screens/parts/menu-editor-checks.webp)
+
+=== "After toggling Word wrap"
+
+    ![Both Word wrap and Line numbers are checked.](../assets/screens/parts/menu-editor-both.webp)
+
+```java
+boolean[] wrap = {false};
+boolean[] numbers = {true};
+Command wordWrap = new Command("wrap", "Word wrap", () -> true,
+        () -> wrap[0] = !wrap[0]);
+Command lineNumbers = new Command("numbers", "Line numbers", () -> true,
+        () -> numbers[0] = !numbers[0]);
+Controls.Menu editor = Controls.menu("Editor options", List.of(
+        new Controls.Group("Editor", List.of(wordWrap, lineNumbers))))
+        .check("wrap", () -> wrap[0])
+        .check("numbers", () -> numbers[0]);
+```
+
+Each `check` takes the local command ID and a boolean supplier. Unicode uses one cell for the checked box `☑` or the empty box `☐`. ASCII uses `[x]` and `[ ]`. A disabled command keeps its mark.
+
+The checked box includes U+FE0E (Text Presentation Selector) to request a text glyph. The terminal and font determine whether that request is honored.
+
+### Optional partial selection
+
+Use `checkState` for an item that represents several settings. Here the command enables both options when either is off and disables both when both are on. Add this command to the Editor group and register its mark before opening the menu.
+
+```java
+Command all = new Command("all", "All options", () -> true, () -> {
+    boolean enable = !(wrap[0] && numbers[0]);
+    wrap[0] = enable;
+    numbers[0] = enable;
+});
+// Include all in the group alongside wordWrap and lineNumbers.
+editor.checkState("all", () -> {
+    if (wrap[0] != numbers[0]) {
+        return Controls.Menu.CheckState.MIXED;
+    }
+    return wrap[0] ? Controls.Menu.CheckState.CHECKED : Controls.Menu.CheckState.UNCHECKED;
+});
+```
+
+With only Line numbers enabled, All options shows `⊟` or `[-]` in ASCII. The supplier determines the mark on each paint. The command determines what happens on activation. Individual `check` entries still have two states.
+
+Choose a Unicode set with `editor.checkStyle(Controls.Menu.CheckStyle.SHADED)`. The setting applies to this level and is inherited by new submenus. ASCII always uses the last row.
+
+| Style | Unchecked | Checked | Mixed |
+| --- | --- | --- | --- |
+| `BALLOT` (default) | ☐ | ☑︎ | ⊟ |
+| `CROSS` | ☐ | ☒ | ⊟ |
+| `SQUARE` | □ | ■ | ▣ |
+| `SHADED` | □ | ▣ | ▨ |
+| `MEDIUM` | ◻ | ◼ | ▣ |
+| `BOX` | ⊡ | ⊠ | ⊟ |
+| ASCII | `[ ]` | `[x]` | `[-]` |
+
+### One choice from a radio group
+
+Open **Display → Theme** and move down to Light. The highlighted row shows where Enter will act. The circle with a central dot still marks Dark, the active theme. Press Enter to apply Light.
+
+![Dark has a dot inside its circle. Light is highlighted with an empty circle.](../assets/screens/parts/menu-theme-radio.webp)
+
+```java
+String[] selected = {"theme-Dark"};
+List<Command> choices = List.of("Dark", "Light", "Limited", "Retro").stream()
+        .map(name -> new Command("theme-" + name, name, () -> true,
+                () -> selected[0] = "theme-" + name))
+        .toList();
+Controls.Menu themes = Controls.menu("Theme", List.of(
+        new Controls.Group("Theme", choices)))
+        .radioGroup(choices.stream().map(Command::id).toList(), () -> selected[0]);
+```
+
+The example stores the selected ID. In the workbench, the command also applies the theme through `root.theme(...)`. The supplier returns a **command ID**, such as `theme-Dark`. A null or unmatched ID leaves all circles empty. The default `CIRCLES` style uses `◉` and `◯`. Use `themes.radioStyle(Controls.Menu.RadioStyle.DOTS)` for `●` and `○`. ASCII uses `(*)` and `( )`.
+
+To place either group inside another menu, use `parent.submenu(id, groups)` in place of `Controls.menu(label, groups)` and configure the returned child in the same way. A command can have one check, one radio group or one submenu.
 
 ## Contextual help
 
-Register a listener on the top menu to observe the entire tree. The example uses a status line to describe the highlighted command before the user activates it.
+Register observers on the top menu to follow the entire tree. The example uses a status line to describe the highlighted command before the user activates it. One listener handles opening and closing. The other follows the highlighted item.
 
 ```java
 var hints = Map.of("open", "Open a report.", "edit", "Edit this report.",
         "export", "Choose an export format.", "exit", "Close the application.",
         "csv", "Export rows as CSV.", "text", "Export a plain text report.");
 String[] help = {""};
-java.util.function.Consumer<Controls.Menu.Event> listener = event -> {
-    switch (event.kind()) {
-        case OPENED, HIGHLIGHTED -> help[0] = hints.get(event.command().id());
-        case CLOSED -> help[0] = event.menu() == menu ? ""
+java.util.function.Consumer<Controls.Menu.Event> levels = event -> {
+    if (event.kind() == Controls.Menu.Kind.OPENED) {
+        help[0] = hints.get(event.command().id());
+    } else {
+        help[0] = event.menu() == menu ? ""
                 : menu.highlighted().map(c -> hints.get(c.id())).orElse("");
-        case ACTIVATED -> help[0] = "";
     }
 };
-menu.addListener(listener);
+java.util.function.Consumer<Controls.Menu.Event> items = event -> {
+    if (event.kind() == Controls.Menu.Kind.HIGHLIGHTED) {
+        help[0] = hints.get(event.command().id());
+    }
+};
+menu.addMenuListener(levels);
+menu.addItemListener(items);
 Node panel = Node.rows("panel", heading,
         Node.leaf("body", Controls.text(() -> "")),
         Node.leaf("hint", Controls.text(() -> help[0])).size(1, 1, 0));
 ```
 
-`event.menu()` identifies the level, `event.command()` identifies the item and `event.enabled()` reports its availability. IDs are local to each level. If levels reuse IDs, use the menu or command instance to disambiguate them. Callbacks run synchronously on the UI owner thread. Remove an observer with `menu.removeListener(listener)`.
+`event.menu()` identifies the level, `event.command()` identifies the item and `event.enabled()` reports its availability. IDs are local to each level. If levels reuse IDs, use the menu or command instance to disambiguate them. Callbacks run synchronously on the UI owner thread.
+
+| Register | Events | Unregister |
+| --- | --- | --- |
+| `addMenuListener(levels)` | `OPENED`, `CLOSED` | `removeMenuListener(levels)` |
+| `addItemListener(items)` | `HIGHLIGHTED`, `ACTIVATED` | `removeItemListener(items)` |
+| `addListener(listener)` | All four | `removeListener(listener)` |
+
+Each registration covers the selected menu and its descendants. Repeating the same registration has no effect. Registering the same callback for all events and for a subset delivers matching events twice, once per registration.
 
 ## Menu states and listener events
 
-The diagram describes one menu level. Each level is either closed or open. The highlight is a value within the open state. A parent stays open while a child is visible.
+The diagram describes one menu level. Each level is either closed or open. A parent stays open while a child is visible. The menu listener observes transitions between these states. The item listener observes the two loops.
 
 ```mermaid
 stateDiagram-v2
