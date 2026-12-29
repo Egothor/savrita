@@ -65,9 +65,10 @@ final class Presentation {
             .info { background-color: #003e9a; color: #ffffff }
             .header { color: #000000; background-color: #b8d5df; font-weight: bold }
             .menubar { color: #000000; background-color: #cccccc }
-            .popup { color: #000000; background-color: #cecece }
+            .popup { color: #000000; background-color: #cecece; shadow: true }
+            .popup:focus { reverse: false }
             .menuItem { color: #000000; background-color: #cecece }
-            .menuItem:focus { color: #ffffff; background-color: #0000aa }
+            .menuItem:focus { color: #ffffff; background-color: #0000aa; reverse: false }
             .window { background-color: #a9cad2; color: #001f54; border-color: #001f54; shadow: true }
             .window:selected { color: #000000; background-color: #d3e2e4; border-color: #0000aa }
             .window:disabled { color: #183850; background-color: #aec4cc; dim: false }

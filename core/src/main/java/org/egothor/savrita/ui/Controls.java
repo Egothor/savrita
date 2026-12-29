@@ -1903,6 +1903,136 @@ public final class Controls {
      * Open it with Enter and use the arrow keys to select a command.
      */
     public static final class Menu implements View {
+        /** Events delivered by a menu level and its ancestors. */
+        public enum Kind {
+            /** A menu level opened with an initial highlight. */
+            OPENED,
+            /** The highlighted item changed before activation. */
+            HIGHLIGHTED,
+            /** A menu level closed. */
+            CLOSED,
+            /** A leaf command completed successfully. */
+            ACTIVATED
+        }
+
+        /**
+         * Snapshot of a menu interaction. The command can be disabled when highlighted.
+         *
+         * @param menu originating menu level
+         * @param kind event type
+         * @param command highlighted or activated command
+         * @param enabled availability at the time of delivery
+         */
+        public record Event(Menu menu, Kind kind, Command command, boolean enabled) {}
+
+        private final List<Consumer<Event>> listeners = new ArrayList<>();
+        private final Set<String> disabled = new HashSet<>();
+        private boolean bordered;
+        private boolean showGroups = true;
+        private int inset;
+        private int pressed = -1;
+        private int width;
+
+        /**
+         * Observes this menu and its descendants. Registering twice has no extra effect.
+         * Callbacks run synchronously on the UI owner thread.
+         *
+         * @param listener event observer
+         * @throws NullPointerException for a null observer
+         */
+        public void addListener(Consumer<Event> listener) {
+            Objects.requireNonNull(listener);
+            if (!listeners.contains(listener)) {
+                listeners.add(listener);
+            }
+        }
+
+        /**
+         * Removes an observer of this menu tree.
+         *
+         * @param listener registered observer
+         */
+        public void removeListener(Consumer<Event> listener) {
+            listeners.remove(listener);
+        }
+
+        private void notifyListeners(Kind kind, Command command) {
+            Event event = null;
+            for (Menu level = this; level != null; level = level.parent) {
+                if (!level.listeners.isEmpty()) {
+                    if (event == null) {
+                        event = new Event(this, kind, command, enabled(command));
+                    }
+                    for (Consumer<Event> listener : List.copyOf(level.listeners)) {
+                        listener.accept(event);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Returns the current highlight at this level, including unavailable items.
+         *
+         * @return the highlighted command, or empty for a closed menu
+         */
+        public Optional<Command> highlighted() {
+            return open ? Optional.of(items.get(index).command) : Optional.empty();
+        }
+
+        /**
+         * Enables or disables a local menu item without changing the shared command.
+         * Enabling an item still requires its command to be available.
+         *
+         * @param id command ID at this level
+         * @param enabled whether this presentation permits activation
+         * @return this menu
+         * @throws IllegalArgumentException for an unknown ID
+         */
+        public Menu enabled(String id, boolean enabled) {
+            if (items.stream().noneMatch(item -> !item.separator() && item.command.id().equals(id))) {
+                throw new IllegalArgumentException("Unknown command " + id);
+            }
+            if (enabled ? disabled.remove(id) : disabled.add(id)) {
+                if (!enabled && items.get(index).command.id().equals(id)) {
+                    cancelPress();
+                    dismissChild();
+                }
+                invalidate.run();
+            }
+            return this;
+        }
+
+        private boolean enabled(Command command) {
+            return !disabled.contains(command.id()) && command.enabled();
+        }
+
+        /**
+         * Draws a single-line frame around the open menu when space permits.
+         *
+         * @param bordered whether to reserve a one-cell outline
+         * @return this menu
+         * @throws IllegalStateException if this level is open
+         */
+        public Menu bordered(boolean bordered) {
+            if (open) {
+                throw new IllegalStateException("Menu already open");
+            }
+            this.bordered = bordered;
+            return this;
+        }
+
+        /**
+         * Selects whether group captions precede item labels.
+         *
+         * @param show true to include the group name, the default
+         * @return this menu
+         */
+        public Menu showGroups(boolean show) {
+            showGroups = show;
+            invalidate.run();
+            return this;
+        }
+
         private record Item(String group, Command command) {
             boolean separator() {
                 return command == null;
@@ -2018,6 +2148,8 @@ public final class Controls {
             }
             next.attached(invalidate);
             next.parent = this;
+            next.bordered = bordered;
+            next.showGroups = showGroups;
             next.depth = depth + 1;
             next.tree = tree;
             tree.count += next.items.size();
@@ -2053,6 +2185,10 @@ public final class Controls {
                         throw new IllegalArgumentException("Duplicate separator or exceeded menu budget");
                     }
                     items.add(i, new Item("", null));
+                    if (index >= i) {
+                        index++;
+                    }
+                    reveal();
                     tree.count++;
                     separated = true;
                     invalidate.run();
@@ -2086,11 +2222,14 @@ public final class Controls {
         }
 
         int selectedRow() {
-            return rotating ? 0 : index - first;
+            return inset + Math.floorMod(index - first, items.size());
         }
 
         private void reveal() {
-            first = rotating ? index : Math.clamp(first, Math.max(0, index - height + 1), index);
+            // Keep the pressed row under the pointer until the gesture ends.
+            if (pressed < 0) {
+                first = rotating ? index : Math.clamp(first, Math.max(0, index - height + 1), index);
+            }
         }
 
         private int itemAt(int row) {
@@ -2113,7 +2252,7 @@ public final class Controls {
         private Runnable invalidate = () -> {};
 
         int rows() {
-            return items.size();
+            return items.size() + (bordered ? 2 : 0);
         }
 
         private Menu(String label, List<Group> groups) {
@@ -2157,7 +2296,9 @@ public final class Controls {
         }
 
         void resize(org.egothor.savrita.layout.Rect box) {
-            height = Math.max(1, box.height());
+            inset = bordered && box.height() >= 3 && box.width() >= 3 ? 1 : 0;
+            width = box.width();
+            height = Math.max(1, box.height() - 2 * inset);
             reveal();
         }
 
@@ -2206,14 +2347,22 @@ public final class Controls {
          * Focus the menu before opening.
          */
         public void open() {
+            int previous = index;
             if (!rotating) {
                 index = 0;
                 first = 0;
                 height = items.size();
             }
             dismissChild();
+            cancelPress();
+            boolean opening = !open;
             open = true;
             invalidate.run();
+            if (opening) {
+                notifyListeners(Kind.OPENED, items.get(index).command);
+            } else {
+                highlight(previous);
+            }
         }
 
         /**
@@ -2236,6 +2385,9 @@ public final class Controls {
                 canvas.text(0, marker(canvas) + label);
                 return;
             }
+            if (inset > 0) {
+                canvas = canvas.menuInterior();
+            }
             java.util.Map<Supplier<String>, String> selected = radios.isEmpty()
                     ? java.util.Map.of() : new java.util.IdentityHashMap<>();
             for (int row = 0; row < Math.min(items.size(), canvas.box().height()); row++) {
@@ -2248,17 +2400,23 @@ public final class Controls {
                             .text(0, canvas.rule().repeat(canvas.box().width()));
                     continue;
                 }
-                boolean enabled = item.command.enabled();
-                String state = !enabled ? "disabled" : row == selectedRow() ? "focus" : "";
+                boolean enabled = enabled(item.command);
+                String state = !enabled ? "disabled" : row + inset == selectedRow() ? "focus" : "";
                 View.Canvas line = canvas.strip(row, 0, canvas.box().width(), "menuItem", state);
-                String prefix = !enabled ? "-" : row == selectedRow() ? marker(canvas) : " ";
+                String prefix = !enabled ? "-" : row + inset == selectedRow() ? marker(canvas) : " ";
                 String text = prefix + mark(item.command.id(), canvas.ascii(), selected)
-                        + item.group + ": " + item.command.label();
-                String hint = submenus.containsKey(item.command.id()) ? ">" : shortcuts.get(item.command.id());
+                        + (showGroups ? item.group + ": " : "") + item.command.label();
+                String hint = shortcuts.get(item.command.id());
+                if (submenus.containsKey(item.command.id())) {
+                    hint = hint == null ? ">" : hint + " >";
+                }
                 if (hint == null) {
                     line.text(0, text);
                 } else {
-                    int column = Math.max(0, line.box().width() - Editor.cells(hint) - 1);
+                    if (canvas.ascii()) {
+                        hint = hint.replace('⌘', '@');
+                    }
+                    int column = Math.max(0, line.box().width() - Editor.cells(hint, canvas.ascii()) - 1);
                     line.text(0, 0, Math.max(0, column - 2), text);
                     line.text(0, column, hint);
                 }
@@ -2291,6 +2449,7 @@ public final class Controls {
                 }
                 return true;
             }
+            int previous = index;
             switch (input.key()) {
                 case UP -> move(-1);
                 case DOWN -> move(1);
@@ -2300,7 +2459,7 @@ public final class Controls {
                 case PAGE_DOWN -> page(height);
                 case RIGHT, ENTER -> {
                     Item item = items.get(index);
-                    if (item.command.enabled()) {
+                    if (enabled(item.command)) {
                         Menu branch = submenus.get(item.command.id());
                         if (branch != null) {
                             child = branch;
@@ -2311,7 +2470,9 @@ public final class Controls {
                                 top = top.parent;
                             }
                             top.dismiss();
-                            item.command.invoke();
+                            if (item.command.invoke()) {
+                                notifyListeners(Kind.ACTIVATED, item.command);
+                            }
                         }
                     }
                 }
@@ -2322,8 +2483,15 @@ public final class Controls {
                 }
                 default -> { }
             }
-            reveal();
+            highlight(previous);
             return true;
+        }
+
+        private void highlight(int previous) {
+            reveal();
+            if (previous != index) {
+                notifyListeners(Kind.HIGHLIGHTED, items.get(index).command);
+            }
         }
 
         private void move(int direction) {
@@ -2355,18 +2523,79 @@ public final class Controls {
          */
         @Override
         public boolean hit(int row, int column) {
-            if (open && (row < 0 || row >= Math.min(height, items.size()))) {
+            if (!open) {
+                return handle(new Input(Key.ENTER));
+            }
+            int target = target(row, column);
+            if (target < 0) {
                 return false;
             }
-            if (open) {
-                if (items.get(itemAt(row)).separator()) {
-                    return false;
-                }
-                dismissChild();
-                index = itemAt(row);
+            select(target);
+            return handle(new Input(Key.ENTER));
+        }
+
+        private int target(int row, int column) {
+            int relative = row - inset;
+            if (relative < 0 || relative >= Math.min(height, items.size())
+                    || column < inset || width > 0 && column >= width - inset) {
+                return -1;
+            }
+            int target = itemAt(relative);
+            return items.get(target).separator() ? -1 : target;
+        }
+
+        private void select(int target) {
+            dismissChild();
+            int previous = index;
+            index = target;
+            highlight(previous);
+        }
+
+        /**
+         * Highlights a menu item on pointer down and defers activation until release.
+         *
+         * @param row row relative to the menu
+         * @param column column relative to the menu
+         * @return true for an enabled item awaiting release
+         */
+        @Override
+        public boolean press(int row, int column) {
+            cancelPress();
+            if (!open) {
+                open();
+                return false;
+            }
+            int target = target(row, column);
+            if (target < 0) {
+                return false;
+            }
+            pressed = enabled(items.get(target).command) ? target : -1;
+            select(target);
+            return open && pressed >= 0;
+        }
+
+        /**
+         * Activates only the original item on release over that item.
+         *
+         * @param row row relative to the menu
+         * @param column column relative to the menu
+         */
+        @Override
+        public void release(int row, int column) {
+            boolean activate = open && pressed >= 0 && pressed == target(row, column) && pressed == index;
+            cancelPress();
+            if (activate) {
+                handle(new Input(Key.ENTER));
+            }
+        }
+
+        /** Discards a pending pointer activation and retains the highlight. */
+        @Override
+        public void cancelPress() {
+            if (pressed >= 0) {
+                pressed = -1;
                 reveal();
             }
-            return handle(new Input(Key.ENTER));
         }
 
         /**
@@ -2381,10 +2610,11 @@ public final class Controls {
                 return false;
             }
             dismissChild();
+            int previous = index;
             if (direction != 0) {
                 move(Integer.signum(direction));
             }
-            reveal();
+            highlight(previous);
             return true;
         }
 
@@ -2399,7 +2629,11 @@ public final class Controls {
 
         void dismiss() {
             dismissChild();
-            open = false;
+            cancelPress();
+            if (open) {
+                open = false;
+                notifyListeners(Kind.CLOSED, items.get(index).command);
+            }
         }
     }
 }

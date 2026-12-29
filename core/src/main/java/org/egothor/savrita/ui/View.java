@@ -414,6 +414,15 @@ public interface View extends AutoCloseable {
             return target;
         }
 
+        Canvas menuInterior() {
+            Theme.Style outline = new Theme.Style(style.foreground(), style.background(), style.fill(),
+                    style.attributes(), 0, style.separation(), style.gap(), true, style.foreground());
+            Surface.paintBorder(frame, box, outline, Surface.Border.PLAIN);
+            Canvas target = new Canvas(frame, Surface.content(box, outline), theme, style, focused, defaultButton, 0);
+            target.owner = owner == null ? this : owner;
+            return target;
+        }
+
         boolean shadowed() {
             return style.shadow();
         }

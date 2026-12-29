@@ -314,6 +314,119 @@ class CompositionTest {
         assertThrows(IllegalArgumentException.class, () -> new Command("", "Ok", () -> true, () -> {}));
     }
 
+    @Test
+    void menuHighlightsBeforeReleaseAndReportsOnlyCompletedActions() {
+        AtomicInteger calls = new AtomicInteger();
+        Command first = new Command("first", "First", () -> true, calls::incrementAndGet);
+        Command last = new Command("last", "Last", () -> true, calls::incrementAndGet);
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))));
+        var events = new java.util.ArrayList<Controls.Menu.Event>();
+        java.util.function.Consumer<Controls.Menu.Event> listener = events::add;
+        menu.addListener(listener);
+        menu.addListener(listener);
+        try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
+                "base", 1, 1, PLAIN)) {
+            paint(root, 80, 8);
+            root.openMenu("menu");
+            paint(root, 80, 8);
+            assertEquals(Controls.Menu.Kind.OPENED, events.getFirst().kind());
+            root.handle(new Screen.Input(Screen.Key.CLICK, 4, 1));
+            assertEquals(0, calls.get());
+            assertSame(last, menu.highlighted().orElseThrow());
+            assertEquals(Controls.Menu.Kind.HIGHLIGHTED, events.getLast().kind());
+            assertSame(last, events.getLast().command());
+            paint(root, 80, 8);
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 60, 1));
+            assertTrue(menu.opened());
+            assertEquals(0, calls.get());
+            menu.enabled("last", false);
+            root.click(4, 1);
+            press(root, ENTER);
+            assertEquals(0, calls.get());
+            press(root, UP);
+            press(root, DOWN);
+            assertFalse(events.getLast().enabled());
+            menu.enabled("last", true);
+            root.click(4, 1);
+            assertEquals(1, calls.get());
+            assertEquals(6, events.size());
+            assertEquals(Controls.Menu.Kind.CLOSED, events.get(4).kind());
+            assertEquals(Controls.Menu.Kind.ACTIVATED, events.getLast().kind());
+            assertTrue(menu.highlighted().isEmpty());
+            assertEquals("base", root.focused());
+            menu.removeListener(listener);
+            root.openMenu("menu");
+            press(root, ESCAPE);
+            assertEquals(6, events.size());
+            assertThrows(IllegalArgumentException.class, () -> menu.enabled("missing", true));
+        }
+    }
+
+    @Test
+    void rotatingMenuKeepsThePressedRowUntilReleaseAndReopeningReportsChanges() {
+        AtomicInteger calls = new AtomicInteger();
+        Command first = new Command("first", "First", () -> true, () -> fail("wrong command"));
+        Command last = new Command("last", "Last", () -> true, calls::incrementAndGet);
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))));
+        var events = new java.util.ArrayList<Controls.Menu.Event>();
+        menu.addListener(events::add);
+        try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
+                "base", 1, 1, PLAIN)) {
+            paint(root, 80, 8);
+            root.openMenu("menu");
+            press(root, DOWN);
+            root.openMenu("menu");
+            assertEquals(Controls.Menu.Kind.HIGHLIGHTED, events.getLast().kind());
+            assertSame(first, events.getLast().command());
+            press(root, DOWN);
+            press(root, ESCAPE);
+            menu.separatorBefore("last").enabled("last", false);
+            menu.enabled("last", true);
+        }
+        Controls.Menu rotating = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))))
+                .rotate(true);
+        try (Root root = new Root(Node.rows("app", leaf("menu", rotating), leaf("base", Controls.input("A"))),
+                "base", 1, 1, PLAIN)) {
+            paint(root, 80, 8);
+            root.openMenu("menu");
+            paint(root, 80, 8);
+            root.handle(new Screen.Input(Screen.Key.CLICK, 4, 1));
+            assertTrue(paint(root, 80, 8).row(1).startsWith(">Files: Last"));
+            root.handle(new Screen.Input(Screen.Key.RELEASE, 4, 1));
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void borderedMenuAlignsHintsAndKeepsItsFrameAndSeparatorInert() {
+        AtomicInteger calls = new AtomicInteger();
+        Command first = new Command("first", "Open", () -> true, calls::incrementAndGet);
+        Command last = new Command("last", "Quit", () -> true, calls::incrementAndGet);
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))))
+                .showGroups(false).bordered(true).separatorBefore("last")
+                .shortcuts(java.util.Map.of("first", "⌘-A", "last", "Alt-X"));
+        try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
+                "base", 1, 1, PLAIN)) {
+            paint(root, 80, 8);
+            root.openMenu("menu");
+            Frame ascii = paint(root, 80, 8);
+            assertTrue(ascii.row(1).contains("@-A"));
+            Frame unicode = new Frame(new Screen.Profile(80, 8, false));
+            root.paint(unicode, new Rect(0, 0, 80, 8));
+            assertTrue(unicode.row(0).startsWith("┌"));
+            assertTrue(unicode.row(4).startsWith("└"));
+            assertTrue(unicode.row(1).contains("⌘-A"));
+            assertEquals(unicode.row(1).indexOf("⌘-A") + 3, unicode.row(3).indexOf("Alt-X") + 5);
+            assertEquals(unicode.row(1).indexOf("Open"), unicode.row(3).indexOf("Quit"));
+            root.click(0, 1);
+            root.click(4, 2);
+            root.click(4, 4);
+            assertEquals(0, calls.get());
+            root.click(4, 3);
+            assertEquals(1, calls.get());
+        }
+    }
+
     /**
      * A separator is a presentation row, never a command or a rotating entry.
      * The test excludes separators from activation and keyboard traversal.
@@ -394,12 +507,48 @@ class CompositionTest {
     }
 
     @Test
+    void submenuOverlapsTheParentAndCastsAClippedColorShadow() {
+        Command branch = new Command("export", "Export", () -> true, () -> fail("Parent invoked"));
+        Command item = new Command("csv", "CSV", () -> true, () -> {});
+        Command other = new Command("text", "Text", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File", List.of(branch, item))));
+        menu.submenu("export", List.of(new Controls.Group("Format", List.of(item, other))));
+        Theme theme = new Theme("split { separation: none } .popup { background-color: white; shadow: true }"
+                + " .shadow { background-color: black }");
+        try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
+                "base", 1, 1, theme)) {
+            paint(root, 80, 8);
+            root.openMenu("menu");
+            press(root, RIGHT);
+            for (int width : new int[]{80, 61}) {
+                Rect box = new Rect(0, 0, width, 8);
+                var palette = org.egothor.savrita.render.Palette.RGB;
+                root.update(box, palette);
+                Frame frame = new Frame(new Screen.Profile(width, 8, false, palette));
+                root.paint(frame, box);
+                assertEquals(30, frame.row(0).indexOf("Format: CSV"));
+                assertEquals(0x000000, frame.ink(35, 2).background());
+                if (width > 61) {
+                    assertEquals(0x000000, frame.ink(61, 1).background());
+                    assertEquals(0x000000, frame.ink(62, 1).background());
+                }
+            }
+            Frame mono = paint(root, 80, 8);
+            assertEquals(-1, mono.ink(61, 1).background());
+            root.click(30, 0);
+            assertFalse(menu.opened());
+        }
+    }
+
+    @Test
     void nestedMenusKeepTheirPositionsAndSupportOptInRotation() {
         AtomicInteger calls = new AtomicInteger();
         Command branch = new Command("theme", "Theme", () -> true, () -> fail("Parent invoked"));
         Command item = new Command("light", "Light", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Display", List.of(new Controls.Group("Display", List.of(branch, item))));
         Controls.Menu child = menu.submenu("theme", List.of(new Controls.Group("Theme", List.of(item))));
+        var events = new java.util.ArrayList<Controls.Menu.Event>();
+        menu.addListener(events::add);
         assertThrows(IllegalArgumentException.class, () -> menu.submenu("theme", List.of(new Controls.Group("Other", List.of(item)))));
         try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
                 "base", 1, 1, PLAIN)) {
@@ -416,8 +565,15 @@ class CompositionTest {
             assertTrue(menu.opened());
             press(root, ENTER);
             paint(root, 80, 8);
+            events.clear();
             root.click(33, 0);
             assertEquals(1, calls.get());
+            assertEquals(List.of(Controls.Menu.Kind.CLOSED, Controls.Menu.Kind.CLOSED, Controls.Menu.Kind.ACTIVATED),
+                    events.stream().map(Controls.Menu.Event::kind).toList());
+            assertSame(child, events.getFirst().menu());
+            assertSame(menu, events.get(1).menu());
+            assertSame(child, events.getLast().menu());
+            assertSame(item, events.getLast().command());
             assertFalse(menu.opened());
             assertEquals("base", root.focused());
             menu.rotate(true);

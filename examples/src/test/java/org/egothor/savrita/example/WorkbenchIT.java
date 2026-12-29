@@ -1199,9 +1199,11 @@ class WorkbenchIT {
             ui.key(ESCAPE);
             assertTrue(ui.row(2).contains("Display: Theme"));
             ui.input(new Screen.Input(CLICK, 45, 2));
+            ui.input(new Screen.Input(RELEASE, 45, 2));
             int light = ui.row(3).indexOf("Theme: Light");
             assertTrue(light >= 0, ui.row(3));
             ui.input(new Screen.Input(CLICK, light, 3));
+            ui.input(new Screen.Input(RELEASE, light, 3));
             assertTrue(ui.row(0).contains("Light"));
             assertEquals("table", ui.root.focused());
             ui.input(new Screen.Input(CLICK, 44, 1));

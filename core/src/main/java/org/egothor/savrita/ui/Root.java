@@ -47,6 +47,7 @@ import java.util.Set;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.render.Visibility;
 import org.egothor.savrita.style.Theme;
@@ -1286,10 +1287,8 @@ public final class Root implements Session.View {
             if (layer.shadow) {
                 shadows.add(rectangles.size());
                 shadows.add(rectangles.size() + 1);
-                int right = area.x() + area.width();
-                int bottom = area.y() + area.height();
-                rectangles.add(clip(new Rect(right, area.y() + 1, 2, area.height() - 1)));
-                rectangles.add(clip(new Rect(area.x() + 2, bottom, area.width(), 1)));
+                rectangles.add(rightShadow(area));
+                rectangles.add(bottomShadow(area));
             }
         }
         Scope active = scope();
@@ -1370,15 +1369,34 @@ public final class Root implements Session.View {
         }
         int index = masks.size() - active.overlays.size();
         for (Region overlay : active.overlays) {
+            // Popups are painted last. Later menu levels cover earlier shadows normally.
+            if (overlay.node.view instanceof Controls.Menu && overlay.style.shadow()
+                    && frame.profile().palette() != Palette.MONO && frame.profile().palette() != Palette.UNKNOWN
+                    && overlay.box.width() >= 3 && overlay.box.height() >= 2) {
+                Ink shadow = shadowInk();
+                frame.shade(rightShadow(overlay.box), shadow);
+                frame.shade(bottomShadow(overlay.box), shadow);
+            }
             frame.clipped(masks.get(index++), () -> overlay.paint(frame, theme, overlay, null));
         }
+    }
+
+    private Rect rightShadow(Rect area) {
+        return clip(new Rect(area.x() + area.width(), area.y() + 1, 2, area.height() - 1));
+    }
+
+    private Rect bottomShadow(Rect area) {
+        return clip(new Rect(area.x() + 2, area.y() + area.height(), area.width(), 1));
+    }
+
+    private Ink shadowInk() {
+        return Surface.ink(theme.resolve(new Theme.Node("surface", "", "shadow", Set.of()), null));
     }
 
     private void paintShadow(Frame frame, int index, Rect area) {
         Visibility mask = masks.get(index);
         if (mask.cells() > 0) {
-            Theme.Style style = theme.resolve(new Theme.Node("surface", "", "shadow", Set.of()), null);
-            frame.clipped(mask, () -> frame.shade(area, Surface.ink(style)));
+            frame.clipped(mask, () -> frame.shade(area, shadowInk()));
         }
     }
 
@@ -1615,6 +1633,20 @@ public final class Root implements Session.View {
         if (!deferred || target == null) {
             return;
         }
+        if (target.node.view instanceof Controls.Menu menu && menu.opened()) {
+            for (Region overlay : active.overlays.reversed()) {
+                if (overlay.hit(x, y)) {
+                    if (overlay.node.view == menu) {
+                        menu.release(y - overlay.content.y(), x - overlay.content.x());
+                        active.restoreMenu();
+                        return;
+                    }
+                    break;
+                }
+            }
+            menu.cancelPress();
+            return;
+        }
         if (active.popupView() == null && active.focus == target && active.leaves.contains(target)
                 && target.enabled()) {
             if (target.hit(x, y) && active.mask.intersects(new Rect(x, y, 1, 1))) {
@@ -1806,7 +1838,14 @@ public final class Root implements Session.View {
                     .findFirst().orElse(null);
             if (overlay != null) {
                 if (input.key() == Screen.Key.CLICK) {
-                    overlay.node.view.hit(y - overlay.content.y(), x - overlay.content.x());
+                    if (overlay.node.view instanceof Controls.Menu menu) {
+                        if (menu.press(y - overlay.content.y(), x - overlay.content.x())) {
+                            captured = overlay;
+                            deferredPress = true;
+                        }
+                    } else {
+                        overlay.node.view.hit(y - overlay.content.y(), x - overlay.content.x());
+                    }
                 } else {
                     overlay.node.view.scroll(input.key() == Screen.Key.WHEEL_UP ? -1 : 1);
                 }
@@ -2403,10 +2442,12 @@ public final class Root implements Session.View {
             Rect area = new Rect(x, y, width, height);
             addOverlay(view, area);
             while (view instanceof Controls.Menu menu && menu.child() != null) {
-                int right = area.x() + area.width();
-                int left = area.x() - width;
-                int nextX = right + width <= viewport.width() ? right
-                        : left >= 0 ? left : Math.max(0, Math.min(viewport.width() - width, area.x() + 2));
+                int step = Math.max(1, width - 3);
+                int right = area.x() + step;
+                int left = area.x() - step;
+                int limit = viewport.x() + viewport.width() - width;
+                int nextX = right <= limit ? right : left >= viewport.x() ? left
+                        : Math.clamp(area.x() + 2, viewport.x(), limit);
                 int nextHeight = Math.min(menu.child().rows(), viewport.height());
                 int nextY = Math.min(area.y() + menu.selectedRow(), viewport.height() - nextHeight);
                 area = new Rect(nextX, nextY, width, nextHeight);
