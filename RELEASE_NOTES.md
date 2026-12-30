@@ -1,4 +1,31 @@
-# Savrita 0.9.2
+# Savrita 0.9.3
+
+Java 25 · Linux terminal adapter · BSD 3-Clause License
+
+## Changes since 0.9.2
+
+- [Getting Started](docs/getting-started.md) covers a passive CLI lease and an interactive desktop, with independent Gradle and Maven builds. The [inline display](docs/inline.md) writes bounded status rows and managed logs in the main buffer.
+- [Compile-time composition](docs/annotations/composition.md) generates regions, windows, applications, typed forms, shared actions and listeners. Direct Java remains available. The [desktop](docs/workspace.md) has independent workspace appearance settings.
+- The [command palette](docs/commands.md) searches the originating scope. Startup shortcut overrides share the command's effective key across placements. Editable choices can request asynchronous suggestions within the session's resource budget.
+- [Localization](docs/translations.md) adds English and Czech framework and Designer bundles with per-application locale selection and resource-only contributions.
+- The standalone [Theme Designer](docs/designer.md) creates and previews portable stylesheets. A client can load a saved theme at startup without recompilation.
+- [Documentation](docs/index.md) includes actual renderer captures, a ten-million-logical-record Workbench fixture and [automation examples](docs/automation.md). The fixture generates pages on demand and is not a storage or performance benchmark.
+
+## Migration and distribution
+
+Rebuild clients and regenerate companions. Reflective Compose.build and owner-based ActionSet.open overloads, single-surface annotation attributes and older ActionSet.Entry descriptors were removed. The [migration guide](docs/api.md#moving-from-092) covers replacements, source retention and UiOptions record patterns.
+
+The local candidate uses org.egothor coordinates savrita-core, savrita-terminal and savrita-processor at 0.9.3. The processor belongs on the compiler path only. The standalone Designer ZIP includes its launcher, runtime, example theme, license and [third-party notices](THIRD_PARTY_NOTICES.md). Maven Central availability is checked after publication.
+
+## Operational limits
+
+Use an attached UTF-8 Linux terminal. Inline output requires exclusive ownership and normal scrolling margins. Select plain output explicitly for redirection. Terminal reflow, glyph coverage and color support depend on the emulator and font.
+
+[Document saves](docs/document-files.md) check the target version before atomic replacement. These are separate operations, not an atomic compare-and-swap. Coordinate independent external writers. Uncertain outcomes require reconciliation. A later edit remains dirty after an older snapshot is saved.
+
+## Previous release
+
+### Savrita 0.9.2
 
 Savrita provides a compositional Java 25 API for terminal applications. Build an event-driven menu, guide a user through sequential dialogs, start with a desktop shell or supply a custom canvas. These configurations share the session loop and rendering pipeline. The optional system menu supports application-defined handlers and deferred graceful exit.
 
@@ -7,7 +34,7 @@ Savrita provides a compositional Java 25 API for terminal applications. Build an
 - Observe committed transitions with typed listeners. The widget reference documents payloads, ordering, subscription lifetime and state diagrams.
 - Use asynchronous resources and paged lists, tables and trees for bounded retrieval. Charts, gauges and activity indicators display live and stale readings.
 
-## Changes since 0.9.1
+### Changes since 0.9.1
 
 - [System clipboard export](docs/document-clipboard.md#copy-to-system-clipboard) is opt-in. The active selection can be exported through a native helper or an authorized OSC 52 transport. The local clipboard remains independent.
 
@@ -17,13 +44,13 @@ Savrita provides a compositional Java 25 API for terminal applications. Build an
 - [RichText](docs/rich-text.md) supports structured read-only documents. The [Markdown subset](docs/markdown.md) produces a preview on request. Link activation passes the target to application code.
 - [HelpBrowser](docs/help-browser.md) provides contextual help, search and navigation history over application-supplied topics.
 
-## Compatibility and security
+### Compatibility and security
 
 Ctrl+C now copies a selection within the session. Ctrl+V pastes from that session. Use Ctrl+Q or Ctrl+D to request exit. The terminal input enum adds `COPY` and `PASTE`. Update exhaustive switches over `Screen.Key` when recompiling. [Keyboard and mouse input](docs/keyboard.md) covers emulator paste.
 
 Password fields reject both String value operations with `IllegalStateException`. Use `setSecret`, `copySecret` and `clearSecret`. Clear caller-owned arrays after use. Framework clearing covers its own buffers. Other copies may exist in the application, JVM, terminal or operating system. See [confidential input](docs/widgets/password.md).
 
-## Qualification boundaries
+### Qualification boundaries
 
 The terminal adapter targets Linux. Other platforms remain unverified. Unicode widths and Braille depend on the emulator and font. Use a supported full-screen terminal and choose a suitable [profile](docs/sessions.md). Disabled controls in Retro and Legacy can have reduced contrast. The review establishes no accessibility-standard certification.
 

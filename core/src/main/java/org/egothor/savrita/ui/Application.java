@@ -64,12 +64,13 @@ public final class Application implements AutoCloseable {
     private static final Set<String> SYSTEM_IDS = Set.of("about", "nextWindow", "previousWindow", "maximize",
             "restoreWindow", "closeWindow", "themes", "glyphs", "workspace", "menu", "system", "new", "exit", "theme");
     private final Map<String, Consumer<Application>> handlers = new HashMap<>();
-    private final Command exitCommand = new Command("exit", "Exit", this::canExit, this::exit);
+    private final Command exitCommand;
+    private final Messages messages;
     private Consumer<ExitRequest> exitHandler = ExitRequest::complete;
     private ExitRequest pending;
     private Root root;
     private String themeId = "modernDark";
-    private String themeName = "Modern Dark";
+    private String themeName;
     private Theme selectedTheme;
     private ThemeCatalogue catalogue;
     private final Map<String, GlyphSet> glyphs = new java.util.LinkedHashMap<>();
@@ -84,6 +85,9 @@ public final class Application implements AutoCloseable {
     private Application(ActionSet actions) {
         this.actions = Objects.requireNonNull(actions);
         actions.validateApplication(false);
+        messages = actions.messages();
+        exitCommand = new Command("exit", messages.text("system.exit"), this::canExit, this::exit);
+        themeName = messages.text("system.modernDark");
     }
 
     /**
@@ -137,6 +141,7 @@ public final class Application implements AutoCloseable {
         selectedTheme = Theme.modernDark();
         root = new Root(content, focus, 1, 1, selectedTheme);
         root.glyphs(GlyphSet.MODERN);
+        root.applicationActions(actions);
         root.quitPolicy(this::exit);
         actions.shortcuts().bind(root);
     }
@@ -182,7 +187,7 @@ public final class Application implements AutoCloseable {
      */
     public static Application events(Node content, String focus, List<Controls.Group> groups) {
         Application app = new Application(ActionSet.empty());
-        app.menu = Controls.menu("Menu", groups);
+        app.menu = Controls.menu(app.messages.text("system.menuTitle"), groups);
         return app.installEvents(content, focus, List.of());
     }
 
@@ -199,7 +204,7 @@ public final class Application implements AutoCloseable {
      */
     public static Application events(Node content, String focus, ActionSet actions, List<StatusBar.Text> text) {
         Application app = new Application(actions);
-        app.menu = actions.menu("Menu");
+        app.menu = actions.menu(app.messages.text("system.menuTitle"));
         return app.installEvents(content, focus, text);
     }
 
@@ -209,7 +214,7 @@ public final class Application implements AutoCloseable {
                 ? Node.rows("application", heading, content)
                 : Node.rows("application", heading, content, statusLine(text, false));
         install(tree, focus);
-        root.bind(Screen.Key.ESCAPE, new Command("menu", "Menu", () -> !root.activeScope().modal(),
+        root.bind(Screen.Key.ESCAPE, new Command("menu", messages.text("system.menuTitle"), () -> !root.activeScope().modal(),
                 () -> root.openMenu("menu")));
         return this;
     }
@@ -320,7 +325,7 @@ public final class Application implements AutoCloseable {
     public Root.Window prompt(String label, Consumer<java.util.Optional<String>> callback) {
         Objects.requireNonNull(callback);
         Controls.Field field = Controls.input(label);
-        return root.promptResult(new Rect(3, 2, 44, 7), field, "prompt", "Input", result ->
+        return root.promptResult(new Rect(3, 2, 44, 7), field, "prompt", messages.text("system.input"), result ->
                 callback.accept(result == Observation.DialogResult.CONFIRMED
                         ? java.util.Optional.of(field.value()) : java.util.Optional.empty()));
     }
@@ -333,7 +338,8 @@ public final class Application implements AutoCloseable {
      * @return desktop with New window and Exit actions
      */
     public static Application desktop() {
-        return desktop("Application", "Development", List.of(), ThemeCatalogue.builtIns());
+        return desktop(UiOptions.DEFAULT.messages().text("system.application"),
+                UiOptions.DEFAULT.messages().text("system.development"), List.of(), ThemeCatalogue.builtIns());
     }
 
     /**
@@ -355,7 +361,8 @@ public final class Application implements AutoCloseable {
 
     private static Identity identity(Class<?> anchor) {
         Objects.requireNonNull(anchor);
-        Identity fallback = new Identity("Application", "Development");
+        Identity fallback = new Identity(UiOptions.DEFAULT.messages().text("system.application"),
+                UiOptions.DEFAULT.messages().text("system.development"));
         try {
             CodeSource source = anchor.getProtectionDomain().getCodeSource();
             CodeSource library = Application.class.getProtectionDomain().getCodeSource();
@@ -454,13 +461,13 @@ public final class Application implements AutoCloseable {
     private Node menuBar(String name, String version, ThemeCatalogue choices) {
         actions.validateApplication(true);
         catalogue = choices;
-        SystemMenu system = new SystemMenu(this::root);
+        SystemMenu system = new SystemMenu(this::root, messages);
         List<Command> entries = new ArrayList<>(List.of(handler(system.about(name, version, new Rect(3, 3, 44, 6))),
-                heading("themes", "Themes"), heading("glyphs", "Glyphs"),
+                heading("themes", messages.text("system.themes")), heading("glyphs", messages.text("system.glyphs")),
                 handler(system.next()), handler(system.previous()), handler(system.maximize()),
                 handler(system.restore()), handler(system.close(Root.Window::close)), exitCommand));
         if (workspace != null) {
-            entries.add(3, heading("workspace", "Workspace"));
+            entries.add(3, heading("workspace", messages.text("system.workspace")));
         }
         Controls.Menu menu = system.menu(entries);
         List<Command> themes = catalogue.entries().stream().map(this::themeChoice).toList();
@@ -469,16 +476,16 @@ public final class Application implements AutoCloseable {
         glyphs.put("extended", GlyphSet.EXTENDED);
         glyphs.put("ascii", GlyphSet.ASCII);
         glyphs.put("legacy", GlyphSet.LEGACY);
-        List<Command> symbols = List.of(glyphChoice("modern", "Modern"), glyphChoice("basic", "Basic"),
-                glyphChoice("extended", "Extended"), glyphChoice("ascii", "ASCII"), glyphChoice("legacy", "Legacy"));
-        menu.submenu("themes", List.of(new Controls.Group("Theme", themes)))
+        List<Command> symbols = List.of(glyphChoice("modern", messages.text("system.modern")), glyphChoice("basic", messages.text("system.basic")),
+                glyphChoice("extended", messages.text("system.extended")), glyphChoice("ascii", messages.text("system.ascii")), glyphChoice("legacy", messages.text("system.legacy")));
+        menu.submenu("themes", List.of(new Controls.Group(messages.text("system.theme"), themes)))
                 .radioGroup(themes.stream().map(Command::id).toList(), this::themeSelection);
-        menu.submenu("glyphs", List.of(new Controls.Group("Glyphs", symbols)))
+        menu.submenu("glyphs", List.of(new Controls.Group(messages.text("system.glyphs"), symbols)))
                 .radioGroup(symbols.stream().map(Command::id).toList(), this::glyphSelection);
         if (workspace != null) {
             List<Command> patterns = java.util.Arrays.stream(Workspace.values())
-                    .map(choice -> handler(heading(choice.id, choice.label, () -> workspace(choice)))).toList();
-            menu.submenu("workspace", List.of(new Controls.Group("Workspace", patterns)))
+                    .map(choice -> handler(heading(choice.id, messages.text("system." + choice.id.substring(10)), () -> workspace(choice)))).toList();
+            menu.submenu("workspace", List.of(new Controls.Group(messages.text("system.workspace"), patterns)))
                     .radioGroup(patterns.stream().map(Command::id).toList(), () -> workspace.id);
         }
         return Node.columns("bar", Node.leaf("system", menu).size(3, 3, 0),
@@ -486,16 +493,16 @@ public final class Application implements AutoCloseable {
     }
 
     private void bindSystem() {
-        root.mnemonic('y', heading("system", "System", () -> root.openSystemMenu("system")));
+        root.mnemonic('y', heading("system", messages.text("system.menu"), () -> root.openSystemMenu("system")));
         // A modeless window without a contextual bar routes shortcuts through the root.
         root.mnemonic(FunctionKey.F2.mnemonic(), exitCommand);
-        root.bind(Screen.Key.ESCAPE, heading("menu", "Menu", () -> root.openMenu("menu")));
+        root.bind(Screen.Key.ESCAPE, heading("menu", messages.text("system.menuTitle"), () -> root.openMenu("menu")));
     }
 
     private List<Controls.Group> defaults() {
-        Command create = heading("new", "New window", () -> root.open(Node.leaf("text", Controls.input("Text")),
-                "text", new Rect(4, 3, 38, 6), false).title("Text"));
-        return List.of(new Controls.Group("Application", List.of(create, exitCommand)));
+        Command create = heading("new", messages.text("system.new"), () -> root.open(Node.leaf("text", Controls.input(messages.text("system.text"))),
+                "text", new Rect(4, 3, 38, 6), false).title(messages.text("system.text")));
+        return List.of(new Controls.Group(messages.text("system.application"), List.of(create, exitCommand)));
     }
 
     /**
@@ -506,27 +513,25 @@ public final class Application implements AutoCloseable {
         /**
          * Plain background.
          */
-        SOLID("solid", "Solid", null),
+        SOLID("solid", null),
         /**
          * Fine shading, the initial desktop choice.
          */
-        LIGHT("light", "Light", GlyphSet.Role.WORKSPACE_LIGHT),
+        LIGHT("light", GlyphSet.Role.WORKSPACE_LIGHT),
         /**
          * Intermediate shading.
          */
-        MEDIUM("medium", "Medium", GlyphSet.Role.WORKSPACE_MEDIUM),
+        MEDIUM("medium", GlyphSet.Role.WORKSPACE_MEDIUM),
         /**
          * Dense shading.
          */
-        DARK("dark", "Dark", GlyphSet.Role.WORKSPACE_DARK);
+        DARK("dark", GlyphSet.Role.WORKSPACE_DARK);
 
         private final String id;
-        private final String label;
         private final GlyphSet.Role role;
 
-        Workspace(String id, String label, GlyphSet.Role role) {
+        Workspace(String id, GlyphSet.Role role) {
             this.id = "workspace-" + id;
-            this.label = label;
             this.role = role;
         }
     }
@@ -600,7 +605,14 @@ public final class Application implements AutoCloseable {
     }
 
     private Command themeChoice(ThemeCatalogue.Entry entry) {
-        return handler(heading("theme-" + entry.id(), entry.displayName(), () -> selectTheme(entry.id())));
+        return handler(heading("theme-" + entry.id(), themeCaption(entry), () -> selectTheme(entry.id())));
+    }
+
+    private String themeCaption(ThemeCatalogue.Entry entry) {
+        return switch (entry.id()) {
+            case "modernDark", "modernLight" -> messages.text("system." + entry.id());
+            default -> entry.displayName();
+        };
     }
 
     private Command glyphChoice(String id, String label) {
@@ -626,7 +638,7 @@ public final class Application implements AutoCloseable {
         root.theme(next);
         selectedTheme = next;
         themeId = id;
-        themeName = entry.displayName();
+        themeName = themeCaption(entry);
     }
 
     private String themeLabel() {
@@ -634,7 +646,7 @@ public final class Application implements AutoCloseable {
             return themeName;
         }
         String name = root.theme().name();
-        return name.isEmpty() ? "Custom" : name;
+        return name.isEmpty() ? messages.text("system.custom") : name;
     }
 
     private String themeSelection() {

@@ -371,7 +371,9 @@ public final class Resources implements AutoCloseable {
         }
     }
 
-    /** Single-use worker cleanup reservation. */
+    /**
+     * Single-use worker cleanup reservation.
+     */
     public final class Release implements AutoCloseable {
         private final Runnable action;
         private boolean queued;
@@ -380,7 +382,9 @@ public final class Resources implements AutoCloseable {
             this.action = action;
         }
 
-        /** Enqueues cleanup without waiting for any worker or filesystem operation. */
+        /**
+         * Enqueues cleanup without waiting for any worker or filesystem operation.
+         */
         @Override public void close() {
             checkOwner();
             synchronized (retiring) {
@@ -1325,6 +1329,19 @@ public final class Resources implements AutoCloseable {
         }
 
         /**
+         * Checks whether this unresolved mutation can be reconciled in its
+         * current authorization scope. No background work is advanced.
+         *
+         * @return true only after authoritative worker retirement
+         * @throws IllegalStateException for a closed, denied or wrong-thread controller
+         */
+        public boolean canReconcile() {
+            requireAccess();
+            return outcome == Outcome.UNKNOWN && guards.get(guard) == this
+                    && scope.equals(guard.scope) && !active.contains(job);
+        }
+
+        /**
          * Abandons a queued action or marks a dispatched one unknown.
          *
          * @throws IllegalStateException if called outside the owner thread
@@ -1413,8 +1430,7 @@ public final class Resources implements AutoCloseable {
         if (result != Outcome.SUCCEEDED && result != Outcome.FAILED && result != Outcome.CONFIRMED_CANCELLED) {
             throw new IllegalArgumentException("Authoritative result required");
         }
-        if (action.outcome != Outcome.UNKNOWN || guards.get(action.guard) != action
-                || !scope.equals(action.guard.scope) || active.contains(action.job)) {
+        if (!action.canReconcile() || guards.get(action.guard) != action) {
             throw new IllegalStateException("Cannot reconcile this action");
         }
         action.complete(result, null);

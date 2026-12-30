@@ -53,6 +53,7 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
     public record DetailsChanged(Observation.Target target, Observation.Cause cause, boolean expanded) {}
 
     final DisplayEvents<DetailsChanged> events = new DisplayEvents<>();
+    Messages messages = UiOptions.DEFAULT.messages();
     private boolean modern;
     private int header;
 
@@ -126,7 +127,7 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
      */
     public void expanded(boolean expanded) {
         if (this.expanded != expanded) {
-            var prior = events.begin(events.cause());
+            Observation.Cause prior = events.begin(events.cause());
             try {
                 this.expanded = expanded;
                 body.value(expanded ? details : summary);
@@ -187,10 +188,10 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
     @Override
     public void paint(Canvas canvas) {
         if (header != 0) {
-            var marker = expanded ? org.egothor.savrita.render.GlyphSet.Role.COLLAPSE
+            org.egothor.savrita.render.GlyphSet.Role marker = expanded ? org.egothor.savrita.render.GlyphSet.Role.COLLAPSE
                     : org.egothor.savrita.render.GlyphSet.Role.EXPAND;
             String title = canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.STATUS_ERROR)
-                    + " Error  " + canvas.glyph(marker) + " Details";
+                    + " " + messages.format("dialog.disclosure", canvas.glyph(marker));
             canvas.display(0, 0, canvas.box().width(), "displayError").text(0, title);
             body.paint(canvas.below(header));
         } else {
@@ -207,7 +208,7 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
     @Override
     public boolean handle(Input input) {
         if (input.key() == Key.ENTER) {
-            var prior = events.begin(Observation.Cause.KEYBOARD);
+            Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
             try {
                 expanded(!expanded);
             } finally {

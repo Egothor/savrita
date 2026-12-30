@@ -75,13 +75,13 @@ public final class InputForm implements FormChanges, AutoCloseable {
         boolean valid(char[] units);
     }
 
-    private record BuiltIn(java.util.function.Function<CharSequence, String> test) implements Rule {
+    private record BuiltIn(java.util.function.BiFunction<CharSequence, Messages, String> test) implements Rule {
         @Override public String check(String value) {
-            return test.apply(value);
+            return test.apply(value, UiOptions.DEFAULT.messages());
         }
 
         boolean valid(char[] units) {
-            return test.apply(java.nio.CharBuffer.wrap(units)) == null;
+            return test.apply(java.nio.CharBuffer.wrap(units), UiOptions.DEFAULT.messages()) == null;
         }
     }
 
@@ -129,13 +129,13 @@ public final class InputForm implements FormChanges, AutoCloseable {
             return field.masked() ? !field.matchesSecret(baseline) : !initial.equals(field.value());
         }
 
-        String error() {
+        String error(Messages messages) {
             if (field.masked()) {
                 for (SecretRule rule : secretRules) {
                     char[] units = field.copySecret();
                     try {
                         if (!rule.valid(units)) {
-                            return "Invalid input";
+                            return messages.text("validation.invalid");
                         }
                     } catch (RuntimeException failure) {
                         throw ControlEvents.confidentialFailure("Confidential validation failed", failure);
@@ -145,7 +145,8 @@ public final class InputForm implements FormChanges, AutoCloseable {
                 }
             } else {
                 for (Rule rule : rules) {
-                    String error = rule.check(field.value());
+                    String error = rule instanceof BuiltIn builtIn ? builtIn.test.apply(field.value(), messages)
+                            : rule.check(field.value());
                     if (error != null) {
                         return error;
                     }
@@ -158,7 +159,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
             if (inspected == null || !field.matchesSecret(inspected)) {
                 erase(inspected);
                 inspected = field.copySecret();
-                if (error() == null) {
+                if (error(UiOptions.DEFAULT.messages()) == null) {
                     erase(accepted);
                     accepted = field.copySecret();
                 }
@@ -208,7 +209,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
         String value = entry.field.value();
         if (!value.equals(entry.checked)) {
             entry.checked = value;
-            if (entry.error() == null) {
+            if (entry.error(UiOptions.DEFAULT.messages()) == null) {
                 entry.valid = value;
             }
         }
@@ -239,7 +240,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
      * confidential snapshots are cleared and a dirty notification follows only if the flag changes.
      */
     public void markClean() {
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             for (Entry entry : fields) {
                 entry.reset();
@@ -269,7 +270,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
             changes = events.signal();
         }
         boolean first = !changes.active();
-        var registration = changes.subscribe(listener);
+        Observation.Subscription registration = changes.subscribe(listener);
         if (first) {
             dirty = dirty();
             fields.forEach(this::track);
@@ -355,7 +356,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
         if (maximum < 1 || maximum > 128) {
             throw new IllegalArgumentException("Expected a limit of 1–128");
         }
-        return new BuiltIn(value -> {
+        return new BuiltIn((value, messages) -> {
             int first = 0;
             int last = value.length();
             while (first < last && Character.isWhitespace(value.charAt(first))) {
@@ -365,7 +366,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
                 last--;
             }
             return first == last || last - first > maximum
-                    ? "Enter 1 to " + maximum + " characters" : null;
+                    ? messages.format("validation.required", maximum) : null;
         });
     }
 
@@ -383,7 +384,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
                 || pattern.chars().anyMatch(ch -> ch < 32 || ch > 126)) {
             throw new IllegalArgumentException("Invalid input template");
         }
-        return new BuiltIn(value -> matches(pattern, value) ? null : "Expected " + pattern);
+        return new BuiltIn((value, messages) -> matches(pattern, value) ? null : messages.format("validation.expected", pattern));
     }
 
     private static boolean matches(String pattern, CharSequence value) {
@@ -417,7 +418,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
     public static Rule optional(Rule rule) {
         Objects.requireNonNull(rule);
         if (rule instanceof BuiltIn builtIn) {
-            return new BuiltIn(value -> value.isEmpty() ? null : builtIn.test().apply(value));
+            return new BuiltIn((value, messages) -> value.isEmpty() ? null : builtIn.test().apply(value, messages));
         }
         return value -> value.isEmpty() ? null : rule.check(value);
     }
@@ -497,7 +498,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
     public boolean validate(Root root) {
         Objects.requireNonNull(root);
         events.bind(root.delivery(), null);
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             return check(root);
         } finally {
@@ -512,7 +513,7 @@ public final class InputForm implements FormChanges, AutoCloseable {
         for (Entry entry : fields) {
             String error = null;
             if (entry.field.focusable() && root.eligible(entry.id)) {
-                error = entry.error();
+                error = entry.error(root.messages());
                 if (error != null) {
                     errors.add(entry.id);
                     if (first == null) {

@@ -72,16 +72,16 @@ class ApplicationTest {
     }
 
     @Test void eventsRouteOneCommandAndCanvasHasNoShell() throws IOException {
-        var count = new AtomicInteger();
-        var action = new Command("count", "Count", () -> true, count::incrementAndGet);
-        try (var screen = new Terminal(new Input(Key.ESCAPE), new Input(Key.ENTER), new Input(Key.QUIT));
-                var app = Application.events(Node.leaf("input", Controls.input("Name")), "input",
+        AtomicInteger count = new AtomicInteger();
+        Command action = new Command("count", "Count", () -> true, count::incrementAndGet);
+        try (Terminal screen = new Terminal(new Input(Key.ESCAPE), new Input(Key.ENTER), new Input(Key.QUIT));
+                Application app = Application.events(Node.leaf("input", Controls.input("Name")), "input",
                 List.of(new Controls.Group("Actions", List.of(action))))) {
             app.run(screen);
             assertEquals(1, count.get());
             assertTrue(screen.closed);
         }
-        try (var app = Application.canvas(Node.leaf("custom", canvas -> canvas.text(0, "Only content")), "custom")) {
+        try (Application app = Application.canvas(Node.leaf("custom", canvas -> canvas.text(0, "Only content")), "custom")) {
             Frame frame = paint(app.root());
             assertEquals("Only content", frame.row(0).strip());
             assertTrue(frame.row(23).isBlank());
@@ -90,8 +90,8 @@ class ApplicationTest {
     }
 
     @Test void dialogResultsFollowRemovalAndGuideTheNextStep() {
-        var results = new ArrayList<Observation.DialogResult>();
-        try (var app = Application.dialogs()) {
+        List<Observation.DialogResult> results = new ArrayList<Observation.DialogResult>();
+        try (Application app = Application.dialogs()) {
             Root root = app.root();
             app.ask("Start?", first -> {
                 results.add(first);
@@ -106,7 +106,7 @@ class ApplicationTest {
             keys(root, Key.RIGHT);
             root.handle(new Input(Key.TEXT, " "));
             assertEquals(List.of(Observation.DialogResult.CONFIRMED, Observation.DialogResult.CANCELLED), results);
-            var modal = app.ask("Dismiss?", results::add);
+            Root.Window modal = app.ask("Dismiss?", results::add);
             modal.close();
             assertEquals(Observation.DialogResult.DISMISSED, results.getLast());
             assertEquals(3, results.size());
@@ -115,14 +115,14 @@ class ApplicationTest {
     }
 
     @Test void desktopDefaultsAndIndependentOverridesUseTheSameCommandRoute() {
-        var count = new AtomicInteger();
-        var catalogue = ThemeCatalogue.builtIns().with(new ThemeCatalogue.Entry("studio", "Studio",
+        AtomicInteger count = new AtomicInteger();
+        ThemeCatalogue catalogue = ThemeCatalogue.builtIns().with(new ThemeCatalogue.Entry("studio", "Studio",
                 () -> new Theme(":root { color: white }")));
-        try (var app = Application.desktop("Tracker", "2.0", List.of(), catalogue)) {
+        try (Application app = Application.desktop("Tracker", "2.0", List.of(), catalogue)) {
             Root root = app.root();
             Frame frame = paint(root);
             assertTrue(frame.row(0).startsWith(" ❖ "));
-            assertTrue(frame.row(9).contains("."));
+            assertTrue(frame.row(9).contains(GlyphSet.MODERN.glyph(GlyphSet.Role.WORKSPACE_LIGHT, PROFILE)));
             assertTrue(frame.row(23).contains("Exit"));
             root.openSystemMenu("system");
             keys(root, Key.ENTER);
@@ -146,8 +146,8 @@ class ApplicationTest {
     }
 
     @Test void defaultDesktopCreatesAWindowAndCanConfirmExitWithoutReentry() {
-        var count = new AtomicInteger();
-        try (var app = Application.desktop()) {
+        AtomicInteger count = new AtomicInteger();
+        try (Application app = Application.desktop()) {
             Root root = app.root();
             paint(root);
             keys(root, Key.ESCAPE, Key.ENTER);
@@ -180,8 +180,8 @@ class ApplicationTest {
     }
 
     @Test void exitCanBeCancelledOrCompletedOnceOnTheOwner() {
-        var requests = new ArrayList<Application.ExitRequest>();
-        try (var app = Application.desktop()) {
+        List<Application.ExitRequest> requests = new ArrayList<Application.ExitRequest>();
+        try (Application app = Application.desktop()) {
             app.onExit(requests::add);
             app.exit();
             app.exit();
@@ -197,9 +197,9 @@ class ApplicationTest {
     }
 
     @Test void deferredExitReturnsThroughTheTimedSessionAndClosesBothOwners() throws IOException {
-        var count = new AtomicInteger();
-        try (var screen = new Terminal(new Input(Key.MNEMONIC, "y"), new Input(Key.END), new Input(Key.ENTER));
-                var app = Application.desktop(); var resources = new Resources("fixture")) {
+        AtomicInteger count = new AtomicInteger();
+        try (Terminal screen = new Terminal(new Input(Key.MNEMONIC, "y"), new Input(Key.END), new Input(Key.ENTER));
+                Application app = Application.desktop(); Resources resources = new Resources("fixture")) {
             app.onExit(request -> {
                 count.incrementAndGet();
                 assertTrue(resources.post(request::complete));
@@ -213,9 +213,9 @@ class ApplicationTest {
     }
 
     @Test void sequentialTextPromptsDistinguishEmptyInputFromCancellation() throws IOException {
-        var answers = new ArrayList<java.util.Optional<String>>();
-        try (var app = Application.dialogs();
-             var screen = new Terminal(new Input(Key.TEXT, "Team"), new Input(Key.ENTER),
+        List<java.util.Optional<String>> answers = new ArrayList<java.util.Optional<String>>();
+        try (Application app = Application.dialogs();
+             Terminal screen = new Terminal(new Input(Key.TEXT, "Team"), new Input(Key.ENTER),
                      new Input(Key.ENTER), new Input(Key.ESCAPE))) {
             app.prompt("Name", first -> {
                 answers.add(first);
@@ -235,14 +235,14 @@ class ApplicationTest {
     }
 
     @Test void systemHeadingAndQuitUseTheSamePolicyDuringARealSession() throws IOException {
-        var count = new AtomicInteger();
-        var action = new Command("count", "Count", () -> true, () -> {});
-        try (var screen = new Terminal(new Input(Key.MNEMONIC, "y"), new Input(Key.END), new Input(Key.ENTER),
+        AtomicInteger count = new AtomicInteger();
+        Command action = new Command("count", "Count", () -> true, () -> {});
+        try (Terminal screen = new Terminal(new Input(Key.MNEMONIC, "y"), new Input(Key.END), new Input(Key.ENTER),
                 new Input(Key.QUIT), new Input(Key.QUIT), new Input(Key.MNEMONIC, "s"));
-             var app = Application.events(Node.leaf("input", Controls.input("Name")), "input",
+             Application app = Application.events(Node.leaf("input", Controls.input("Name")), "input",
                      List.of(new Controls.Group("Actions", List.of(action))), ApplicationTest.class,
                      ThemeCatalogue.builtIns());
-             var data = new Resources("fixture")) {
+             Resources data = new Resources("fixture")) {
             app.onExit(request -> {
                 if (count.incrementAndGet() == 1) {
                     request.cancel();
@@ -258,10 +258,10 @@ class ApplicationTest {
     }
 
     @Test void modalBlocksUserQuitButEndOfInputClosesWithoutWaitingForPolicy() throws IOException {
-        var count = new AtomicInteger();
-        try (var screen = new Terminal(new Input(Key.QUIT), new Input(Key.ESCAPE),
+        AtomicInteger count = new AtomicInteger();
+        try (Terminal screen = new Terminal(new Input(Key.QUIT), new Input(Key.ESCAPE),
                 new Input(Key.QUIT), new Input(Key.QUIT));
-             var app = Application.dialogs()) {
+             Application app = Application.dialogs()) {
             app.ask("Review?", answer -> {});
             app.onExit(request -> count.incrementAndGet());
             screen.eof = true;
@@ -272,11 +272,11 @@ class ApplicationTest {
     }
 
     @Test void confidentialSessionTransfersAndErasesEachEvent() throws IOException {
-        var field = Controls.password("Token");
-        var observed = new ArrayList<char[]>();
+        Controls.Field field = Controls.password("Token");
+        List<char[]> observed = new ArrayList<char[]>();
         field.secretChanges().observeSecret(event -> observed.add(field.copySecret()));
-        try (var screen = new Terminal(new Input(Key.TEXT), new Input(Key.QUIT));
-             var app = Application.canvas(Node.leaf("token", field), "token")) {
+        try (Terminal screen = new Terminal(new Input(Key.TEXT), new Input(Key.QUIT));
+             Application app = Application.canvas(Node.leaf("token", field), "token")) {
             char[] original = {'a', 'b'};
             screen.units.set(original);
             app.run(screen);
@@ -289,15 +289,15 @@ class ApplicationTest {
     }
 
     @Test void ownerUpdateCannotRedirectASecretToAnotherField() throws IOException {
-        var first = Controls.password("First");
-        var second = Controls.password("Second");
-        var changes = new AtomicInteger();
+        Controls.Field first = Controls.password("First");
+        Controls.Field second = Controls.password("Second");
+        AtomicInteger changes = new AtomicInteger();
         first.secretChanges().observeSecret(event -> changes.incrementAndGet());
         second.secretChanges().observeSecret(event -> changes.incrementAndGet());
         Node content = Node.rows("form", Node.leaf("first", first), Node.leaf("second", second));
-        try (var screen = new Terminal(new Input(Key.TEXT), new Input(Key.QUIT));
-             var app = Application.canvas(content, "first");
-             var data = new Resources("fixture")) {
+        try (Terminal screen = new Terminal(new Input(Key.TEXT), new Input(Key.QUIT));
+             Application app = Application.canvas(content, "first");
+             Resources data = new Resources("fixture")) {
             char[] original = {'x'};
             screen.units.set(original);
             assertTrue(data.post(() -> app.root().focus("second")));
@@ -308,7 +308,7 @@ class ApplicationTest {
     }
 
     @Test void applicationOverridesKeepMenuAndStatusInSync() {
-        try (var app = Application.desktop(ApplicationTest.class)) {
+        try (Application app = Application.desktop(ApplicationTest.class)) {
             Root root = app.root();
             paint(root);
             root.openSystemMenu("system");

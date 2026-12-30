@@ -1,116 +1,252 @@
-# Build your first application
+# Getting Started with Savrita
 
-Build Counter, a terminal desktop with a Count menu. Press F8 to add one entry, read the total in the status line and press F2 to exit. You will write the action once and let the Java compiler generate the menu, shortcut, status and application factory.
+Choose the kind of terminal output you need.
 
-## Prepare a separate project
+- [Path A · Add inline progress to a CLI](#path-a-inline-progress-for-an-existing-cli) keeps ordinary terminal history and returns control to your program after the last update.
+- [Path B · Build an interactive Counter](#path-b-an-interactive-terminal-application) runs a desktop with keyboard input, commands, a typed form and a listener. For hand-written Java, start with [Direct Java](direct.md).
 
-Use JDK 25 (`java -version` and `javac -version`), Gradle 9 on PATH and a Linux UTF-8 xterm-compatible terminal. Use a true-color terminal for this example. Keep both standard streams connected to the same TTY or PTY. Use at least 65 columns and 16 rows because the adapter reserves the final column.
+## Before you start
 
-Use Savrita 0.9.3 from Maven Central. For a local source build see the [contributor guide](development-build.md).
-
-Create a project in a new directory.
+Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use the **unreleased 0.9.3** candidate. Obtain its local Maven repository from the candidate builder. Set `REPO` to the absolute directory containing `org/egothor`. Maven Central supplies other dependencies. For the published 0.9.2 release, see [Handover](handover.md). For a source checkout, see [development builds](development-build.md).
 
 ```sh
-mkdir -p counter/src/main/java/demo
-cd counter
+REPO=/absolute/path/to/repository
+export ORG_GRADLE_PROJECT_savritaRepo="$REPO"
 ```
 
-Save `settings.gradle` in this directory.
+## Path A · Inline progress for an existing CLI
 
-```groovy
-rootProject.name = 'counter'
+Run this in a UTF-8 Linux terminal with `TERM=xterm` or `xterm-256color`, attached input and output and at least four rows. The example uses a two-row [passive lease](inline.md) with no annotation processor. It writes one ordinary line before acquisition, inserts a managed log above the status, closes the lease and resumes ordinary output.
+
+### Create the inline project
+
+```sh
+mkdir -p inline/src/main/java
+cd inline
 ```
 
-Save `build.gradle` beside it. Core supplies the API. Terminal supplies JLineBackend and brings in JLine at runtime. The processor needs core on its own path. Explicit selection enables processing on modern javac.
-
-```groovy
-plugins {
-    id 'application'
-}
-
-repositories {
-    mavenCentral()
-}
-
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(25)
-}
-
-dependencies {
-    implementation 'org.egothor:savrita-core:0.9.3'
-    implementation 'org.egothor:savrita-terminal:0.9.3'
-    annotationProcessor 'org.egothor:savrita-processor:0.9.3'
-    annotationProcessor 'org.egothor:savrita-core:0.9.3'
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.release = 25
-    options.encoding = 'UTF-8'
-    options.compilerArgs.addAll(['-processor', 'org.egothor.savrita.processor.FormProcessor'])
-}
-
-application {
-    mainClass = providers.gradleProperty('demo').orElse('demo.Counter')
-}
-```
-
-For Maven, replace both Gradle files with the [complete pom.xml](annotations/processor.md#configure-maven). For ordinary Java alone, follow [Direct Java](direct.md).
-
-## Declare the desktop
-
-Save `src/main/java/demo/Counter.java`. The controller owns the count. The default application mode supplies a desktop with a system menu and status bar. The group ID connects the action to the Count menu. The second placement puts the same command on the status line.
+Save the following as `src/main/java/CheckFiles.java`. It calls the canonical example below. Pass `--plain` to print a summary instead of acquiring a terminal.
 
 ```java
-package demo;
-
 import java.io.IOException;
-import org.egothor.savrita.annotation.Action;
-import org.egothor.savrita.annotation.MenuGroup;
-import org.egothor.savrita.annotation.Place;
-import org.egothor.savrita.annotation.SavritaApplication;
-import org.egothor.savrita.annotation.StatusText;
-import org.egothor.savrita.render.Palette;
-import org.egothor.savrita.terminal.FunctionKey;
-import org.egothor.savrita.terminal.adapter.JLineBackend;
+import org.egothor.savrita.example.InlineProgress;
 
-@SavritaApplication(name = "Counter", about = "Count accepted entries")
-@MenuGroup(id = "count", label = "Count", order = 0)
-public final class Counter {
-    private int count;
+/**
+ * Shows where an existing CLI can hand over and resume terminal output.
+ */
+public final class CheckFiles {
+    private CheckFiles() {}
 
-    @Action(id = "add", label = "Add", key = FunctionKey.F8,
-            place = {@Place(group = "count", order = 0),
-                     @Place(surface = Place.Surface.STATUS, order = 0)})
-    void add() {
-        count++;
-    }
-
-    @StatusText(id = "total", order = 0)
-    String total() {
-        return " | Total " + count;
-    }
-
+    /**
+     * Runs the progress example between two ordinary lines.
+     *
+     * @param args optional --plain for redirected output
+     * @throws IOException if terminal acquisition or output fails
+     */
     public static void main(String[] args) throws IOException {
-        CounterApplication.run(new Counter(), new JLineBackend(false, Palette.RGB, true).open());
+        System.out.println("Starting file check");
+        InlineProgress.main(args);
+        System.out.println("Back to the CLI");
     }
 }
 ```
 
-## Run and exit
+Save the canonical example as `src/main/java/InlineProgress.java`. Its package declaration determines the compiled class path.
+
+```java
+--8<-- "examples/src/main/java/org/egothor/savrita/example/InlineProgress.java"
+```
+
+### Build with Gradle or Maven
+
+Choose one build tool. Both configurations use the same local candidate repository as Counter. Launch Java directly so the program owns the terminal.
+
+=== "Gradle"
+
+    Save `settings.gradle` with `rootProject.name = 'inline'`. Save the following as `build.gradle`.
+
+    ```groovy
+    plugins {
+        id 'application'
+    }
+
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.gradleProperty('savritaRepo').get()) } }
+            filter {
+                includeModule('org.egothor', 'savrita-core')
+                includeModule('org.egothor', 'savrita-terminal')
+            }
+        }
+        mavenCentral()
+    }
+
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+    }
+
+    dependencies {
+        implementation 'org.egothor:savrita-core:0.9.3'
+        implementation 'org.egothor:savrita-terminal:0.9.3'
+    }
+
+    application {
+        mainClass = 'CheckFiles'
+    }
+    ```
+
+    ```sh
+    gradle -PsavritaRepo="$REPO" installDist
+    ./build/install/inline/bin/inline
+    ./build/install/inline/bin/inline --plain > check.log
+    ```
+
+=== "Maven"
+
+    Save as `pom.xml`.
+
+    ```xml
+    <project xmlns="http://maven.apache.org/POM/4.0.0">
+      <modelVersion>4.0.0</modelVersion>
+      <groupId>demo</groupId>
+      <artifactId>inline</artifactId>
+      <version>1.0</version>
+      <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+      </properties>
+      <repositories>
+        <repository>
+          <id>savrita-candidate</id>
+          <url>${savrita.repo}</url>
+          <snapshots><enabled>true</enabled></snapshots>
+        </repository>
+      </repositories>
+      <dependencies>
+        <dependency>
+          <groupId>org.egothor</groupId>
+          <artifactId>savrita-core</artifactId>
+          <version>0.9.3</version>
+        </dependency>
+        <dependency>
+          <groupId>org.egothor</groupId>
+          <artifactId>savrita-terminal</artifactId>
+          <version>0.9.3</version>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <version>3.14.1</version>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-dependency-plugin</artifactId>
+            <version>3.8.1</version>
+          </plugin>
+        </plugins>
+      </build>
+    </project>
+    ```
+
+    ```sh
+    mvn -Dsavrita.repo="file://$REPO" compile dependency:copy-dependencies
+    java -cp 'target/classes:target/dependency/*' CheckFiles
+    java -cp 'target/classes:target/dependency/*' CheckFiles --plain > check.log
+    ```
+
+Check `check.log` for the start line, the plain summary and the final line. The two updates run back to back in the interactive example. See the [actual output trace](inline.md#recorded-output) and [ownership rules](inline.md#terminal-requirements).
+
+## Path B · An interactive terminal application
+
+Counter shares one Add action between a button, the Count menu and the status line. F8 adds an entry, F9 edits its name and F2 exits. The application owns the terminal while the session runs. Try the [direct Java alternative](direct.md) if you prefer to compose the controls yourself.
+
+![Counter with its Count menu open and the total at two](assets/screens/annotations/counter-dark.webp)
+
+### Prepare a separate project
+
+Use a UTF-8 Linux xterm-compatible terminal with true color and at least 65 columns and 16 rows. The adapter reserves the last column.
+
+Copy the following files from this page or obtain the complete `examples/starter` directory. Create an empty project and save the files under the indicated names.
 
 ```sh
-gradle installDist
+mkdir -p counter/src/{main,test}/java/demo
+cd counter
+REPO=/absolute/path/to/repository
+export ORG_GRADLE_PROJECT_savritaRepo="$REPO"
+```
+
+### settings.gradle
+
+```groovy
+--8<-- "examples/starter/settings.gradle"
+```
+
+### build.gradle
+
+```groovy
+--8<-- "examples/starter/build.gradle"
+```
+
+### pom.xml
+
+```xml
+--8<-- "examples/starter/pom.xml"
+```
+
+### Declare the desktop
+
+Save `src/main/java/demo/Counter.java`. The processor generates CounterApplication, CounterActions, CounterListeners and OptionsForm. The startup hook takes the same command from the application for the button. The root owns the listener. Only a confirmed form replaces the name.
+
+```java
+--8<-- "examples/starter/src/main/java/demo/Counter.java"
+```
+
+### Run Counter
+
+Choose one build tool. The exported Gradle property also supplies the repository for later tutorials. Run the application in an attached terminal.
+
+```sh
+gradle -PsavritaRepo="$REPO" installDist
 ./build/install/counter/bin/counter
 ```
 
-For Maven use the [Maven launch commands](annotations/processor.md#configure-maven) instead. Gradle runs FormProcessor during compilation. Inspect `build/generated/sources/annotationProcessor/java/main/demo/CounterApplication.java` and `CounterActions.java` in the same directory. The generated run method creates the application and runs the session. The application owns the Root, which manages focus and windows. The Session reads input and sends changed cells to the terminal. The installed launcher needs the compiled companions, core, terminal and JLine. The processor stays on the compiler path.
+```sh
+mvn -Dsavrita.repo="file://$REPO" package
+java -cp 'target/counter-1.0.jar:target/lib/*' demo.Counter
+```
 
-1. Check that the status reads **Total 0**. Press **F8** twice. The status supplier now reads **Total 2**.
-2. Press **Ctrl+G** to open Count. Select **Add** with Enter. The same method runs and the total becomes three.
-3. Press **F2** to exit. The session closes the terminal lease and returns control to the shell.
+Press Enter on the button. The status shows A 1 / Added 1. Press F9, Home, Delete and F8. The required name stays focused. Type Books, press F8 and confirm with Enter. Open the form again and press Ctrl+G to discard changes. Exit with F2.
 
-![CounterDesktop, Modern Dark RGB, Count menu open after two additions](assets/screens/annotations/counter-dark.webp)
+### Run your first Counter test
 
-The repository CounterDesktop fixture uses the same menu and status and limits the count to ten.
+Save `src/test/java/demo/CounterTest.java`. If you copied the tutorial files, add the [three application bundles](translations.md) under `src/main/resources/demo/` before running the tests. The localization test checks French, Czech and English fallback. The test uses the real input path in memory. It checks the count and the independent activation observer after one button press.
 
-Continue with [a typed listener and a generated form](counter-form.md), compare [direct Java](direct.md), or [choose a different application configuration](applications.md). For a tour of the repository programs see [Example and Workbench](examples.md#explore-the-demonstration).
+```java
+--8<-- "examples/starter/src/test/java/demo/CounterTest.java"
+```
+
+```sh
+gradle -PsavritaRepo="$REPO" test installDist
+mvn -Dsavrita.repo="file://$REPO" package
+```
+
+Distribute the whole `build/install/counter` directory or the Maven JAR and `target/lib` together. The processor runs during compilation only.
+
+For a reproducible report, include the version, RGB profile, 80 × 24 starting size, resize to 70 × 20, Enter on the button and expected count 1. With synthetic data only, save `ui.screenshot()` as UTF-8 SVG before exit. Review the image before sharing. Omit secrets, clipboard contents and raw input logs.
+
+## Diagnose startup failures
+
+- Check `java -version`, `javac -version` and the build tool JVM. Select JDK 25 and save source as UTF-8.
+- If CounterApplication is missing, inspect `build/generated/sources/annotationProcessor/java/main/demo` or `target/generated-sources/annotations/demo`. Check the explicit FormProcessor and both processor dependencies.
+- For missing artifacts or linkage errors, check the repository path and match core, terminal and processor versions. Rebuild the external project in a fresh directory.
+- For terminal errors, use a real terminal with standard input and output attached to the same TTY. An IDE output pane cannot supply interactive input.
+
+## Where to go next
+
+- [Forms and listeners](counter-form.md) and [application factories](applications.md) explain interactive composition.
+- [Workbench](data/workbench.md) explores ten million synthetic logical records. [Data and live updates](data/index.md) covers asynchronous sources and resource budgets.
+- [Theme Designer](designer.md) creates portable stylesheets. [Localization](translations.md) covers application bundles and community translations.
+- [Automation](automation.md) drives input and captures SVG. [Command palette and suggestions](commands.md) shows a searchable command list and editable choices.

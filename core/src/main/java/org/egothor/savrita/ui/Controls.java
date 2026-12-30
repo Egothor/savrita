@@ -202,31 +202,7 @@ public final class Controls {
      */
     public static View status(Status state, Supplier<String> message) {
         Objects.requireNonNull(message);
-        Role role = switch (state) {
-            case OK -> Role.STATUS_OK;
-            case WARNING, STALE -> Role.STATUS_WARNING;
-            case ERROR -> Role.STATUS_ERROR;
-            case INFO -> Role.STATUS_INFO;
-            case IDLE, UNKNOWN -> Role.STATUS_IDLE;
-        };
-        return new View() {
-            @Override public boolean focusable() {
-                return false;
-            }
-
-            @Override public void paint(Canvas canvas) {
-                int width = canvas.box().width();
-                if (canvas.visible(0, 0, width)) {
-                    String text = canvas.glyph(role) + " " + state + " " + message.get();
-                    String style = switch (state) {
-                        case ERROR -> "displayError";
-                        case WARNING, STALE -> "secondaryBar";
-                        default -> "bar";
-                    };
-                    canvas.display(0, 0, width, style).text(0, text);
-                }
-            }
-        };
+        return new StatusText(message, Objects.requireNonNull(state));
     }
 
     /**
@@ -237,24 +213,52 @@ public final class Controls {
      * @throws NullPointerException for a null status supplier
      */
     public static View status(Supplier<String> value) {
-        Objects.requireNonNull(value);
-        return new View() {
-            @Override public boolean focusable() {
-                return false;
-            }
+        return new StatusText(Objects.requireNonNull(value), null);
+    }
 
-            @Override public void paint(Canvas canvas) {
-                int width = canvas.box().width();
-                if (canvas.visible(0, 0, width)) {
-                    String message = "Status: " + value.get();
-                    if (canvas.legacy() || canvas.clippedLeft() > 0) {
-                        canvas.label(message);
-                    } else {
-                        canvas.display(0, 0, width, "bar").text(0, message);
-                    }
+    static final class StatusText implements View {
+        private final Supplier<String> value;
+        Messages messages = UiOptions.DEFAULT.messages();
+
+        private final Status state;
+
+        StatusText(Supplier<String> value, Status state) {
+            this.value = value;
+            this.state = state;
+        }
+
+        @Override public boolean focusable() {
+            return false;
+        }
+
+        @Override public void paint(Canvas canvas) {
+            int width = canvas.box().width();
+            if (canvas.visible(0, 0, width)) {
+                if (state != null) {
+                    Role role = switch (state) {
+                        case OK -> Role.STATUS_OK;
+                        case WARNING, STALE -> Role.STATUS_WARNING;
+                        case ERROR -> Role.STATUS_ERROR;
+                        case INFO -> Role.STATUS_INFO;
+                        case IDLE, UNKNOWN -> Role.STATUS_IDLE;
+                    };
+                    String style = switch (state) {
+                        case ERROR -> "displayError";
+                        case WARNING, STALE -> "secondaryBar";
+                        default -> "bar";
+                    };
+                    String text = canvas.glyph(role) + " " + messages.text("status." + state.name()) + " " + value.get();
+                    canvas.display(0, 0, width, style).text(0, text);
+                    return;
+                }
+                String message = messages.format("data.label", value.get());
+                if (canvas.legacy() || canvas.clippedLeft() > 0) {
+                    canvas.label(message);
+                } else {
+                    canvas.display(0, 0, width, "bar").text(0, message);
                 }
             }
-        };
+        }
     }
 
     /**
@@ -1332,6 +1336,12 @@ public final class Controls {
         private final String label;
         private final boolean masked;
         private final Editor editor;
+
+        void editorMessages(Messages messages) {
+            if (editor != null) {
+                editor.messages = messages;
+            }
+        }
         private boolean enabled = true;
         private boolean readOnly;
         private int labelWidth;
@@ -1433,7 +1443,7 @@ public final class Controls {
          * @throws IllegalArgumentException for a blank or overlong message
          */
         public void validation(String message) {
-            String next = message == null ? null : masked ? "Invalid input" : caption(message);
+            String next = message == null ? null : masked ? events.messages.text("validation.invalid") : caption(message);
             if (!Objects.equals(next, validation)) {
                 Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
                 try {
@@ -1679,7 +1689,7 @@ public final class Controls {
             focused = canvas.focused();
             valueRow = 0;
             markerOffset = 0;
-            String message = editor.warning == null ? validation : masked ? "Invalid input" : editor.warning;
+            String message = editor.warning == null ? validation : masked ? events.messages.text("validation.invalid") : editor.warning;
             if (modern && height >= (scrollbars ? 4 : 2) && message == null
                     && (scrollbars || width >= requestedLabelWidth() + 4 || height > 2)) {
                 height--;
@@ -2020,6 +2030,128 @@ public final class Controls {
         private boolean enabled = true;
         private String validation;
         private long popupSerial;
+        private Suggestions suggestions;
+
+        /**
+         * Enables bounded asynchronous suggestions on a fresh editable combo.
+         * Typing retains free text. Preview never commits a candidate. The
+         * provider runs through the supplied session resources, with at most
+         * 128 query units and 32 distinct single-line results of 128 units each.
+         * Call on the owner thread before attachment. The session owns resources.
+         *
+         * @param resources controller used by the session
+         * @param provider asynchronous source with authoritative retirement
+         * @return this editable combo
+         * @throws IllegalStateException for a noneditable, attached or already configured control
+         * @throws NullPointerException for a null argument
+         */
+        public Choice suggest(org.egothor.savrita.data.Resources resources,
+                              org.egothor.savrita.data.Source<String, List<String>> provider) {
+            if (editor == null || suggestions != null || inputs != null || events.target() != null) {
+                throw new IllegalStateException("Expected a fresh editable combo");
+            }
+            suggestions = new Suggestions(resources, provider);
+            suggestions.reset();
+            return this;
+        }
+
+        private final class Suggestions {
+            private final org.egothor.savrita.data.Resources resources;
+            private final org.egothor.savrita.data.Source<String, List<String>> provider;
+            private org.egothor.savrita.data.Resources.Read<String, List<String>> read;
+            private String state = "";
+            private boolean pending;
+            private long generation;
+            private Messages messages = UiOptions.DEFAULT.messages();
+
+            Suggestions(org.egothor.savrita.data.Resources resources,
+                        org.egothor.savrita.data.Source<String, List<String>> provider) {
+                this.resources = Objects.requireNonNull(resources);
+                this.provider = Objects.requireNonNull(provider);
+            }
+
+            void reset() {
+                if (read != null) {
+                    read.dispose();
+                    read = null;
+                }
+                pending = false;
+                state = "";
+                replaceOptions(List.of(" "));
+                selected.clear();
+            }
+
+            void request(String query) {
+                reset();
+                if (query.isBlank()) {
+                    return;
+                }
+                if (query.length() > 128) {
+                    state = messages.text("suggestion.long");
+                    return;
+                }
+                try {
+                    read = resources.resource();
+                    read.load(query, (text, context) -> {
+                        org.egothor.savrita.data.Source.Work<List<String>> work = provider.load(text, context);
+                        return new org.egothor.savrita.data.Source.Work<>(
+                                work.result().thenApply(Suggestions::bounded), work.termination());
+                    });
+                    generation = read.generation();
+                    pending = true;
+                    state = messages.text("suggestion.pending");
+                } catch (IllegalStateException unavailable) {
+                    reset();
+                    state = messages.text("suggestion.failed");
+                }
+            }
+
+            private static List<String> bounded(List<String> values) {
+                if (values.size() > 32) {
+                    throw new IllegalArgumentException("Too many suggestions");
+                }
+                List<String> copy = List.copyOf(values);
+                if (!copy.isEmpty()) {
+                    validateOptions(copy, 1, Mode.EDITABLE);
+                    for (String value : copy) {
+                        if (value.codePoints().anyMatch(Character::isISOControl)) {
+                            throw new IllegalArgumentException("Invalid suggestion");
+                        }
+                    }
+                }
+                return copy;
+            }
+
+            boolean stale() {
+                if (read != null && (resources.closed() || read.generation() != generation)) {
+                    reset();
+                    invalidate.run();
+                    return true;
+                }
+                return false;
+            }
+
+            void reconcile() {
+                if (stale() || !pending) {
+                    return;
+                }
+                org.egothor.savrita.data.Resources.Snapshot<List<String>> snapshot = read.snapshot();
+                switch (snapshot.state()) {
+                    case LOADING -> { return; }
+                    case READY -> {
+                        List<String> values = snapshot.value();
+                        state = messages.text(values.isEmpty() ? "suggestion.empty" : "suggestion.ready");
+                        if (!values.isEmpty()) {
+                            replaceOptions(values);
+                            selected.clear();
+                        }
+                    }
+                    case IDLE, CANCELLED -> reset();
+                    default -> state = messages.text("suggestion.failed");
+                }
+                pending = false;
+            }
+        }
 
         @Override public String highlight() {
             return options.get(index);
@@ -2211,6 +2343,9 @@ public final class Controls {
                 boolean result = action.getAsBoolean();
                 if (editor != null) {
                     boolean changed = !oldValue.equals(editor.value);
+                    if (suggestions != null && changed && !priorOpen) {
+                        suggestions.request(editor.value);
+                    }
                     boolean cleared = changed && validation != null;
                     if (cleared) {
                         validation = null;
@@ -2259,6 +2394,12 @@ public final class Controls {
         private final Mode mode;
         private final Set<Integer> selected = new LinkedHashSet<>();
         private final Editor editor;
+
+        void editorMessages(Messages messages) {
+            if (editor != null) {
+                editor.messages = messages;
+            }
+        }
         private boolean open;
         private int previewStart;
         private int index;
@@ -2302,6 +2443,9 @@ public final class Controls {
          * @throws IllegalStateException for multiple selection
          */
         public void refreshOn(Supplier<List<?>> inputs, Supplier<List<String>> source) {
+            if (suggestions != null) {
+                throw new IllegalStateException("Suggestions already configured");
+            }
             if (maximum != 1) {
                 throw new IllegalStateException("Expected a single choice");
             }
@@ -2343,7 +2487,7 @@ public final class Controls {
             });
         }
 
-        private void replaceOptions(List<String> next) {
+        void replaceOptions(List<String> next) {
             String previous = value();
             cancel();
             options = next;
@@ -2535,6 +2679,10 @@ public final class Controls {
         }
 
         private void selectOption(int index) {
+            if (suggestions != null && (suggestions.stale()
+                    || !suggestions.messages.text("suggestion.ready").equals(suggestions.state))) {
+                throw new IllegalStateException("No current suggestions");
+            }
             Objects.checkIndex(index, options.size());
             selected.clear();
             selected.add(index);
@@ -2555,6 +2703,9 @@ public final class Controls {
         }
 
         private void preview() {
+            if (suggestions != null && !suggestions.messages.text("suggestion.ready").equals(suggestions.state)) {
+                return;
+            }
             previewStart = index;
             open = true;
             popupSerial++;
@@ -2576,6 +2727,9 @@ public final class Controls {
         }
 
         private void allocate(org.egothor.savrita.layout.Rect box) {
+            if (suggestions != null) {
+                suggestions.reconcile();
+            }
             fieldWidth = box.width();
             if (modern && editor != null) {
                 EditEvents.Before before = edits.before(0, textLeft);
@@ -2699,10 +2853,30 @@ public final class Controls {
                     return true;
                 });
             }
+            if (suggestions != null) {
+                suggestions.reset();
+                invalidate.run();
+            }
+        }
+
+        void leaveSuggestions() {
+            if (suggestions != null) {
+                blur();
+            }
+        }
+
+        void suggestionMessages(Messages messages) {
+            editorMessages(messages);
+            if (suggestions != null) {
+                suggestions.messages = messages;
+            }
         }
 
         void detachPopup() {
             cancel();
+            if (suggestions != null) {
+                suggestions.reset();
+            }
         }
 
         private void cancel() {
@@ -2729,6 +2903,9 @@ public final class Controls {
         }
 
         private boolean handleChoice(Input input) {
+            if (suggestions != null && suggestions.stale()) {
+                return true;
+            }
             if (input.space() && (editor == null || open)) {
                 activate();
                 return true;
@@ -2739,6 +2916,13 @@ public final class Controls {
                     matchText();
                 }
                 return true;
+            }
+            if (suggestions != null && !open && !suggestions.messages.text("suggestion.ready").equals(suggestions.state)) {
+                if (input.key() == Key.ESCAPE) {
+                    suggestions.reset();
+                    invalidate.run();
+                }
+                return false;
             }
             switch (input.key()) {
                 case ENTER -> activate();
@@ -2794,6 +2978,9 @@ public final class Controls {
         }
 
         private boolean hitChoice(int row, int column) {
+            if (suggestions != null && suggestions.stale()) {
+                return true;
+            }
             if (mode == Mode.INLINE) {
                 if (row != 0 || column < 0 || column >= width) {
                     return false;
@@ -2919,6 +3106,10 @@ public final class Controls {
                         editor.paintSelection(canvas, 0, offset, 0);
                         canvas.caret(0, offset + editor.caretColumn());
                     }
+                }
+                if (suggestions != null && !suggestions.state.isEmpty() && width > 1) {
+                    int cells = Math.min(width - 1, suggestions.state.length());
+                    canvas.strip(0, width - 1 - cells, cells, "fieldLabel", "").text(0, suggestions.state);
                 }
                 if (width > 2 || modern && width > 0) {
                     canvas.strip(0, width - 1, 1, "comboArrow", !enabled ? "disabled" : canvas.focused() ? "focus" : "")
@@ -3781,6 +3972,11 @@ public final class Controls {
                 }
             }
             return this;
+        }
+
+        boolean permits(Command command) {
+            return !disabled.contains(command.id())
+                    && submenus.values().stream().allMatch(child -> child.permits(command));
         }
 
         private boolean enabled(Command command) {

@@ -223,7 +223,7 @@ public final class HostClipboard {
             throw new IllegalArgumentException("Expected a host clipboard shortcut");
         }
         epoch = resources.epoch();
-        command = new Command("clipboard.host", "Copy to system clipboard", this::enabled, this::request);
+        command = new Command("clipboard.host", root.messages().text("clipboard.host"), this::enabled, this::request);
         changes = new Delivery.Signal<>(root.delivery());
     }
 

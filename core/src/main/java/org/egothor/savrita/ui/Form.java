@@ -74,7 +74,8 @@ public final class Form implements FormChanges {
     private final String button;
     private final Function<String, String> action;
     private final Editor editor = new Editor();
-    private String status = "Ready";
+    private final Messages messages;
+    private String status;
     private Focus focus = Focus.FIELD;
 
     /**
@@ -88,6 +89,23 @@ public final class Form implements FormChanges {
      * @throws NullPointerException for a null label, button text or action
      */
     public Form(String label, String button, Function<String, String> action) {
+        this(label, button, action, UiOptions.DEFAULT.messages());
+    }
+
+    /**
+     * Configures the compact form with explicit framework messages.
+     *
+     * @param label ASCII field caption of 1–6 characters
+     * @param button ASCII button caption of 1–16 characters
+     * @param action synchronous owner-thread operation returning the status
+     * @param messages startup language for guidance and validation
+     * @throws IllegalArgumentException for invalid captions
+     * @throws NullPointerException for null arguments
+     */
+    public Form(String label, String button, Function<String, String> action, Messages messages) {
+        this.messages = Objects.requireNonNull(messages);
+        status = messages.text("suggestion.ready");
+        editor.messages = messages;
         if (!label.matches("[ -~]{1,6}") || !button.matches("[ -~]{1,16}")) {
             throw new IllegalArgumentException("Invalid control label");
         }
@@ -102,7 +120,7 @@ public final class Form implements FormChanges {
      * @param input one event, with text limited to 128 UTF-16 units in total
      */
     public void handle(Input input) {
-        var prior = events.begin(Observation.Cause.KEYBOARD);
+        Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             Focus previous = focus;
             route(input);
@@ -186,11 +204,11 @@ public final class Form implements FormChanges {
             }
             case TEXT, BACKSPACE, DELETE, HOME, END, LEFT, RIGHT, PASTE_LIMIT -> {
                 if (focus == Focus.FIELD || input.key() == Key.PASTE_LIMIT) {
-                    var before = edits.before(0, 0);
+                    EditEvents.Before before = edits.before(0, 0);
                     String previous = editor.value;
                     String warning = editor.warning;
                     if (editor.edit(input)) {
-                        status = editor.warning == null ? "Ready" : editor.warning;
+                        status = editor.warning == null ? messages.text("suggestion.ready") : editor.warning;
                         edits.after(before, !previous.equals(editor.value), 0, 0);
                         if (editor.rejected() || !Objects.equals(warning, editor.warning)) {
                             edits.validate(editor.warning != null, editor.rejected());
@@ -213,12 +231,12 @@ public final class Form implements FormChanges {
      */
     public void paint(Frame frame, Rect box) {
         if (box.width() < 20 || box.height() < 4) {
-            String hint = box.width() < 6 ? "Quit" : "Ctrl-Q quit";
+            String hint = messages.text(box.width() < 6 ? "screen.quit" : "screen.quitHint");
             frame.text(box.top(1), 0, hint, false);
-            frame.text(box.below(1).top(1), 0, "Resize to 20x4", false);
+            frame.text(box.below(1).top(1), 0, messages.format("screen.resize", 20, 4), false);
             return;
         }
-        frame.text(box.top(1), 0, "Savrita  Ctrl-Q quit", false);
+        frame.text(box.top(1), 0, messages.text("screen.title"), false);
         boolean field = focus == Focus.FIELD;
         Rect fieldRow = box.below(1).top(1);
         if (field) {

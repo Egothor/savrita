@@ -3,7 +3,7 @@
 # See LICENSE in the project root for the full terms.
 
 site_name: Savrita
-site_description: Build, test and operate Java 25 terminal applications with Savrita.
+site_description: Build inline CLI progress and interactive Java 25 terminal applications with Savrita.
 site_url: !ENV [MKDOCS_SITE_URL, '']
 repo_url: https://github.com/Egothor/savrita
 repo_name: Egothor/savrita
@@ -46,7 +46,8 @@ theme:
 nav:
   - Home: index.md
   - Learn:
-      - First application: getting-started.md
+      - Getting Started: getting-started.md
+      - Inline output: inline.md
       - Listen and edit a record: counter-form.md
       - Direct Java: direct.md
       - Choose an application: applications.md
@@ -68,6 +69,9 @@ nav:
           - Maintain a route directory: data/crud.md
           - Acknowledge an incident: data/control.md
       - Desktop appearance: workspace.md
+      - Theme Designer: designer.md
+      - Command palette and suggestions: commands.md
+      - Localization: translations.md
       - Test a session: automation.md
   - Concepts:
       - Terminal sessions: sessions.md

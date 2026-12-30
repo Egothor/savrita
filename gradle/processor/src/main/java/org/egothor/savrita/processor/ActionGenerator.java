@@ -228,7 +228,10 @@ final class ActionGenerator {
                 + (docs + " * @param ui presentation and shortcut settings\n" + result).indent(4)
                 + "    static ActionSet create(" + type + " owner, UiOptions ui) {\n"
                 + "        java.util.Objects.requireNonNull(owner);\n"
+                + "        if (!java.util.Set.of(" + ids.stream().sorted().map(FormProcessor::literal)
+                .collect(java.util.stream.Collectors.joining(", ")) + ").containsAll(ui.shortcuts().keySet())) {\n"
+                + "            throw new IllegalArgumentException(\"Unknown shortcut command\");\n        }\n"
                 + "        return new ActionSet(" + list(entries) + ",\n"
-                + "            new ActionSet.Layout(" + list(headings) + ", " + list(items) + "));\n    }\n";
+                + "            new ActionSet.Layout(" + list(headings) + ", " + list(items) + "), ui.messages());\n    }\n";
     }
 }

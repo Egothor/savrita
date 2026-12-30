@@ -254,8 +254,8 @@ public final class Draft<T> implements FormChanges {
         this.validate = Objects.requireNonNull(validate);
         this.apply = Objects.requireNonNull(apply);
         Controls.caption(title);
-        Command save = new Command("save", options.text("draft.save", "Save"), () -> true, this::save);
-        Command cancel = new Command("cancel", options.text("draft.cancel", "Cancel"), () -> true, this::cancel);
+        Command save = new Command("save", options.text("draft.save", root.messages().text("draft.save")), () -> true, this::save);
+        Command cancel = new Command("cancel", options.text("draft.cancel", root.messages().text("draft.cancel")), () -> true, this::cancel);
         ActionSet actions = new ActionSet(List.of(new ActionSet.Entry(save, key, false)));
         Node tree = Node.rows("draft-form", pages(parts, pageLabels, groupLabels),
                 Node.leaf("draft-error", Controls.text(() -> error))
@@ -267,7 +267,7 @@ public final class Draft<T> implements FormChanges {
             tree.beforeUpdate = this::refresh;
         }
         window = root.open(tree, null, new Rect(2, 1, width, height), false).title(title)
-                .defaultButton(save).footer(options.text("draft.footer", "Tab  Space select  Enter save  Ctrl-G cancel"));
+                .defaultButton(save).footer(options.text("draft.footer", root.messages().text("draft.footer")));
         window.commands(actions);
         events.bind(root.delivery(), null);
         for (Part part : this.parts) {
@@ -296,7 +296,7 @@ public final class Draft<T> implements FormChanges {
         }
     }
 
-    private static Node pages(List<Part> parts, Map<String, String> pageLabels, Map<String, String> groupLabels) {
+    private Node pages(List<Part> parts, Map<String, String> pageLabels, Map<String, String> groupLabels) {
         Map<String, Map<String, List<Node>>> pages = new LinkedHashMap<>();
         for (Part part : parts) {
             part.node().enabledWhen = part.enabled();
@@ -316,7 +316,7 @@ public final class Draft<T> implements FormChanges {
                     fields.add(Node.group("draft-group" + index++, caption, group.getValue().toArray(Node[]::new)));
                 }
             }
-            String label = page.getKey().isEmpty() ? "General" : pageLabels.getOrDefault(page.getKey(), page.getKey());
+            String label = page.getKey().isEmpty() ? root.messages().text("draft.general") : pageLabels.getOrDefault(page.getKey(), page.getKey());
             tabs.add(Node.canvas("draft-page" + index++, fields.toArray(Node[]::new)).tabCaption(label));
         }
         return tabs.size() == 1 && pages.containsKey("") ? tabs.getFirst()
@@ -363,7 +363,7 @@ public final class Draft<T> implements FormChanges {
         for (Part part : parts) {
             if (part.node().view instanceof Controls.Choice choice) {
                 if (choice.missingChoice() && root.eligible(part.node().id)) {
-                    error = options.text("draft.choice", "Select an available option");
+                    error = options.text("draft.choice", root.messages().text("draft.choice"));
                     root.focus(part.node().id);
                     diagnostics(List.of(part.node().id));
                     publish(Observation.FormKind.REJECTED);
@@ -423,7 +423,7 @@ public final class Draft<T> implements FormChanges {
                 throw new IllegalStateException("Unknown confidential draft field");
             }
             if (root.eligible(issue.id())) {
-                error = confidential() ? "Invalid input" : issue.message();
+                error = confidential() ? root.messages().text("validation.invalid") : issue.message();
                 root.focus(issue.id());
                 diagnostics(List.of(issue.id()));
                 publish(Observation.FormKind.REJECTED);
@@ -432,7 +432,7 @@ public final class Draft<T> implements FormChanges {
         }
         diagnostics(List.of());
         publish(Observation.FormKind.ACCEPTED);
-        root.confirmResult(new Rect(4, 3, 36, 6), options.text("draft.confirm", "Apply changes?"), result -> {
+        root.confirmResult(new Rect(4, 3, 36, 6), options.text("draft.confirm", root.messages().text("draft.confirm")), result -> {
             if (result == Observation.DialogResult.CONFIRMED) {
                 applyCandidate(candidate);
             } else {

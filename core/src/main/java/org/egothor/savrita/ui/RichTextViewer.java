@@ -50,21 +50,37 @@ import org.egothor.savrita.ui.RichText.Span;
  * Closing retires the view and releases the current source and callbacks.
  */
 public final class RichTextViewer extends DocumentSurface {
-    /** Identifies committed changes and attempted operations. */
+    /**
+     * Identifies committed changes and attempted operations.
+     */
     public enum Action {
-        /** A structured document replaced the previous source. */
+        /**
+         * A structured document replaced the previous source.
+         */
         SOURCE,
-        /** Markdown was parsed and adopted. */
+        /**
+         * Markdown was parsed and adopted.
+         */
         MARKDOWN,
-        /** Markdown failed validation and the previous source remains. */
+        /**
+         * Markdown failed validation and the previous source remains.
+         */
         REJECTED,
-        /** The link under the caret changed. */
+        /**
+         * The link under the caret changed.
+         */
         FOCUS,
-        /** A single application or browser action was invoked. */
+        /**
+         * A single application or browser action was invoked.
+         */
         ACTIVATED,
-        /** The link is absent or has no handler. */
+        /**
+         * The link is absent or has no handler.
+         */
         UNSUPPORTED,
-        /** The handler threw a runtime exception. */
+        /**
+         * The handler threw a runtime exception.
+         */
         FAILED
     }
 
@@ -284,7 +300,7 @@ public final class RichTextViewer extends DocumentSurface {
         }
         Span link = document.linkAt(focus);
         long version = revision;
-        var target = events.target();
+        Observation.Target target = events.target();
         Delivery owner = events.delivery();
         Cause prior = events.begin(Cause.PROGRAMMATIC);
         try {
@@ -439,8 +455,8 @@ public final class RichTextViewer extends DocumentSurface {
     @Override boolean complete(int index) { return true; }
     @Override void moved(int direction) {}
     @Override void navigated() {}
-    @Override String status() { return focus < 0 ? "Rich" : "Link"; }
-    @Override String encoding() { return "Text"; }
+    @Override String status() { return events.messages.text(focus < 0 ? "editor.rich" : "editor.link"); }
+    @Override String encoding() { return events.messages.text("editor.text"); }
     @Override long generation() { return revision; }
 
     @Override void dispose() {

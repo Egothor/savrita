@@ -97,13 +97,21 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
     public record Change(DocumentSurface source, Observation.Target target, Cause cause, String kind,
                          String result, long generation, long progress, State before, State after) {}
 
-    /** Alignment of the field following a tab. */
+    /**
+     * Alignment of the field following a tab.
+     */
     public enum Alignment {
-        /** Start at the stop. */
+        /**
+         * Start at the stop.
+         */
         LEFT,
-        /** Center the field around the stop. */
+        /**
+         * Center the field around the stop.
+         */
         CENTER,
-        /** End at the stop. */
+        /**
+         * End at the stop.
+         */
         RIGHT
     }
 
@@ -127,13 +135,21 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         }
     }
 
-    /** Selectable parts of a status line in application-defined order. */
+    /**
+     * Selectable parts of a status line in application-defined order.
+     */
     public enum StatusField {
-        /** One-based line and display column. */
+        /**
+         * One-based line and display column.
+         */
         POSITION,
-        /** Selection, wrapping, editing, search or follow activity. */
+        /**
+         * Selection, wrapping, editing, search or follow activity.
+         */
         MODE,
-        /** Encoding and line ending policy. */
+        /**
+         * Encoding and line ending policy.
+         */
         ENCODING
     }
 
@@ -571,7 +587,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
                 }
                 int next = text.indexOf('\t', end, limit);
                 int field = 0;
-                var clusters = Cells.clusters(text).region(end, next < 0 ? limit : next);
+                java.util.regex.Matcher clusters = Cells.clusters(text).region(end, next < 0 ? limit : next);
                 while (clusters.find()) {
                     field += Cells.width(text, clusters.start(), clusters.end(), ascii);
                 }
@@ -583,7 +599,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
 
     private int cell(String text, int end) {
         int result = 0;
-        var matcher = Cells.clusters(text);
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         while (matcher.find() && matcher.end() <= end) {
             result += cells(text, matcher.start(), matcher.end(), result);
         }
@@ -592,7 +608,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
 
     private int offset(String text, int target) {
         int position = 0;
-        var matcher = Cells.clusters(text);
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         while (matcher.find()) {
             position += cells(text, matcher.start(), matcher.end(), position);
             if (position > target) {
@@ -613,8 +629,8 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
             }
             return List.of(new Span(index, from, end, start));
         }
-        var result = new ArrayList<Span>();
-        var matcher = Cells.clusters(text);
+        List<Span> result = new ArrayList<>();
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         int start = 0;
         int offset = 0;
         int used = 0;
@@ -656,7 +672,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
             left = Math.clamp(left, Math.max(0, active + Math.min(size, columns()) - columns()), active);
             segment = 0;
         }
-        var result = new ArrayList<Span>();
+        List<Span> result = new ArrayList<>();
         for (int index = top; index < lines() && result.size() < capacity(); index++) {
             for (Span span : spans(index)) {
                 if (wrap && index == top && span.start < segment && span.end <= segment
@@ -720,11 +736,11 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         if (!exposed() || lines() == 0) {
             return "";
         }
-        var result = new java.util.StringJoiner(" ");
+        java.util.StringJoiner result = new java.util.StringJoiner(" ");
         for (StatusField field : presentation.fields()) {
             result.add(switch (field) {
                 case POSITION -> (firstLine() + row + 1) + ":" + ((this instanceof RichTextViewer ? richCell : cell(line(row), column)) + 1);
-                case MODE -> (extending ? "Mark " : "") + (wrap ? "Wrap " : "") + status();
+                case MODE -> (extending ? events.messages.text("editor.mark") + " " : "") + (wrap ? events.messages.text("editor.wrap") + " " : "") + status();
                 case ENCODING -> encoding();
             });
         }
@@ -735,7 +751,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         View.Canvas strip = canvas.strip(0, 0, width, "bar", "");
         int start = wrap ? 0 : left;
         int count = this instanceof RichTextViewer ? Math.min(columns(), canvas.plotWidth()) : columns();
-        var marks = new StringBuilder(count);
+        StringBuilder marks = new StringBuilder(count);
         for (int i = 0; i < count; i++) {
             int position = start + i + 1;
             marks.append(position % 10 == 0 ? Character.forDigit(position / 10 % 10, 10)
@@ -764,7 +780,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         int base = rich == null ? 0 : rich.absolute(span.row, 0);
         int x = gutter - left + (wrap ? 0 : span.offset);
         int logical = span.offset;
-        var matcher = Cells.clusters(text).region(base + span.start, base + span.end);
+        java.util.regex.Matcher matcher = Cells.clusters(text).region(base + span.start, base + span.end);
         while (matcher.find() && x < width) {
             int size = cells(text, matcher.start(), matcher.end(), logical);
             if (x >= gutter && x + size > width && size > columns()) {
@@ -821,7 +837,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
     }
 
     static int next(String text, int offset) {
-        var matcher = Cells.clusters(text);
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         while (matcher.find()) {
             if (matcher.end() > offset) {
                 return matcher.end();
@@ -831,7 +847,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
     }
 
     static int previous(String text, int offset) {
-        var matcher = Cells.clusters(text);
+        java.util.regex.Matcher matcher = Cells.clusters(text);
         while (matcher.find()) {
             if (matcher.end() >= offset) {
                 return matcher.start();
@@ -902,7 +918,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         boolean forward = compare(anchorRow, anchorColumn, row, column) < 0;
         int start = forward ? anchorRow : row;
         int end = forward ? row : anchorRow;
-        var result = new StringBuilder();
+        StringBuilder result = new StringBuilder();
         for (int index = start; index <= end; index++) {
             String text = line(index);
             int from = index == start ? (forward ? anchorColumn : column) : 0;

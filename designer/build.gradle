@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+apply plugin: 'application'
+
+application {
+    applicationName = 'savrita-designer'
+    mainClass = 'org.egothor.savrita.designer.Designer'
+}
+
+dependencies {
+    implementation project(':terminal')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+}
+
+distributions {
+    main {
+        contents {
+            from(rootProject.file('LICENSE'))
+            from(rootProject.file('THIRD_PARTY_NOTICES.md'))
+            from('samples') { into 'samples' }
+        }
+    }
+}

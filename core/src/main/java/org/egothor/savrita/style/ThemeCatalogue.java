@@ -96,6 +96,29 @@ public final class ThemeCatalogue {
     }
 
     /**
+     * Reads a trusted, explicitly selected stylesheet at startup. The
+     * returned catalogue retains validated text and never reopens the file.
+     * Call outside painting and interactive input handling.
+     *
+     * @param id unique catalogue identifier
+     * @param name display caption
+     * @param path user-authorized regular file
+     * @return independent catalogue containing the imported stylesheet
+     * @throws java.io.IOException if the file cannot be read
+     * @throws IllegalArgumentException for duplicate IDs or unsupported CSS
+     */
+    public ThemeCatalogue withFile(String id, String name, java.nio.file.Path path) throws java.io.IOException {
+        if (!java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.io.IOException("Expected a regular theme file");
+        }
+        try (java.io.InputStream input = java.nio.file.Files.newInputStream(path,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            String css = Theme.decode(input.readNBytes(16385)).source();
+            return with(new Entry(id, name, () -> new Theme(css)));
+        }
+    }
+
+    /**
      * Appends an application choice without modifying this catalogue.
      * The returned catalogue preserves earlier ordering and rejects duplicate IDs. Existing menus keep their
      * own catalogue.
@@ -110,7 +133,7 @@ public final class ThemeCatalogue {
         if (entries.stream().anyMatch(existing -> existing.id().equals(entry.id()))) {
             throw new IllegalArgumentException("Duplicate theme ID");
         }
-        var result = new ArrayList<>(entries);
+        List<Entry> result = new ArrayList<>(entries);
         result.add(entry);
         return new ThemeCatalogue(result);
     }

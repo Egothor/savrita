@@ -96,7 +96,7 @@ public final class HelpBrowser implements View, Profiled {
 
         private int units() {
             int length = id.length() + title.length() + content.units();
-            for (var entry : links.entrySet()) {
+            for (Map.Entry<String, String> entry : links.entrySet()) {
                 length += entry.getKey().length() + entry.getValue().length();
             }
             return length;
@@ -118,53 +118,99 @@ public final class HelpBrowser implements View, Profiled {
     public record State(long generation, int topic, int results, int back, int forward,
                         boolean editing, int units) {}
 
-    /** Identifies the operation producing a help transition. */
+    /**
+     * Identifies the operation producing a help transition.
+     */
     public enum Kind {
-        /** Registry replacement. */
+        /**
+         * Registry replacement.
+         */
         REGISTRY,
-        /** Contents or topic request. */
+        /**
+         * Contents or topic request.
+         */
         PAGE,
-        /** Explicit link activation. */
+        /**
+         * Explicit link activation.
+         */
         LINK,
-        /** Context command resolution. */
+        /**
+         * Context command resolution.
+         */
         CONTEXT,
-        /** Movement through history. */
+        /**
+         * Movement through history.
+         */
         HISTORY,
-        /** Prompt editing or registry search. */
+        /**
+         * Prompt editing or registry search.
+         */
         QUERY
     }
 
-    /** Disposition of a help request. */
+    /**
+     * Disposition of a help request.
+     */
     public enum Result {
-        /** A new registry or page was adopted. */
+        /**
+         * A new registry or page was adopted.
+         */
         COMMITTED,
-        /** The requested page is already current. */
+        /**
+         * The requested page is already current.
+         */
         UNCHANGED,
-        /** No such topic exists. */
+        /**
+         * No such topic exists.
+         */
         MISSING,
-        /** A mapped destination is absent. */
+        /**
+         * A mapped destination is absent.
+         */
         BROKEN,
-        /** The target has no internal mapping. */
+        /**
+         * The target has no internal mapping.
+         */
         UNMAPPED,
-        /** Context resolution selected the application fallback. */
+        /**
+         * Context resolution selected the application fallback.
+         */
         FALLBACK,
-        /** The context resolver failed. */
+        /**
+         * The context resolver failed.
+         */
         FAILED,
-        /** A newer operation superseded this request. */
+        /**
+         * A newer operation superseded this request.
+         */
         STALE,
-        /** The requested history direction is exhausted. */
+        /**
+         * The requested history direction is exhausted.
+         */
         EMPTY,
-        /** A prompt or a search began. */
+        /**
+         * A prompt or a search began.
+         */
         STARTED,
-        /** The user changed the pending query. */
+        /**
+         * The user changed the pending query.
+         */
         EDITED,
-        /** The pending query was abandoned. */
+        /**
+         * The pending query was abandoned.
+         */
         CANCELLED,
-        /** The query matched one or more topics. */
+        /**
+         * The query matched one or more topics.
+         */
         MATCH,
-        /** No topic matched. */
+        /**
+         * No topic matched.
+         */
         MISS,
-        /** A query or replacement exceeded a constraint. */
+        /**
+         * A query or replacement exceeded a constraint.
+         */
         REJECTED
     }
 
@@ -204,6 +250,7 @@ public final class HelpBrowser implements View, Profiled {
     private Delivery.Signal<Change> changes;
     private Map<String, Topic> registry;
     private Page page = Page.index();
+    private Messages renderedMessages;
     private long generation = 1;
     private long revision;
     private String prompt;
@@ -264,7 +311,7 @@ public final class HelpBrowser implements View, Profiled {
         if (topics.size() > TOPICS) {
             throw new IllegalArgumentException("Too many help topics");
         }
-        var entries = new LinkedHashMap<String, Topic>();
+        Map<String, Topic> entries = new LinkedHashMap<>();
         int remaining = REGISTRY_LIMIT;
         for (Topic topic : List.copyOf(topics)) {
             remaining -= topic.units();
@@ -350,12 +397,13 @@ public final class HelpBrowser implements View, Profiled {
     }
 
     private void render() {
+        renderedMessages = events.messages;
         if (page.id() != null) {
             viewer.source(registry.get(page.id()).content());
             return;
         }
         String query = page.query();
-        var body = RichText.builder().heading(1, query == null ? "Contents" : "Search results");
+        RichText.Builder body = RichText.builder().heading(1, query == null ? events.messages.text("help.contents") : events.messages.text("help.search"));
         int count = 0;
         for (Topic topic : registry.values()) {
             if (query == null || topic.title().contains(query) || topic.content().text().contains(query)) {
@@ -364,7 +412,7 @@ public final class HelpBrowser implements View, Profiled {
             }
         }
         if (count == 0) {
-            body.paragraph(query == null ? "No topics" : "No matches");
+            body.paragraph(query == null ? events.messages.text("help.empty") : events.messages.text("help.none"));
         }
         if (query != null) {
             page = new Page(null, query, count);
@@ -436,10 +484,10 @@ public final class HelpBrowser implements View, Profiled {
         Result result;
         if (id == null && kind == Kind.LINK) {
             result = Result.UNMAPPED;
-            notice = "External link";
+            notice = events.messages.text("help.external");
         } else if (id != null && !registry.containsKey(id)) {
             result = kind == Kind.LINK ? Result.BROKEN : Result.MISSING;
-            notice = kind == Kind.LINK ? "Broken link" : "Unknown topic";
+            notice = kind == Kind.LINK ? events.messages.text("help.broken") : events.messages.text("help.unknown");
         } else {
             result = navigate(id == null ? Page.index() : Page.topic(id));
         }
@@ -604,7 +652,7 @@ public final class HelpBrowser implements View, Profiled {
         try {
             State old = before();
             if (!valid(query)) {
-                notice = "Invalid query";
+                notice = events.messages.text("help.invalid");
                 emit(Kind.QUERY, Result.REJECTED, old, -1);
                 redraw.run();
                 return false;
@@ -643,7 +691,7 @@ public final class HelpBrowser implements View, Profiled {
         Objects.requireNonNull(context);
         Objects.requireNonNull(show);
         Objects.requireNonNull(fallback);
-        return new Command("help", "Help", () -> !viewer.closed(), () -> resolve(context, show, fallback));
+        return new Command("help", events.messages.text("help.title"), () -> !viewer.closed(), () -> resolve(context, show, fallback));
     }
 
     private void resolve(Supplier<String> context, Runnable show, Runnable fallback) {
@@ -689,6 +737,9 @@ public final class HelpBrowser implements View, Profiled {
     }
 
     @Override public void update(Rect box) {
+        if (page.id() == null && renderedMessages != events.messages) {
+            render();
+        }
         header = box.height() > 1 || box.height() == 1 && (prompt != null || !notice.isEmpty()) ? 1 : 0;
         viewer.update(box.below(header));
     }
@@ -698,16 +749,16 @@ public final class HelpBrowser implements View, Profiled {
             return notice;
         }
         if (page.query() != null) {
-            return "Matches " + page.results();
+            return events.messages.format("help.matches", page.results());
         }
-        return page.id() == null ? "Contents" : registry.get(page.id()).title();
+        return page.id() == null ? events.messages.text("help.contents") : registry.get(page.id()).title();
     }
 
     @Override public void paint(Canvas canvas) {
         if (header != 0) {
             String actions = (back.isEmpty() ? "[-]" : "[<]") + (forward.isEmpty() ? "[-]" : "[>]");
             String text = prompt == null ? actions + "[I][?] " + caption()
-                    : (notice.isEmpty() ? "Find " : notice + " ") + prompt;
+                    : (notice.isEmpty() ? events.messages.text("help.find") + " " : notice + " ") + prompt;
             canvas.strip(0, 0, canvas.plotWidth(), "displayLabel", "").text(0, text);
         }
         viewer.paint(canvas.below(header));
@@ -728,7 +779,7 @@ public final class HelpBrowser implements View, Profiled {
 
     private static String shorter(String value) {
         int start = 0;
-        var clusters = Cells.clusters(value);
+        java.util.regex.Matcher clusters = Cells.clusters(value);
         while (clusters.find()) {
             start = clusters.start();
         }
@@ -750,7 +801,7 @@ public final class HelpBrowser implements View, Profiled {
                     notice = "";
                     emit(Kind.QUERY, Result.EDITED, old, -1);
                 } else {
-                    notice = "Invalid query";
+                    notice = events.messages.text("help.invalid");
                     emit(Kind.QUERY, Result.REJECTED, old, -1);
                 }
                 redraw.run();

@@ -314,12 +314,14 @@ public final class Session {
             }
             if (dirty || view != null && view.invalidated()) {
                 phase = "update layout";
+                Screen.Profile display = profile;
                 if (view instanceof Root root) {
-                    root.updateProfile(profile);
+                    display = root.displayProfile(profile);
+                    root.updateProfile(display);
                 } else if (view != null) {
                     view.update(box, profile.palette());
                 }
-                Frame frame = renderer.nextFrame(profile);
+                Frame frame = renderer.nextFrame(display);
                 phase = "paint";
                 paint.accept(frame, box);
                 phase = "present terminal output";

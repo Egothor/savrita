@@ -68,8 +68,8 @@ final class DocumentChooser implements AutoCloseable {
     private final String extension;
     final Mode mode;
     final Consumer<Optional<DocumentFiles.Target>> result;
-    private final Controls.Field name = Controls.input("File");
-    private final Controls.Field filter = Controls.input("Filter");
+    private final Controls.Field name;
+    private final Controls.Field filter;
     private final Map<String, Path> folders = new ConcurrentHashMap<>();
     private final Resources.Read<Long, Validation> checking;
     private FilePicker picker;
@@ -80,7 +80,7 @@ final class DocumentChooser implements AutoCloseable {
     private long request;
     private long nameRevision;
     private FileDirectory validatedCapture;
-    private String status = "Choose a file or enter a name";
+    private String status;
     private volatile boolean closed;
     private boolean pending;
     private boolean posted;
@@ -94,6 +94,9 @@ final class DocumentChooser implements AutoCloseable {
                     Path directory, String extension, Mode mode, Consumer<Optional<DocumentFiles.Target>> result) {
         this.owner = owner;
         this.root = root;
+        name = Controls.input(root.messages().text("files.file"));
+        filter = Controls.input(root.messages().text("files.filter"));
+        status = root.messages().text("files.choose");
         this.resources = resources;
         this.store = store;
         this.directory = directory;
@@ -125,7 +128,7 @@ final class DocumentChooser implements AutoCloseable {
                     }
                 }
                 cancelCheck();
-                status = "Loading directory";
+                status = root.messages().text("files.loading");
                 owner.pickerPhase(Phase.PICK, change.cause());
             } else if (change.kind() == FilePicker.Kind.SORT || change.kind() == FilePicker.Kind.FILTER) {
                 cancelCheck();
@@ -141,7 +144,7 @@ final class DocumentChooser implements AutoCloseable {
             } else if (change.kind() == FilePicker.Kind.RESOLVED || change.kind() == FilePicker.Kind.PROGRESS
                     || change.after().status() == FilePicker.Status.QUOTA) {
                 if (!pending) {
-                    status = validName() ? "Ready to select" : "Choose a file or enter a name";
+                    status = validName() ? root.messages().text("files.ready") : root.messages().text("files.choose");
                 }
                 owner.pickerPhase(owner.state().phase(), change.cause());
                 root.invalidate();
@@ -155,7 +158,7 @@ final class DocumentChooser implements AutoCloseable {
                     return;
                 }
                 cancelCheck();
-                status = valid(change.current()) ? "Ready to select" : "Enter a valid filename " + extension;
+                status = valid(change.current()) ? root.messages().text("files.ready") : root.messages().format("files.valid", extension);
                 owner.pickerPhase(Phase.PICK, change.cause());
                 root.invalidate();
             }
@@ -165,9 +168,9 @@ final class DocumentChooser implements AutoCloseable {
                 picker.filter(change.current());
             }
         });
-        String title = mode == Mode.OPEN ? "Open" : "Save As";
+        String title = mode == Mode.OPEN ? root.messages().text("files.open") : root.messages().text("files.saveAs");
         Command accept = new Command("select", title, () -> !pending && ready(), this::validate);
-        Command cancel = new Command("cancel", "Cancel", () -> !closed, () -> owner.selected(this, null));
+        Command cancel = new Command("cancel", root.messages().text("files.cancel"), () -> !closed, () -> owner.selected(this, null));
         Node content = Node.rows("chooseFile",
                 Node.columns("location",
                         Node.leaf("directory", Controls.text(this::caption, true)),
@@ -222,18 +225,18 @@ final class DocumentChooser implements AutoCloseable {
         String key = picker.state().directory();
         Path path = key == null ? null : folders.get(key);
         if (path == null) {
-            return "Directory unavailable";
+            return root.messages().text("files.directory");
         }
-        return directory.equals(path) ? "Documents" : "Documents/" + directory.relativize(path);
+        return directory.equals(path) ? root.messages().text("files.documents") : root.messages().text("files.documents") + "/" + directory.relativize(path);
     }
 
     private String message() {
         return switch (picker.state().status()) {
             case READY, EMPTY, LOADING, PARTIAL, SORTING, QUOTA -> status;
-            case TOO_MANY -> "Too many entries. Go back or cancel.";
-            case BUSY -> "Directory busy. Go back or cancel.";
-            case TIMEOUT -> "Directory timed out. Go back or cancel.";
-            default -> "Directory unavailable. Go back or cancel.";
+            case TOO_MANY -> root.messages().text("files.tooMany");
+            case BUSY -> root.messages().text("files.busy");
+            case TIMEOUT -> root.messages().text("files.timeout");
+            default -> root.messages().text("files.unavailable");
         };
     }
 
@@ -301,7 +304,7 @@ final class DocumentChooser implements AutoCloseable {
         }
         String text = name.value();
         if (!valid(text)) {
-            status = "Invalid name. Enter a single filename " + extension;
+            status = root.messages().format("files.invalid", extension);
             owner.pickerPhase(Phase.FAILED);
             root.invalidate();
             return;
@@ -310,7 +313,7 @@ final class DocumentChooser implements AutoCloseable {
         Listing current = listing;
         Path parent = folders.get(state.directory());
         if (parent == null || current != null && !current.path().equals(parent)) {
-            status = "Listing changed. Select again.";
+            status = root.messages().text("files.changed");
             owner.pickerPhase(Phase.CONFLICT);
             return;
         }
@@ -321,7 +324,7 @@ final class DocumentChooser implements AutoCloseable {
         submitted = text;
         pending = true;
         posted = false;
-        status = "Checking target";
+        status = root.messages().text("files.checking");
         checking.load(++request, (id, context) -> {
             try {
                 // Only an already captured version binds the choice. A missing row says
@@ -362,13 +365,13 @@ final class DocumentChooser implements AutoCloseable {
         }
         pending = false;
         if (result.state() != Resources.State.READY) {
-            status = "Unavailable. Check name, type and permissions.";
+            status = root.messages().text("files.denied");
             owner.pickerPhase(Phase.FAILED);
         } else if (!currentSelection() || !result.value().matched()) {
-            status = "Changed since listing. Reopen the chooser.";
+            status = root.messages().text("files.conflict");
             owner.pickerPhase(Phase.CONFLICT);
         } else if (!postConfirmation(result.value().target())) {
-            status = "Busy. Try again.";
+            status = root.messages().text("files.retry");
             owner.pickerPhase(Phase.FAILED);
         } else {
             pending = true;
@@ -424,23 +427,23 @@ final class DocumentChooser implements AutoCloseable {
             return;
         }
         try {
-            confirmation = root.confirmResult(new Rect(3, 3, 44, 6), "Replace the selected file?", answer -> {
+            confirmation = root.confirmResult(new Rect(3, 3, 44, 6), root.messages().text("files.replace"), answer -> {
                 confirmation = null;
                 if (owner.current(this)) {
                     if (!currentSelection()) {
-                        status = "Listing changed. Select again.";
+                        status = root.messages().text("files.changed");
                         owner.pickerPhase(Phase.PICK);
                     } else if (answer == Observation.DialogResult.CONFIRMED) {
                         owner.selected(this, target);
                     } else {
-                        status = "Overwrite declined. Choose another name.";
+                        status = root.messages().text("files.declined");
                         owner.pickerPhase(Phase.DECLINED);
                     }
                 }
             });
             owner.pickerPhase(Phase.OVERWRITE);
         } catch (IllegalStateException unavailable) {
-            status = "Confirmation unavailable. Try again.";
+            status = root.messages().text("files.confirmation");
             owner.pickerPhase(Phase.FAILED);
         }
     }

@@ -297,6 +297,11 @@ public final class StatusBar implements View, Profiled {
         invalidate.run();
     }
 
+    // A window can close between input turns, before the next layout samples its slots.
+    boolean matchesContext(Layout layout) {
+        return context == layout;
+    }
+
     void context(Layout layout) {
         detachMenus(context, layout);
         context = layout;

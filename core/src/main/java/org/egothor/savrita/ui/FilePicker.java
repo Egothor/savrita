@@ -119,17 +119,29 @@ public class FilePicker implements View {
          * The read was cancelled. The cancelled read cannot supply a new selection.
          */
         CANCELLED,
-        /** The current generation has usable entries and is still enumerating. */
+        /**
+         * The current generation has usable entries and is still enumerating.
+         */
         PARTIAL,
-        /** Enumeration exceeded the resource deadline. */
+        /**
+         * Enumeration exceeded the resource deadline.
+         */
         TIMEOUT,
-        /** The resource controller could not admit the request or its notification. */
+        /**
+         * The resource controller could not admit the request or its notification.
+         */
         BUSY,
-        /** The provider or directory is unavailable. */
+        /**
+         * The provider or directory is unavailable.
+         */
         UNAVAILABLE,
-        /** A captured directory is being filtered or sorted. */
+        /**
+         * A captured directory is being filtered or sorted.
+         */
         SORTING,
-        /** Storage ran out. Known targets remain individually selectable. */
+        /**
+         * Storage ran out. Known targets remain individually selectable.
+         */
         QUOTA
     }
 
@@ -170,17 +182,29 @@ public class FilePicker implements View {
          * successfully.
          */
         ACCEPT_FAILED,
-        /** A nonempty batch was adopted for the current generation. */
+        /**
+         * A nonempty batch was adopted for the current generation.
+         */
         PROGRESS,
-        /** A pending directory was superseded by navigation or refresh. */
+        /**
+         * A pending directory was superseded by navigation or refresh.
+         */
         SUPERSEDED,
-        /** A new ordering was selected. */
+        /**
+         * A new ordering was selected.
+         */
         SORT,
-        /** The filename filter changed. */
+        /**
+         * The filename filter changed.
+         */
         FILTER,
-        /** The list or detailed view changed. */
+        /**
+         * The list or detailed view changed.
+         */
         PRESENTATION,
-        /** The owner adopted a requested page. */
+        /**
+         * The owner adopted a requested page.
+         */
         PAGE
     }
 
@@ -255,7 +279,9 @@ public class FilePicker implements View {
         }
     }
 
-    /** Synchronous worker-side directory adapter with typed metadata. */
+    /**
+     * Synchronous worker-side directory adapter with typed metadata.
+     */
     @FunctionalInterface
     public interface MetadataSource {
         /**
@@ -269,21 +295,35 @@ public class FilePicker implements View {
         void enumerate(String directory, Source.Context context, Consumer<Metadata> publish) throws Exception;
     }
 
-    /** The sort attribute. */
+    /**
+     * The sort attribute.
+     */
     public enum Column {
-        /** Compare display names. */
+        /**
+         * Compare display names.
+         */
         NAME,
-        /** Compare byte counts. */
+        /**
+         * Compare byte counts.
+         */
         SIZE,
-        /** Compare instants. */
+        /**
+         * Compare instants.
+         */
         MODIFIED
     }
 
-    /** The single-column or adaptive table presentation. */
+    /**
+     * The single-column or adaptive table presentation.
+     */
     public enum Presentation {
-        /** Show names in a single column. */
+        /**
+         * Show names in a single column.
+         */
         LIST,
-        /** Show a sortable table with space-dependent metadata columns. */
+        /**
+         * Show a sortable table with space-dependent metadata columns.
+         */
         DETAILS
     }
 
@@ -390,6 +430,15 @@ public class FilePicker implements View {
     private final java.util.ArrayDeque<Directory> parents = new java.util.ArrayDeque<>();
     private Directory directory;
     private Status status = Status.IDLE;
+    private Messages messages = UiOptions.DEFAULT.messages();
+    private String defaultCaption;
+
+    void messages(Messages messages) {
+        this.messages = messages;
+        if (defaultCaption != null && directory != null && parents.isEmpty()) {
+            directory = new Directory(directory.key(), messages.text(defaultCaption));
+        }
+    }
     private String committed;
     private String committedDirectory;
     private boolean closed;
@@ -411,6 +460,7 @@ public class FilePicker implements View {
      */
     public FilePicker(Resources resources, String root, Source<String, List<Entry>> source, Consumer<Entry> accept) {
         this(resources, root, "Home", source, accept);
+        defaultCaption = "picker.home";
     }
 
     /**
@@ -469,8 +519,9 @@ public class FilePicker implements View {
 
     static FilePicker documents(Resources resources, String root, FileDirectory.Provider source, Options options,
                                 Consumer<Entry> enter, Consumer<Entry> accept) {
-        var picker = new FilePicker(resources, root, "Documents", null, source, options, accept);
+        FilePicker picker = new FilePicker(resources, root, "Documents", null, source, options, accept);
         picker.enterDirectory = enter;
+        picker.defaultCaption = "files.documents";
         return picker;
     }
 
@@ -590,7 +641,7 @@ public class FilePicker implements View {
         if (!current() || !loading() && !usable() && status != Status.EMPTY) {
             return false;
         }
-        var state = listing.snapshot().state();
+        Resources.State state = listing.snapshot().state();
         return state == Resources.State.READY
                 || state == Resources.State.LOADING && loading();
     }
@@ -601,7 +652,7 @@ public class FilePicker implements View {
     }
 
     FileDirectory.Item known(String name) {
-        for (var item : visible) {
+        for (FileDirectory.Item item : visible) {
             if (item.entry().name().equals(name)) {
                 return item;
             }
@@ -859,7 +910,7 @@ public class FilePicker implements View {
     }
 
     private void sortCaptured() {
-        var capture = batch;
+        FileDirectory capture = batch;
         pageFailure = null;
         sorting = true;
         sorted = 0;
@@ -922,7 +973,7 @@ public class FilePicker implements View {
                     return;
                 }
                 if (!batch.matchesRequest()) {
-                    var capture = batch;
+                    FileDirectory capture = batch;
                     start((key, context) -> capture.relocate(context));
                     return;
                 }
@@ -979,7 +1030,7 @@ public class FilePicker implements View {
         visible.clear();
         offset = 0;
         index = first();
-        for (var item : provisional) {
+        for (FileDirectory.Item item : provisional) {
             if (FileDirectory.matches(item, order)) {
                 if (item.entry().key().equals(key)) {
                     index = visible.size();
@@ -1023,7 +1074,7 @@ public class FilePicker implements View {
         }
         requested = next;
         pageRows = rows;
-        var capture = batch;
+        FileDirectory capture = batch;
         int height = rows;
         load(paging, next, (key, context) -> capture.fetch(key, firstRow, height, context));
         redraw.run();
@@ -1033,7 +1084,7 @@ public class FilePicker implements View {
         if (requested == -2) {
             return;
         }
-        var snapshot = paging.snapshot();
+        Resources.Snapshot<FileDirectory.Page> snapshot = paging.snapshot();
         if (snapshot.state() == Resources.State.LOADING) {
             return;
         }
@@ -1117,7 +1168,7 @@ public class FilePicker implements View {
             return;
         }
         if (loading() || requested != -2 || status != status(listing.snapshot())) {
-            var prior = events.begin(Cause.BINDING);
+            Cause prior = events.begin(Cause.BINDING);
             try {
                 adopt();
             } finally {
@@ -1146,22 +1197,24 @@ public class FilePicker implements View {
      */
     @Override public void paint(Canvas canvas) {
         if (!current()) {
-            canvas.text(0, canvas.legacy() ? "  IDLE" : "- IDLE");
+            canvas.text(0, (canvas.legacy() ? "  " : "- ") + messages.text("picker.IDLE"));
             return;
         }
         int count = discovered();
         String label = switch (status) {
-            case READY, EMPTY -> count + " entries";
-            case TOO_MANY -> progressive == null ? "Too many entries" : count + " entries (limit)";
-            case LOADING, PARTIAL -> count + " entries ~";
-            case SORTING -> count + " entries sorting";
-            case QUOTA -> count + " entries incomplete (quota)";
+            case READY, EMPTY -> messages.format("picker.count", count);
+            case TOO_MANY -> progressive == null ? messages.text("picker.limit")
+                    : messages.format("picker.limited", count);
+            case LOADING, PARTIAL -> messages.format("picker.partial", count);
+            case SORTING -> messages.format("picker.sorting", count);
+            case QUOTA -> messages.format("picker.quota", count);
             case FAILED, TIMEOUT, BUSY, UNAVAILABLE, CANCELLED -> progressive == null
-                    ? status.name() : count + " entries " + status.name();
-            default -> status.name();
+                    ? messages.text("picker." + status.name())
+                    : messages.format("picker.status", count, messages.text("picker." + status.name()));
+            default -> messages.text("picker." + status.name());
         };
         if (status == Status.READY && !order.filter().isEmpty()) {
-            label = size() + " of " + count + " entries";
+            label = messages.format("picker.filtered", size(), count);
         }
         String activity = loading() || requested != -2 ? spinner.glyph(canvas) + " " : "";
         if (canvas.legacy()) {
@@ -1213,14 +1266,14 @@ public class FilePicker implements View {
     }
 
     private Columns columns() {
-        return new Columns(3).header(0, "Name").header(1, "Size").header(2, "Last Modified")
+        return new Columns(3).header(0, messages.text("picker.name")).header(1, messages.text("picker.size")).header(2, messages.text("picker.modified"))
                 .right(1, true).sort(order.column().ordinal(),
                     order.descending() ? Columns.Direction.DESCENDING : Columns.Direction.ASCENDING);
     }
 
     private void headings(Canvas canvas) {
-        var line = canvas.strip(1, 0, width, "header", "");
-        var columns = columns();
+        View.Canvas line = canvas.strip(1, 0, width, "header", "");
+        Columns columns = columns();
         columns.draw(line, 0, nameColumn(), 0, columns.caption(0), true);
         columns.draw(line, nameColumn(), sizeColumn(), 1, columns.caption(1), true);
         columns.draw(line, width - dateColumn() + 1, dateColumn() - 1, 2, columns.caption(2), true);
@@ -1228,7 +1281,7 @@ public class FilePicker implements View {
 
     private void metadata(Canvas line, int index) {
         Metadata item = batch == null ? null : visible.get(index - offset).metadata();
-        var columns = columns();
+        Columns columns = columns();
         String size = item == null || item.size() == null ? "?" : Long.toString(item.size());
         String modified = item == null || item.modified() == null ? "?"
                 : java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
@@ -1250,13 +1303,13 @@ public class FilePicker implements View {
         String role = canvas.legacy() ? "record" : canvas.monochrome() ? "optionPreview monoFocus" : "optionPreview";
         View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
         String mark = disabled ? "-" : active && canvas.focused() ? canvas.glyph(Role.FOCUS) : " ";
-        line.text(0, mark + " " + canvas.glyph(Role.PARENT) + " ..  Backspace up");
+        line.text(0, mark + " " + canvas.glyph(Role.PARENT) + " ..  " + messages.text("picker.parent"));
     }
 
     private void header(Canvas canvas, String activity, String label) {
         boolean disabled = canvas.disabled() || status == Status.IDLE;
         StringBuilder text = new StringBuilder(disabled ? "- " : activity);
-        text.append(directory.caption()).append("  ").append(status == Status.EMPTY ? "Empty" : label);
+        text.append(directory.caption()).append("  ").append(status == Status.EMPTY ? messages.text("suggestion.empty") : label);
         if (!parents.isEmpty()) {
             text.append("  ");
             for (Directory parent : parents) {
@@ -1301,7 +1354,7 @@ public class FilePicker implements View {
         }
         // A successful acceptance can dismiss this dialog and detach the picker.
         Delivery owner = events.delivery();
-        var prior = events.begin(Cause.KEYBOARD);
+        Cause prior = events.begin(Cause.KEYBOARD);
         try {
             if (input.key() == Key.ENTER && requested != -2) {
                 return false;
@@ -1437,7 +1490,7 @@ public class FilePicker implements View {
         }
         // A successful acceptance can dismiss this dialog and detach the picker.
         Delivery owner = events.delivery();
-        var prior = events.begin(Cause.POINTER);
+        Cause prior = events.begin(Cause.POINTER);
         try {
             int target = top + row - headerRows() + first();
             if (target >= 0 && !available(target)) {

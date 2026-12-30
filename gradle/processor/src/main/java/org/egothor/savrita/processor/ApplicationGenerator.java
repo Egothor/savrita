@@ -179,7 +179,7 @@ final class ApplicationGenerator {
         }
         String name = spec.name().isEmpty() ? owner.getSimpleName().toString() : spec.name();
         String metadata = literal(name) + ", " + literal(spec.about()) + ", ";
-        String catalogue = "org.egothor.savrita.style.ThemeCatalogue.builtIns()";
+        String catalogue = "ui.catalogue()";
         String status = status();
         if (mode == Mode.DESKTOP) {
             return "Application.desktop(" + metadata + actions + ", " + catalogue + ", " + status + ")";
@@ -230,7 +230,7 @@ final class ApplicationGenerator {
         }
         String type = owner.getQualifiedName().toString();
         String name = owner.getSimpleName().toString();
-        String factory = factory(actions ? name + "Actions.create(owner)" : "ActionSet.empty()");
+        String factory = factory(actions ? name + "Actions.create(owner, ui)" : "new ActionSet(java.util.List.of(), new ActionSet.Layout(java.util.List.of(), java.util.List.of()), ui.messages())");
         String setup = policies();
         if (!spec.theme().isEmpty()) {
             setup += "            app.selectTheme(" + literal(spec.theme()) + ");\n";
@@ -253,6 +253,19 @@ final class ApplicationGenerator {
                  * @return application owned by the caller on the creating thread
                  */
                 static Application create(%s owner) {
+                    return create(owner, org.egothor.savrita.ui.UiOptions.DEFAULT);
+                }
+
+                /**
+                 * Constructs the application with startup presentation overrides.
+                 *
+                 * @param owner supplied application controller
+                 * @param ui application labels, shortcuts and framework messages
+                 * @return owner-thread application
+                 * @throws IllegalArgumentException for invalid bindings
+                 * @throws NullPointerException for null arguments
+                 */
+                static Application create(%s owner, org.egothor.savrita.ui.UiOptions ui) {
                     java.util.Objects.requireNonNull(owner);
                     Application app = %s;
                     try {
@@ -296,6 +309,6 @@ final class ApplicationGenerator {
                         app.run(screen, resources);
                     }
                 }
-                """.formatted(type, factory, setup.indent(-4), type, type).indent(4);
+                """.formatted(type, type, factory, setup.indent(-4), type, type).indent(4);
     }
 }

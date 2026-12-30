@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+plugins {
+    id 'application'
+}
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri(providers.gradleProperty('savritaRepo').get()) } }
+        filter {
+            includeModule('org.egothor', 'savrita-core')
+            includeModule('org.egothor', 'savrita-terminal')
+            includeModule('org.egothor', 'savrita-processor')
+        }
+    }
+    mavenCentral()
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+dependencies {
+    implementation 'org.egothor:savrita-core:0.9.3'
+    implementation 'org.egothor:savrita-terminal:0.9.3'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+    annotationProcessor 'org.egothor:savrita-processor:0.9.3'
+    annotationProcessor 'org.egothor:savrita-core:0.9.3'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+compileJava {
+    options.compilerArgs.addAll(['-processor', 'org.egothor.savrita.processor.FormProcessor'])
+}
+
+application {
+    mainClass = providers.gradleProperty('demo').orElse('demo.Counter')
+}
+
+test {
+    useJUnitPlatform()
+}

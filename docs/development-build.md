@@ -1,6 +1,6 @@
 # Test a development checkout
 
-Use this contributor workflow to try local Savrita changes before publication. The [release guide](getting-started.md) uses Central. Keep your test project outside the checkout. Use JDK 25 and Gradle 9.
+Use this contributor workflow to try local Savrita changes before publication. The [starter](getting-started.md) uses a candidate repository. Keep your test project outside the checkout. Use JDK 25 and Gradle 9.
 
 ## Build the local artifacts
 
@@ -17,7 +17,7 @@ cp build/libs/savrita-processor-"$version".jar "$APP/libs/savrita-processor.jar"
 cd "$APP"
 ```
 
-Use the [Counter project files](getting-started.md#prepare-a-separate-project) and replace only the dependencies block in build.gradle.
+Use the [Counter project files](getting-started.md#prepare-a-separate-project) and remove the exclusiveContent block and replace the dependencies block in build.gradle.
 
 ```groovy
 dependencies {

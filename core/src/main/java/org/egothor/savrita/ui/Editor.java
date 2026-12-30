@@ -58,6 +58,7 @@ final class Editor {
     private int length;
     private long revision;
     String warning;
+    Messages messages = UiOptions.DEFAULT.messages();
 
     private record Display(int cursor, int height, int width, boolean narrow,
                            boolean masked, boolean focused, String[] lines, int[] starts, int row, int column) {}
@@ -153,7 +154,7 @@ final class Editor {
         rejected = false;
         if (text.length > maxLength - length || !singleLine(text)) {
             rejected = true;
-            warning = "Invalid input";
+            warning = messages.text("validation.invalid");
         } else if (text.length != 0) {
             int offset = offsets[cursor];
             System.arraycopy(secret, offset, secret, offset + text.length, length - offset);
@@ -279,7 +280,7 @@ final class Editor {
             }
             case PASTE_LIMIT -> {
                 rejected = true;
-                warning = "Paste discarded";
+                warning = messages.text("editor.paste");
             }
             default -> {
                 return false;
@@ -296,10 +297,10 @@ final class Editor {
         int last = offsets[selected() ? Math.max(cursor, anchor) : cursor];
         if (text.length() > maxLength - value.length() + last - first) {
             rejected = true;
-            warning = "Input limit";
+            warning = messages.text("editor.limit");
         } else if (text.indexOf('\r') >= 0 || !multiline && text.indexOf('\n') >= 0) {
             rejected = true;
-            warning = "Invalid line break";
+            warning = messages.text("editor.break");
         } else {
             replace(value.substring(0, first) + text + value.substring(last), first + text.length());
         }

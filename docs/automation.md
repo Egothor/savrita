@@ -2,6 +2,8 @@
 
 Test keyboard behavior and rendering without a physical terminal. `Automation` uses the session's input and presentation loop, a memory screen and explicit test actions. Send events on the thread that created the driver. Inspect the result after each step.
 
+Try the [Counter test](getting-started.md#run-your-first-counter-test) to exercise commands, validation and cancellation.
+
 ## Start a driver
 
 Import `org.egothor.savrita.ui.Automation`, `org.egothor.savrita.terminal.Screen` and `org.egothor.savrita.render.Palette`. Build a fresh `Session.View` for each test. The constructor immediately updates layout, paints and presents the initial frame.

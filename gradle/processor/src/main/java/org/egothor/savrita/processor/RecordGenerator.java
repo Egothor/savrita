@@ -94,7 +94,7 @@ final class RecordGenerator {
             error(model, "Expected an accessible record with 1–128 fields and valid form dimensions");
             return;
         }
-        for (var field : ElementFilter.fieldsIn(model.getEnclosedElements())) {
+        for (javax.lang.model.element.VariableElement field : ElementFilter.fieldsIn(model.getEnclosedElements())) {
             if (field.getAnnotation(Secret.class) != null) {
                 error(field, "Secret is a temporary BindForm part and cannot be a record component");
                 return;
@@ -414,7 +414,7 @@ final class RecordGenerator {
         if (input.required()) {
             rules.add("InputForm.required(" + input.max() + ")");
         } else if (input.max() < 128) {
-            rules.add("value -> value.length() > " + input.max() + " ? \"Input too long\" : null");
+            rules.add("value -> value.length() > " + input.max() + " ? ui.messages().text(\"editor.long\") : null");
         }
         if (!input.template().isEmpty()) {
             String rule = "InputForm.template(" + literal(input.template()) + ")";

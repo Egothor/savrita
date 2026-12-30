@@ -269,6 +269,8 @@ public final class DocumentFiles implements AutoCloseable {
     private Selection opening;
     private Resources.Read<Long, Opened> reading;
     private Resources.Mutation mutation;
+    private Resources.Read<Long, LocalDocumentStore.Verification> verification;
+    private boolean verificationConflict;
     private Write writing;
     private DocumentChooser chooser;
     private Root.Window decision;
@@ -279,6 +281,24 @@ public final class DocumentFiles implements AutoCloseable {
     private Operation operation = Operation.NONE;
     private boolean closed;
     private boolean cleanupFailed;
+    private java.util.function.Predicate<byte[]> admission;
+
+    /**
+     * Adds a startup format check for ordinary load and save images.
+     * The predicate borrows the bounded bytes on the owner thread and must
+     * neither mutate nor retain them. Rejection leaves editor and binding intact.
+     *
+     * @param check prompt, side-effect-free format validator
+     * @throws IllegalStateException if an operation has already started
+     * @throws NullPointerException for a null validator
+     */
+    public void admit(java.util.function.Predicate<byte[]> check) {
+        check();
+        if (sequence != 0 || admission != null) {
+            throw new IllegalStateException("File admission already configured");
+        }
+        admission = Objects.requireNonNull(check);
+    }
 
     /**
      * Creates a controller without accessing the filesystem.
@@ -757,14 +777,14 @@ public final class DocumentFiles implements AutoCloseable {
     }
 
     private void ask() {
-        Command save = new Command("save", "Save", () -> !closed, () -> decide(true));
-        Command discard = new Command("discard", "Discard", () -> !closed, () -> decide(false));
-        Command cancel = new Command("cancel", "Cancel", () -> !closed, this::cancel);
+        Command save = new Command("save", root.messages().text("files.save"), () -> !closed, () -> decide(true));
+        Command discard = new Command("discard", root.messages().text("files.discard"), () -> !closed, () -> decide(false));
+        Command cancel = new Command("cancel", root.messages().text("files.cancel"), () -> !closed, this::cancel);
         Node content = Node.rows("dirty",
-                Node.leaf("question", Controls.label("Save changes before continuing?")).size(1, 1, 0),
+                Node.leaf("question", Controls.label(root.messages().text("files.question"))).size(1, 1, 0),
                 Node.leaf("actions", Controls.bar(List.of(save, discard, cancel)))).style("split", "dialog");
         try {
-            decision = root.open(content, "actions", new Rect(1, 1, 44, 6), true).title("Unsaved changes");
+            decision = root.open(content, "actions", new Rect(1, 1, 44, 6), true).title(root.messages().text("files.unsaved"));
             Observation.ScopeId scope = root.activeScope();
             dismissal = root.observeWindows(event -> {
                 if (event.scope().equals(scope) && event.kind() == Observation.WindowKind.CLOSED && decision != null) {
@@ -906,7 +926,8 @@ public final class DocumentFiles implements AutoCloseable {
             transition(Phase.FAILED);
         } else if (result.value().conflict()) {
             transition(Phase.CONFLICT);
-        } else if (editor.load(result.value().bytes())) {
+        } else if ((admission == null || admission.test(result.value().bytes()))
+                && editor.load(result.value().bytes())) {
             bind(target);
             transition(Phase.COMMITTED);
         } else {
@@ -922,7 +943,13 @@ public final class DocumentFiles implements AutoCloseable {
         }
         revision = editor.revision();
         identity = editor.identity();
-        Write task = new Write(target, editor.snapshot());
+        byte[] image = editor.snapshot();
+        if (admission != null && !admission.test(image)) {
+            transition(Phase.FAILED);
+            abandon();
+            return;
+        }
+        Write task = new Write(target, image);
         try {
             tryWrite(task);
             writing = task;
@@ -988,6 +1015,65 @@ public final class DocumentFiles implements AutoCloseable {
     }
 
     /**
+     * Requests a bounded, off-owner verification of an unresolved local save.
+     * The grant, original destination and immutable save image are reused.
+     * A matching published file is adopted, an unchanged destination leaves
+     * the draft unsaved and a conflict retains the guard for explicit resolution.
+     * An unreadable destination stays unresolved. No write is retried.
+     *
+     * @throws IllegalStateException if the controller is unavailable, the worker
+     *         has not retired, a check is active or no unresolved save exists
+     */
+    public void verifyWrite() {
+        action(() -> {
+            check();
+            if (writing == null || verification != null || !mutation.canReconcile()) {
+                throw new IllegalStateException("Cannot verify this save");
+            }
+            Write captured = writing;
+            verification = resources.resource();
+            verification.load(sequence, (id, context) -> {
+                try {
+                    return Source.Work.direct(CompletableFuture.completedFuture(store.verify(captured, context)));
+                } catch (IOException | SecurityException | UnsupportedOperationException failure) {
+                    throw new Source.Failure(Resources.Problem.UNAVAILABLE, failure);
+                }
+            });
+            transition(Phase.CHECK);
+        });
+    }
+
+    private void adoptVerification() {
+        Resources.Snapshot<LocalDocumentStore.Verification> result = verification.snapshot();
+        if (result.state() == Resources.State.LOADING) {
+            return;
+        }
+        verification.dispose();
+        verification = null;
+        if (result.state() != Resources.State.READY) {
+            transition(Phase.UNKNOWN);
+        } else if (result.value() == LocalDocumentStore.Verification.CONFLICT) {
+            verificationConflict = true;
+            transition(Phase.CONFLICT);
+        } else {
+            verificationConflict = false;
+            resolveWrite(result.value() == LocalDocumentStore.Verification.COMMITTED);
+        }
+    }
+
+    /**
+     * Whether an unresolved publication conflicts with the observed file.
+     * Acknowledging a conflict through {@link #reconcile(boolean)} with
+     * false preserves the draft and never adopts the conflicting target.
+     *
+     * @return true while the conflict still requires an owner decision
+     */
+    public boolean verificationConflict() {
+        events.delivery().check();
+        return verificationConflict;
+    }
+
+    /**
      * Reconciles an unresolved operation after local termination. The caller
      * must independently establish the result. A committed result also needs
      * a recorded post-publication identity. No abandoned continuation resumes.
@@ -998,12 +1084,22 @@ public final class DocumentFiles implements AutoCloseable {
     public void reconcile(boolean committed) {
         action(() -> {
             check();
-            if (state.phase() != Phase.UNKNOWN || writing == null || committed && writing.committed == null) {
+            if (verification != null || writing == null
+                    || state.phase() != Phase.UNKNOWN && !verificationConflict
+                    || committed && (verificationConflict || writing.committed == null)) {
                 throw new IllegalStateException("Cannot reconcile this save");
             }
-            resources.reconcile(mutation, committed ? Resources.Outcome.SUCCEEDED : Resources.Outcome.FAILED);
-            adoptWrite();
+            resolveWrite(committed);
         });
+    }
+
+    private void resolveWrite(boolean committed) {
+        resources.reconcile(mutation, committed ? Resources.Outcome.SUCCEEDED : Resources.Outcome.FAILED);
+        if (verificationConflict) {
+            writing.conflict = true;
+            verificationConflict = false;
+        }
+        adoptWrite();
     }
 
     /**
@@ -1026,7 +1122,11 @@ public final class DocumentFiles implements AutoCloseable {
             } else if (reading != null) {
                 disposeRead();
                 transition(Phase.CANCELLED);
-            } else if (writing != null && state.phase() != Phase.UNKNOWN) {
+            } else if (verification != null) {
+                verification.dispose();
+                verification = null;
+                transition(verificationConflict ? Phase.CONFLICT : Phase.UNKNOWN);
+            } else if (writing != null && state.phase() != Phase.UNKNOWN && !verificationConflict) {
                 abandon();
                 writing.cancelled.set(true);
                 if (mutation.outcome() == Resources.Outcome.QUEUED) {
@@ -1057,7 +1157,9 @@ public final class DocumentFiles implements AutoCloseable {
                 chooser.update();
             } else if (reading != null) {
                 adoptRead();
-            } else if (writing != null) {
+            } else if (verification != null) {
+                adoptVerification();
+            } else if (writing != null && !verificationConflict) {
                 adoptWrite();
             }
         } finally {
@@ -1066,6 +1168,11 @@ public final class DocumentFiles implements AutoCloseable {
     }
 
     private void retire() {
+        if (verification != null) {
+            verification.dispose();
+            verification = null;
+        }
+        verificationConflict = false;
         if (writing != null) {
             // A completed result can arrive between resource advancement and
             // the next layout. Retirement never resumes a destructive action.

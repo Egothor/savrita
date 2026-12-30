@@ -806,13 +806,13 @@ public final class DocumentEditor extends DocumentSurface {
     }
 
     @Override String status() {
-        String mode = rejected ? "Rejected" : "Edit";
+        String mode = rejected ? events.messages.text("editor.rejected") : events.messages.text("editor.edit");
         if (files != null) {
             mode = switch (files.state().phase()) {
-                case WRITING -> "Saving";
-                case CANCELLING -> "Cancelling";
-                case FAILED, CONFLICT -> "Failed";
-                case UNKNOWN -> "Unknown";
+                case WRITING -> events.messages.text("editor.saving");
+                case CANCELLING -> events.messages.text("editor.cancelling");
+                case FAILED, CONFLICT -> events.messages.text("editor.failed");
+                case UNKNOWN -> events.messages.text("editor.unknown");
                 default -> mode;
             };
         }

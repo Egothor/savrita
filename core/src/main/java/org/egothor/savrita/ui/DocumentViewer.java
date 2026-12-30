@@ -388,12 +388,12 @@ public final class DocumentViewer extends DocumentSurface {
 
     @Override String status() {
         if (!live()) {
-            return "STALE";
+            return events.messages.text("viewer.STALE");
         }
-        String mode = follow == Follow.OFF ? "" : " " + follow;
-        String result = search == Search.NONE ? "" : " " + search;
+        String mode = follow == Follow.OFF ? "" : " " + events.messages.text("viewer." + follow.name());
+        String result = search == Search.NONE ? "" : " " + events.messages.text("viewer." + search.name());
         String count = total < 0 ? "?" : Long.toString(total);
-        return status + " /" + count + mode + result + (pending == null ? "" : " " + progress);
+        return events.messages.text("viewer." + status.name()) + " /" + count + mode + result + (pending == null ? "" : " " + progress);
     }
 
     private void clearPage() {

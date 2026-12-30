@@ -564,8 +564,8 @@ public final class Virtual implements View {
         if (slot == null) {
             return null;
         }
-        var snapshot = slot.lease.snapshot();
-        var page = snapshot.value();
+        Resources.Snapshot<PageSource.Page> snapshot = slot.lease.snapshot();
+        PageSource.Page page = snapshot.value();
         return new PageState(slot.lease.generation(),
                 caps.indexed() ? OptionalLong.of(slot.offset) : OptionalLong.empty(), anchor,
                 page == null ? OptionalLong.empty() : page.total(), snapshot.state(), snapshot.stale(),
@@ -1529,34 +1529,34 @@ public final class Virtual implements View {
      */
     public String status() {
         if (resources.denied()) {
-            return "Denied";
+            return events.messages.text("data.denied");
         }
         Slot slot = focused();
         if (slot == null) {
-            return blocked ? "Window limit" : "Hidden";
+            return blocked ? events.messages.text("data.window") : events.messages.text("data.hidden");
         }
         Resources.Snapshot<PageSource.Page> snapshot = slot.lease.snapshot();
         PageSource.Page page = snapshot.value();
         String position = caps.indexed() ? Long.toString(first + row)
-                : "Cursor" + (page != null && page.previous() != null ? " prev" : "")
-                + (page != null && page.next() != null ? " next" : "");
+                : events.messages.text("data.cursor") + (page != null && page.previous() != null ? " " + events.messages.text("data.previous") : "")
+                + (page != null && page.next() != null ? " " + events.messages.text("data.next") : "");
         if (page != null && page.total().isPresent()) {
             position += "/" + page.total().getAsLong();
         }
         if (mode == Mode.TREE) {
-            position = "Depth " + path.size() + " " + position;
+            position = events.messages.format("data.depth", path.size(), position);
         }
         if (snapshot.state() == Resources.State.FAILED) {
-            return position + " " + snapshot.problem() + " retry";
+            return events.messages.format("data.problem", position, events.messages.text("viewer." + snapshot.problem().name()));
         }
         if (snapshot.state() == Resources.State.LOADING) {
-            return position + (page == null ? " Loading" : " Stale");
+            return events.messages.format("data.status", position, events.messages.text(page == null ? "data.loading" : "data.stale"));
         }
         if (page != null && page.entries().isEmpty()) {
-            return position + " Empty";
+            return events.messages.format("data.status", position, events.messages.text("data.empty"));
         }
         if (blocked || caps.indexed() && height > LIMIT * SIZE - first % SIZE) {
-            return position + " Window";
+            return events.messages.format("data.status", position, events.messages.text("data.limit"));
         }
         return position;
     }
@@ -1610,7 +1610,7 @@ public final class Virtual implements View {
                 Slot slot = slot(pageStart);
                 if (slot == null) {
                     if (blocked) {
-                        canvas.text(i + 1, "Window limit");
+                        canvas.text(i + 1, events.messages.text("data.window"));
                     }
                     break;
                 }
@@ -1630,11 +1630,11 @@ public final class Virtual implements View {
             line.text(0, marker);
             int start = marker.length();
             if (page == null) {
-                line.text(0, start, snapshot.problem() == null ? "Loading" : "Retry " + snapshot.problem());
+                line.text(0, start, snapshot.problem() == null ? events.messages.text("data.loading") : events.messages.format("data.retry", events.messages.text("viewer." + snapshot.problem().name())));
             } else if (entry == null) {
                 break;
             } else if (cycle(entry)) {
-                line.text(0, start, "Invalid cycle");
+                line.text(0, start, events.messages.text("data.cycle"));
             } else if (mode == Mode.TABLE) {
                 paintColumns(line, start, bodyWidth, entry);
             } else {

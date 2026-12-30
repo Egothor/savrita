@@ -1,0 +1,181 @@
+{
+  "source": "Savrita Automation.screenshot, 0.9.3-SNAPSHOT, build 20261230.151806-1",
+  "assets": [
+    {
+      "asset": "docs/assets/presentation/chart.webp",
+      "sha256": "1e89fc5a8c1b16b32bf15e79163fcab1545e094404f9b06bffac05fd00ea01fa",
+      "svg_sha256": "0716261d3aa6b3c06359e82e07888cc6ba94fc5f11808896561818761f7db7b0",
+      "screen": [
+        100,
+        28
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        504
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/czech.webp",
+      "sha256": "6b7a67ca221f46184dd39bbf7e6a012ac994ab4fdd11c05f2055174407bbd2d9",
+      "svg_sha256": "238e2646ec361eb596b11401fa1bf55c87c9d9f89af5782846ffd41057e329a9",
+      "screen": [
+        70,
+        18
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        630,
+        324
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/desktop.webp",
+      "sha256": "7656cd55fc01a930e0022bc650cb8d316bb12ec21b1465a9b7bcbac1a0760c84",
+      "svg_sha256": "adc40d03f453f1568091b96412cb30fa0b0da1ef34452f0d2413a36826904689",
+      "screen": [
+        100,
+        28
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        504
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/editing.webp",
+      "sha256": "ecca7e8b03978c303f5c93b0a9b4059475d56572cd3f9e7ee5fd47eccf4932ac",
+      "svg_sha256": "24fc2379aa47c42e70bbc37da0790907f3f9750e5a2d330c01964da67c4a6c8b",
+      "screen": [
+        100,
+        32
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        576
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/modal.webp",
+      "sha256": "33531bd3c5166245dc9d95a6b091a96cdd59913cb67c0b258da65eb109b84d0e",
+      "svg_sha256": "63c80d54ccdd88c5c85ff316cf164f092007f6be6a6fe3b9af9b444faa9c3cd6",
+      "screen": [
+        100,
+        28
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        504
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/palette.webp",
+      "sha256": "cf8a6d387768b65c5f1fa64213c44e9e8dadc0d2c4e234aa444161c567324b8e",
+      "svg_sha256": "98894d5be76d36edb75fa81400efc3996b3f4a14703fbc2a2a40ab7082cd03c3",
+      "screen": [
+        70,
+        18
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        630,
+        324
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/preview-0.webp",
+      "sha256": "d5f331593c0734c248bf70007d6587785b37972d1df039a0b678931b27de153d",
+      "svg_sha256": "d7faf9fb8c5899532e3849c4a542c3fd9419a0cbc67c6be427a4423313c03013",
+      "screen": [
+        100,
+        32
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        576
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/preview-1.webp",
+      "sha256": "b6a418df847f3c89d3582462997d3854c4415e5bebca5665277272768196ff49",
+      "svg_sha256": "358912f423fe88790fa016f9c21fa44468e6bd29948d7caba6cb6952f1c51149",
+      "screen": [
+        100,
+        32
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        576
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/preview-2.webp",
+      "sha256": "1abce7665a068d47a4d6dc3f92234a103263914d5399b03e48b26166a131cf9c",
+      "svg_sha256": "5e23eeb94962b550b476122e762c24f665d046d1c76b57818d5b02fbba5e90a5",
+      "screen": [
+        100,
+        32
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        576
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/records.webp",
+      "sha256": "b4356fa86f7ae2a6092e26ccdf4ec5c469a95c68f8b06834cbd58dda8acddc67",
+      "svg_sha256": "75784a1535d05e521b6fc8d887a9e26fe40b28632758999d25ddd62dbe317e71",
+      "screen": [
+        100,
+        28
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        900,
+        504
+      ],
+      "scale": 2
+    },
+    {
+      "asset": "docs/assets/presentation/role.webp",
+      "sha256": "b42a64bdad792f8288fe385a94c775f4a30f2527d2d0f8dabc566fba632d47d9",
+      "svg_sha256": "4c16fb4636caff0d163b1f1b8a2828252cef248c5144265537d2808d64b597d0",
+      "screen": [
+        100,
+        32
+      ],
+      "crop_pixels": [
+        0,
+        0,
+        486,
+        252
+      ],
+      "scale": 2
+    }
+  ]
+}

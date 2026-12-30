@@ -238,6 +238,7 @@ public final class ActionSet {
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private final Map<FunctionKey, Command> keys = new EnumMap<>(FunctionKey.class);
     private final Layout layout;
+    private final Messages messages;
     private final Shortcuts shortcuts;
     private final List<Command> buttons = new ArrayList<>();
     private final List<StatusBar.Action> status = new ArrayList<>();
@@ -278,6 +279,20 @@ public final class ActionSet {
      * @throws NullPointerException for null arguments or entries
      */
     public ActionSet(List<Entry> entries, Layout layout) {
+        this(entries, layout, UiOptions.DEFAULT.messages());
+    }
+
+    /**
+     * Resolves the shared actions with an explicit startup language.
+     *
+     * @param entries commands and keys
+     * @param layout validated placements
+     * @param messages framework bundle for the resulting shell
+     * @throws IllegalArgumentException for invalid command or shortcut bindings
+     * @throws NullPointerException for null arguments
+     */
+    public ActionSet(List<Entry> entries, Layout layout, Messages messages) {
+        this.messages = Objects.requireNonNull(messages);
         this.layout = Objects.requireNonNull(layout);
         Map<String, FunctionKey> assignments = new LinkedHashMap<>();
         for (Entry entry : entries) {
@@ -310,6 +325,58 @@ public final class ActionSet {
                 status.add(new StatusBar.Action(key, command));
             }
         }
+    }
+
+    /**
+     * Resolves startup overrides atomically against this set. Only exact function
+     * key names are accepted. Escape, cancel commands and F2 remain reserved.
+     * Apply the result before constructing an application or opening a window.
+     *
+     * @param overrides stable command IDs mapped to function key names
+     * @return a fresh set sharing the original commands and placement metadata
+     * @throws IllegalArgumentException for unknown IDs, reserved keys or collisions
+     * @throws NullPointerException for null mappings or entries
+     */
+    public ActionSet withShortcuts(Map<String, String> overrides) {
+        Map<String, String> requested = Map.copyOf(overrides);
+        for (String id : requested.keySet()) {
+            Command action = command(id);
+            if (action == cancel || "F2".equals(shortcuts.hint(action))) {
+                throw new IllegalArgumentException("Reserved command: " + id);
+            }
+        }
+        List<Entry> resolved = new ArrayList<>();
+        for (Command action : commands.values()) {
+            String name = requested.get(action.id());
+            String current = shortcuts.hint(action);
+            FunctionKey key = FunctionKey.valueOf(name == null ? Objects.requireNonNullElse(current, "NONE") : name);
+            if (name != null && (key == FunctionKey.NONE || key == FunctionKey.F2)) {
+                throw new IllegalArgumentException("Reserved shortcut: " + name);
+            }
+            resolved.add(new Entry(action, key, action == cancel));
+        }
+        return new ActionSet(resolved, layout, messages);
+    }
+
+    Messages messages() {
+        return messages;
+    }
+
+    List<Command> discoverable() {
+        List<Command> result = new ArrayList<>();
+        for (Command action : commands.values()) {
+            String id = action.id();
+            if (action != cancel && !layout.levels.containsKey(id)
+                    && (buttons.contains(action) || status.stream().anyMatch(item -> item.command() == action)
+                    || layout.menus.values().stream().anyMatch(items ->
+                            items.stream().anyMatch(item -> item.command().equals(id))))) {
+                if (result.size() == 128) {
+                    throw new IllegalArgumentException("Palette limit is 128 commands");
+                }
+                result.add(action);
+            }
+        }
+        return result;
     }
 
     /**

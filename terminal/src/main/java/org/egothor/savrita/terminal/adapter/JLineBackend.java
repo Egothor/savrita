@@ -64,6 +64,7 @@ import org.jline.utils.NonBlockingReader;
  * display policy. Open and close the lease on the same thread.
  */
 public final class JLineBackend implements TerminalBackend {
+    private static final AtomicBoolean LEASED = new AtomicBoolean();
     private final boolean ascii;
     private final Palette palette;
     private final boolean mouse;
@@ -134,11 +135,15 @@ public final class JLineBackend implements TerminalBackend {
         Objects.requireNonNull(configure);
         java.util.logging.Logger log = java.util.logging.Logger.getLogger(JLineBackend.class.getName());
         log.fine("Opening system terminal");
-        TerminalProvider provider = TerminalProvider.load("exec");
-        if (!provider.isSystemStream(SystemStream.Input) || !provider.isSystemStream(SystemStream.Output)) {
-            throw new IOException("Savrita needs a TTY on stdin and stdout");
+        requireTerminal();
+        claim();
+        Connection screen;
+        try {
+            screen = new Connection(ascii, palette, mouse);
+        } catch (IOException | RuntimeException | Error failure) {
+            release();
+            throw failure;
         }
-        Connection screen = new Connection(ascii, palette, mouse);
         try {
             screen.start();
             configure.accept(screen);
@@ -152,6 +157,43 @@ public final class JLineBackend implements TerminalBackend {
             }
             throw failure;
         }
+    }
+
+    static void claim() throws IOException {
+        if (!LEASED.compareAndSet(false, true)) {
+            throw new IOException("Terminal already leased");
+        }
+    }
+
+    static void release() {
+        LEASED.set(false);
+    }
+
+    static void requireTerminal() throws IOException {
+        TerminalProvider provider = TerminalProvider.load("exec");
+        if (!provider.isSystemStream(SystemStream.Input) || !provider.isSystemStream(SystemStream.Output)) {
+            throw new IOException("Savrita needs a TTY on stdin and stdout");
+        }
+    }
+
+    static Terminal systemTerminal() throws IOException {
+        return TerminalBuilder.builder().system(true).provider("exec").dumb(false)
+                .systemOutput(TerminalBuilder.SystemOutput.SysOut).devTty(false)
+                .encoding(UTF_8).nativeSignals(true).build();
+    }
+
+    /**
+     * Acquires exclusive main-buffer output without entering raw mode or
+     * starting a reader. Start on a fresh line with normal xterm margins.
+     * The caller must prevent all other output until the lease closes.
+     *
+     * @param rows fixed status height from 1 to 8, with space for a log and a free row below
+     * @return owner-thread passive display
+     * @throws IllegalArgumentException for an invalid height
+     * @throws IOException for an unavailable or unsuitable terminal
+     */
+    public InlineDisplay inline(int rows) throws IOException {
+        return InlineDisplay.open(rows, ascii, palette);
     }
 
     // Only a lease acquired here can expose the trusted control channel.
@@ -225,9 +267,7 @@ public final class JLineBackend implements TerminalBackend {
             this.palette = palette;
             this.mouse = mouse;
             decoder = new KeyDecoder(mouse);
-            terminal = TerminalBuilder.builder().system(true).provider("exec").dumb(false)
-                    .systemOutput(TerminalBuilder.SystemOutput.SysOut).devTty(false)
-                    .encoding(UTF_8).nativeSignals(true).build();
+            terminal = systemTerminal();
             osc52 = new Osc52(terminal.output(), () -> active && !stopped);
         }
 
@@ -472,6 +512,9 @@ public final class JLineBackend implements TerminalBackend {
         @Override
         public void close() throws IOException {
             synchronized (incoming) {
+                if (stopped) {
+                    return;
+                }
                 stopped = true;
                 Arrays.fill(incoming, 0);
                 queued = 0;
@@ -500,6 +543,8 @@ public final class JLineBackend implements TerminalBackend {
                     control(exit_ca_mode);
                     flush();
                 }
+            } finally {
+                release();
             }
         }
     }

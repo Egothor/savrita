@@ -124,10 +124,10 @@ public final class TextClipboard {
 
     private final Root root;
     private final Delivery delivery;
-    private final Command copy = command(Action.COPY, "copy", "Copy in app");
-    private final Command cut = command(Action.CUT, "cut", "Cut in app");
-    private final Command paste = command(Action.PASTE, "paste", "Paste in app");
-    private final Command selectAll = command(Action.SELECT_ALL, "selectAll", "Select all");
+    private final Command copy;
+    private final Command cut;
+    private final Command paste;
+    private final Command selectAll;
     private String value;
     private Delivery.Signal<Change> changes;
     private Availability last;
@@ -136,6 +136,10 @@ public final class TextClipboard {
     TextClipboard(Root root) {
         this.root = root;
         delivery = root.delivery();
+        copy = command(Action.COPY, "copy", root.messages().text("clipboard.copy"));
+        cut = command(Action.CUT, "cut", root.messages().text("clipboard.cut"));
+        paste = command(Action.PASTE, "paste", root.messages().text("clipboard.paste"));
+        selectAll = command(Action.SELECT_ALL, "selectAll", root.messages().text("clipboard.selectAll"));
     }
 
     private Command command(Action action, String id, String label) {

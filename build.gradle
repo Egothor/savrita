@@ -149,6 +149,17 @@ tasks.register('processorJavadocJar', Jar) {
     from('LICENSE') { into 'META-INF' }
 }
 
-allprojects {
+configure([rootProject, project(':core'), project(':terminal')]) {
     apply from: rootProject.file('gradle/publishing.gradle')
+}
+
+tasks.register('validateTranslations', Exec) {
+    def bundles = ['core/src/main/resources/org/egothor/savrita/ui', 'designer/src/main/resources/org/egothor/savrita/designer']
+    inputs.files(bundles.collect { fileTree(it) { include 'messages*.properties' } })
+    inputs.file('gradle/ValidateTranslations.java')
+    commandLine 'java', '--source', '25', 'gradle/ValidateTranslations.java', *bundles
+}
+
+tasks.named('check') {
+    dependsOn 'validateTranslations'
 }

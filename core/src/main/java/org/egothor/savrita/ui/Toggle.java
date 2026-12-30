@@ -64,11 +64,12 @@ public class Toggle extends Controls.Check {
         String marker = !focusable() ? "-" : canvas.focused() && (!canvas.color() || !canvas.legacy())
                 ? canvas.glyph(Role.FOCUS) : " ";
         String knob = canvas.glyph(canvas.legacy() ? Role.TOGGLE_KNOB : Role.SWITCH_KNOB);
-        String switchText = checked() ? "[ ON " + knob + "]" : "[" + knob + " OFF]";
+        String value = events.messages.text(checked() ? "toggle.on" : "toggle.off");
+        String switchText = checked() ? "[" + " ".repeat(3 - value.length()) + value + " " + knob + "]" : "[" + knob + " " + value + "]";
         String state = !focusable() ? "disabled" : canvas.focused() ? "focus" : checked() ? "selected" : "";
         int width = canvas.box().width();
         if (width < 8) {
-            String compact = width < 3 ? checked() ? "1" : "0" : checked() ? "ON" : "OFF";
+            String compact = width < 3 ? checked() ? "1" : "0" : value;
             if (!canvas.legacy() && width >= 3) {
                 String track = canvas.glyph(Role.SLIDER_TRACK).repeat(2);
                 compact = checked() ? track + knob : knob + track;
@@ -77,7 +78,7 @@ public class Toggle extends Controls.Check {
             return;
         }
         if (!canvas.legacy()) {
-            switchText = checked() ? "  ON " + knob + " " : " " + knob + " OFF ";
+            switchText = checked() ? " ".repeat(4 - value.length()) + value + " " + knob + " " : " " + knob + " " + value + " ";
         }
         canvas.text(0, marker);
         canvas.strip(0, 1, 7, canvas.legacy() ? "toggle" : "toggle toggleTrack", state).text(0, switchText);

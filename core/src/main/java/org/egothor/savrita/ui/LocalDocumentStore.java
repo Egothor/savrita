@@ -32,7 +32,6 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-
 package org.egothor.savrita.ui;
 
 import java.io.IOException;
@@ -100,13 +99,15 @@ class LocalDocumentStore {
 
     static FileDirectory.Item capture(FilePicker.Entry entry, BasicFileAttributes attributes, Selection file)
             throws IOException {
-        var metadata = new FilePicker.Metadata(entry, file == null ? null : file.version().size(),
+        FilePicker.Metadata metadata = new FilePicker.Metadata(entry, file == null ? null : file.version().size(),
                 attributes.lastModifiedTime().toInstant());
         return new FileDirectory.Item(metadata, file == null ? "" : identity(file.version().key()),
                 file == null ? 0 : permissions(file.version()));
     }
 
-    /** A direct target still needs a supported identity even without a captured version. */
+    /**
+     * A direct target still needs a supported identity even without a captured version.
+     */
     static boolean matches(FileDirectory.Item item, Selection current) throws IOException {
         Version version = current.version();
         if (version == null) {
@@ -126,7 +127,9 @@ class LocalDocumentStore {
                     || Character.getType(c) == Character.SURROGATE || Character.getType(c) == Character.FORMAT);
     }
 
-    /** Reject links throughout the grant and require an existing directory. */
+    /**
+     * Reject links throughout the grant and require an existing directory.
+     */
     void directory(Path path) throws IOException {
         if (!path.startsWith(root) || !path.equals(path.normalize()) || path.toString().length() > 4096) {
             throw new IOException("Outside grant");
@@ -143,7 +146,9 @@ class LocalDocumentStore {
         }
     }
 
-    /** Identify the current regular file or a genuinely absent leaf. */
+    /**
+     * Identify the current regular file or a genuinely absent leaf.
+     */
     Selection inspect(Path path, boolean writing) throws IOException {
         directory(path.getParent());
         if (!validName(path.getFileName().toString()) || path.toString().length() > 4096
@@ -233,6 +238,7 @@ class LocalDocumentStore {
         final byte[] bytes;
         final AtomicBoolean cancelled = new AtomicBoolean();
         volatile Selection committed;
+        private Object publishedKey;
         volatile boolean conflict;
         volatile boolean cleanupFailed;
 
@@ -277,6 +283,8 @@ class LocalDocumentStore {
             if (cancelled(task, context)) {
                 return Outcome.CONFIRMED_CANCELLED;
             }
+            task.publishedKey = Files.readAttributes(temp, BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS).fileKey();
             publishing = true;
             try {
                 publish(temp, path, replace);
@@ -287,7 +295,9 @@ class LocalDocumentStore {
                 return Outcome.FAILED;
             }
             staged = !replace;
-            task.committed = inspect(path, true);
+            if (verify(task, context) != Verification.COMMITTED) {
+                return Outcome.UNKNOWN;
+            }
             afterPublish(path);
             return Outcome.SUCCEEDED;
         } catch (IOException | SecurityException | UnsupportedOperationException failure) {
@@ -297,6 +307,30 @@ class LocalDocumentStore {
                 cleanup(temp, task);
             }
         }
+    }
+
+    enum Verification {
+        COMMITTED, UNCHANGED, CONFLICT
+    }
+
+    // Only the staged file identity and an exact byte match can prove a
+    // publication whose acknowledgement was lost. Equal text alone is ambiguous.
+    Verification verify(Write task, Context context) throws IOException {
+        Selection current = inspect(task.target.path(), true);
+        if (current.equals(task.target) && task.committed == null) {
+            return Verification.UNCHANGED;
+        }
+        if (current.version() == null || !current.version().key().equals(task.publishedKey)
+                || task.committed != null && !current.equals(task.committed)
+                || current.version().size() != task.bytes.length) {
+            return Verification.CONFLICT;
+        }
+        Opened result = read(current, context);
+        if (result.conflict() || !java.util.Arrays.equals(result.bytes(), task.bytes)) {
+            return Verification.CONFLICT;
+        }
+        task.committed = current;
+        return Verification.COMMITTED;
     }
 
     private Path checkedParent(Path path) throws IOException {
@@ -316,13 +350,19 @@ class LocalDocumentStore {
         }
     }
 
-    /** Test seam for deterministic pre-publication failures and collisions. */
+    /**
+     * Test seam for deterministic pre-publication failures and collisions.
+     */
     void beforePublish(Path temp, Path target) throws IOException {}
 
-    /** Test seam for ambiguous outcomes after publication. */
+    /**
+     * Test seam for ambiguous outcomes after publication.
+     */
     void afterPublish(Path target) throws IOException {}
 
-    /** Require an atomic replace or a no-clobber hard link with no fallback. */
+    /**
+     * Require an atomic replace or a no-clobber hard link with no fallback.
+     */
     void publish(Path temp, Path target, boolean replace) throws IOException {
         if (replace) {
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

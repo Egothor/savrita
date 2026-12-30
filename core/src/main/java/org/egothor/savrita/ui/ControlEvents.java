@@ -42,6 +42,7 @@ import org.egothor.savrita.ui.Observation.Cause;
  */
 final class ControlEvents {
     private Delivery delivery = new Delivery();
+    Messages messages = UiOptions.DEFAULT.messages();
     private Observation.Target target;
     private Delivery.Signal<?>[] signals;
     private Runnable changed;
@@ -51,7 +52,7 @@ final class ControlEvents {
 
     // A user exception can contain secrets in its message, cause and suppressed exceptions.
     static RuntimeException confidentialFailure(String message, RuntimeException failure) {
-        var safe = new IllegalStateException(message);
+        IllegalStateException safe = new IllegalStateException(message);
         safe.setStackTrace(failure.getStackTrace());
         return safe;
     }
@@ -104,12 +105,13 @@ final class ControlEvents {
             }
         }
         target = null;
+        messages = UiOptions.DEFAULT.messages();
         delivery = new Delivery();
         bind(delivery, null);
     }
 
     <T> Delivery.Signal<T> signal() {
-        var signal = new Delivery.Signal<T>(delivery);
+        Delivery.Signal<T> signal = new Delivery.Signal<T>(delivery);
         int size = signals == null ? 0 : signals.length;
         signals = size == 0 ? new Delivery.Signal<?>[1] : java.util.Arrays.copyOf(signals, size + 1);
         signals[size] = signal;
@@ -152,7 +154,7 @@ final class ControlEvents {
     void viewport(int first, int capacity, int count, java.util.function.BooleanSupplier valid) {
         if (observingViewport() && (first != lastViewport.first() || capacity != lastViewport.capacity()
                 || count != lastViewport.count())) {
-            var before = lastViewport;
+            Observation.ListViewport before = lastViewport;
             lastViewport = new Observation.ListViewport(first, capacity, count);
             viewport.emit(new Observation.ListViewportChange(target, before, lastViewport, cause()), valid);
         }

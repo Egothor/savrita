@@ -49,6 +49,7 @@ import org.egothor.savrita.style.Theme;
  */
 public final class SystemMenu {
     private final Supplier<Root> owner;
+    private final Messages messages;
 
     /**
      * Creates a command factory.
@@ -57,7 +58,12 @@ public final class SystemMenu {
      * @throws NullPointerException for a null supplier
      */
     public SystemMenu(Supplier<Root> owner) {
+        this(owner, UiOptions.DEFAULT.messages());
+    }
+
+    SystemMenu(Supplier<Root> owner, Messages messages) {
         this.owner = Objects.requireNonNull(owner);
+        this.messages = messages;
     }
 
     /**
@@ -71,7 +77,7 @@ public final class SystemMenu {
      * @throws NullPointerException for a null list or entry
      */
     public Controls.Menu menu(List<Command> entries) {
-        return Controls.menu("System", List.of(new Controls.Group("System", entries)))
+        return Controls.menu(messages.text("system.menu"), List.of(new Controls.Group(messages.text("system.menu"), entries)))
                 .systemHeading().showGroups(false).belowHeading();
     }
 
@@ -91,7 +97,7 @@ public final class SystemMenu {
         String text = Controls.caption(identity) + " " + Controls.caption(metadata);
         Controls.caption("Message: " + text);
         Objects.requireNonNull(bounds);
-        return new Command("about", "About", this::available, () -> owner.get().message(bounds, text, false));
+        return new Command("about", messages.text("system.about"), this::available, () -> owner.get().message(bounds, text, false));
     }
 
     /**
@@ -144,7 +150,7 @@ public final class SystemMenu {
 
     private Command traversal(boolean forward) {
         return new Command(forward ? "nextWindow" : "previousWindow",
-                forward ? "Next window" : "Previous window",
+                forward ? messages.text("system.next") : messages.text("system.previous"),
                 () -> available() && owner.get().windows() > 1, () -> owner.get().traverseWindows(forward));
     }
 
@@ -156,7 +162,7 @@ public final class SystemMenu {
      * @return command for an eligible unzoomed floating window
      */
     public Command maximize() {
-        return new Command("maximize", "Maximize", () -> available()
+        return new Command("maximize", messages.text("system.maximize"), () -> available()
                 && owner.get().activeWindow().filter(w -> w.canZoom() && !w.zoomed()).isPresent(),
                 () -> owner.get().activeWindow().orElseThrow().zoom());
     }
@@ -168,7 +174,7 @@ public final class SystemMenu {
      * @return command for an eligible zoomed floating window
      */
     public Command restore() {
-        return new Command("restoreWindow", "Restore", () -> available()
+        return new Command("restoreWindow", messages.text("system.restore"), () -> available()
                 && owner.get().activeWindow().filter(w -> w.canZoom() && w.zoomed()).isPresent(),
                 () -> owner.get().activeWindow().orElseThrow().unzoom());
     }
@@ -184,7 +190,7 @@ public final class SystemMenu {
      */
     public Command close(Consumer<Root.Window> request) {
         Objects.requireNonNull(request);
-        return new Command("closeWindow", "Close", () -> available()
+        return new Command("closeWindow", messages.text("system.close"), () -> available()
                 && owner.get().activeWindow().filter(Root.Window::canClose).isPresent(),
                 () -> request.accept(owner.get().activeWindow().orElseThrow()));
     }

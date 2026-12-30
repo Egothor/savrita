@@ -381,6 +381,41 @@ public final class Theme {
     }
 
     private final String name;
+    private final String source;
+
+    /**
+     * Exposes the complete validated stylesheet including built-in defaults.
+     * The immutable source excludes separate glyph and workspace selections.
+     *
+     * @return the original CSS, suitable for a UTF-8 round trip
+     */
+    public String source() {
+        return source;
+    }
+
+    /**
+     * Decodes a self-contained stylesheet using strict UTF-8. Rejects terminal
+     * controls, invalid encoding and external imports before parsing.
+     *
+     * @param bytes at most 16384 bytes, without an encoding marker
+     * @return validated theme
+     * @throws IllegalArgumentException for unsupported or malformed input
+     */
+    public static Theme decode(byte[] bytes) {
+        if (bytes.length > 16384) {
+            throw new IllegalArgumentException("Theme exceeds 16384 bytes");
+        }
+        try {
+            String css = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            if (css.codePoints().anyMatch(cp -> cp == 0xfeff || Character.isISOControl(cp)
+                    && cp != '\n' && cp != '\r' && cp != '\t')) {
+                throw new IllegalArgumentException("Unsafe theme text");
+            }
+            return new Theme(css);
+        } catch (java.nio.charset.CharacterCodingException failure) {
+            throw new IllegalArgumentException("Invalid UTF-8 theme", failure);
+        }
+    }
 
     /**
      * Identifies a built-in skin independently of its glyph catalogue.
@@ -393,6 +428,7 @@ public final class Theme {
 
     private Theme(String css, String name) {
         this.name = name;
+        source = css;
         if (css.length() > 16384 || css.getBytes(StandardCharsets.UTF_8).length > 16384) {
             throw new IllegalArgumentException("Theme exceeds 16384 bytes");
         }

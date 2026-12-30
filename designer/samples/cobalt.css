@@ -1,0 +1,7 @@
+:root { color: #E8F0FF; background-color: #182440 }
+.window { background-color: #293A58; border-style: line; border-color: #92B4FF }
+.windowTitle { color: white; background-color: #2A54A1; font-weight: bold }
+.button { color: white; background-color: #345480 }
+.button:focus { color: #122347; background-color: #EBCC69; font-weight: bold }
+.fieldValue:focus { color: #FAFAFA; background-color: #366A95 }
+.option:selected { color: white; background-color: #285D75 }

@@ -82,6 +82,9 @@ public final class Root implements Session.View {
     private HostClipboard hostClipboard;
     private final Object identity = new Object();
     private long identitySequence;
+    private long modalSequence;
+    private Messages messages = UiOptions.DEFAULT.messages();
+    private ActionSet applicationActions;
     private Signal<FocusChange> focusChanges;
     private Signal<ScopeChange> scopeChanges;
     private Signal<NodeChange> nodeChanges;
@@ -124,6 +127,7 @@ public final class Root implements Session.View {
     private int pressY;
     private boolean resizing;
     private Theme theme;
+    private Palette previewPalette;
     private GlyphSet glyphs = GlyphSet.LEGACY;
     private boolean repaint;
     private boolean asciiLayout;
@@ -548,6 +552,78 @@ public final class Root implements Session.View {
         Invocation.run(this, scope().tree.identity, source, command, delivery.cause(), null);
     }
 
+    Messages messages() {
+        return messages;
+    }
+
+    void applicationActions(ActionSet actions) {
+        applicationActions = actions;
+        messages = actions.messages();
+        for (View view : base.views.keySet()) {
+            localize(view);
+        }
+    }
+
+    private void localize(View view) {
+        ControlEvents events = ControlEvents.of(view);
+        if (events != null) {
+            events.messages = messages;
+        }
+        if (view instanceof ErrorDisplay report) {
+            report.messages = messages;
+        }
+        if (view instanceof Controls.StatusText status) {
+            status.messages = messages;
+        }
+        if (view instanceof Controls.Field field) {
+            field.editorMessages(messages);
+        }
+        if (view instanceof Controls.Choice choice) {
+            choice.suggestionMessages(messages);
+        } else if (view instanceof FilePicker picker) {
+            picker.messages(messages);
+        }
+    }
+
+    /**
+     * Opens a searchable modal for the active window's placed commands or
+     * the application commands when no local action set is installed.
+     * A modal never inherits application commands. This method binds no key.
+     *
+     * @return the palette window, closed by cancellation or explicit choice
+     * @throws IllegalStateException for an unavailable scope, popup or closed root
+     * @throws IllegalArgumentException for more than 128 discoverable commands
+     */
+    public Window palette() {
+        live();
+        Scope origin = scope();
+        ActionSet actions = origin.commands;
+        if (actions == null && !origin.modal) {
+            actions = applicationActions;
+        }
+        if (actions == null || origin.popupView() != null || operation != 0) {
+            throw new IllegalStateException("No available command scope");
+        }
+        Target attachment = origin.tree.identity;
+        Target focusedAttachment = focusTarget();
+        Region menu = actions == applicationActions ? base.regions.get("menu") : null;
+        Controls.Menu presentation = menu != null && menu.node.view instanceof Controls.Menu bar ? bar : null;
+        long expected = modalSequence + 1;
+        return new CommandPalette(actions, presentation, (window, command) -> {
+            live();
+            if (window.layer != scope()) {
+                return;
+            }
+            window.close();
+            if (!closed && scope() == origin && origin.tree.identity == attachment && expected == modalSequence
+                    && Objects.equals(focusedAttachment, focusTarget())
+                    && !exitRequested && origin.popupView() == null
+                    && (presentation == null || presentation.permits(command))) {
+                invoke(command, Observation.Surface.ACTION_SET);
+            }
+        }).open(this);
+    }
+
     private Scope scope() {
         return selected;
     }
@@ -696,6 +772,21 @@ public final class Root implements Session.View {
             Rect absolute = new Rect(content.x() + x, content.y() + y, width, height);
             changes.add(new Damage(layer, leaf, absolute));
         }
+    }
+
+    Screen.Profile displayProfile(Screen.Profile actual) {
+        if (previewPalette == null) {
+            return actual;
+        }
+        Palette palette = switch (actual.palette()) {
+            case UNKNOWN, MONO -> actual.palette();
+            case ANSI16 -> previewPalette == Palette.RGB || previewPalette == Palette.ANSI256
+                    ? Palette.ANSI16 : previewPalette;
+            case ANSI256 -> previewPalette == Palette.RGB ? Palette.ANSI256 : previewPalette;
+            case RGB -> previewPalette;
+        };
+        return new Screen.Profile(actual.columns(), actual.rows(), actual.ascii() || glyphs == GlyphSet.ASCII,
+                palette, actual.mouse());
     }
 
     /**
@@ -1586,6 +1677,44 @@ public final class Root implements Session.View {
         private Scope layer;
         private Rect finalBounds;
         private Runnable onClose;
+
+        /**
+         * Temporarily previews a skin and output policy in this active modal.
+         * The session retains its actual dimensions and never upgrades the
+         * terminal's palette. Closing the window restores the previous policy.
+         *
+         * @param skin validated preview stylesheet
+         * @param palette maximum preview color capability
+         * @param symbols preview glyph catalogue
+         * @return this window
+         * @throws IllegalStateException for an inactive window, nested preview or nonmodal window
+         * @throws NullPointerException for a null argument
+         */
+        public Window preview(Theme skin, Palette palette, GlyphSet symbols) {
+            check();
+            Objects.requireNonNull(skin);
+            Objects.requireNonNull(palette);
+            Objects.requireNonNull(symbols);
+            if (scope() != layer || !layer.modal || onClose != null || previewPalette != null) {
+                throw new IllegalStateException("Expected an active preview modal");
+            }
+            Theme previous = theme;
+            GlyphSet original = glyphs;
+            onClose = () -> {
+                previewPalette = null;
+                theme = previous;
+                glyphs = original;
+                for (Scope remaining : layers) {
+                    remaining.tree.border = remaining.frameShape();
+                    remaining.layoutChanged = true;
+                }
+                dirty = true;
+            };
+            previewPalette = palette;
+            Root.this.theme(skin);
+            Root.this.glyphs(symbols);
+            return this;
+        }
         private Runnable dismissal;
 
         /**
@@ -2275,11 +2404,13 @@ public final class Root implements Session.View {
         titlePress = null;
         next.modal = modal;
         if (modal) {
+            modalSequence++;
             next.id = new ScopeId(identity, next.id.serial(), true);
         }
         if (modal) {
             next.controls.remove(FrameControl.ZOOM);
         }
+        scope().leaveSuggestions();
         scope().cancelPopup();
         next.restore = modal ? selected : null;
         layers.add(next);
@@ -2328,7 +2459,7 @@ public final class Root implements Session.View {
     }
 
     private Window openMessage(Rect bounds, String message, boolean error) {
-        String caption = Controls.caption((error ? "Error: " : "Message: ") + message);
+        String caption = Controls.caption(messages.format(error ? "dialog.errorText" : "dialog.messageText", message));
         View title = new View() {
             @Override public boolean focusable() {
                 return false;
@@ -2340,10 +2471,10 @@ public final class Root implements Session.View {
             }
         };
         DialogAction disposition = new DialogAction();
-        Command ok = new Command("ok", "OK", disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
+        Command ok = new Command("ok", messages.text("dialog.ok"), disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
         return disposition.bind(open(Node.rows("message", Node.leaf("text", title).style("surface", error ? "error" : "notice"),
                 Node.leaf("ok", new Button(ok).appearance(Button.Variant.PRIMARY, Button.Chrome.FLAT))).style("split", "dialog"), "ok", bounds, true)
-                .title(error ? "Error" : "Message").defaultButton(ok));
+                .title(error ? messages.text("dialog.error") : messages.text("dialog.message")).defaultButton(ok));
     }
 
     /**
@@ -2371,22 +2502,22 @@ public final class Root implements Session.View {
         if (category.indexOf('\n') >= 0 || category.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Expected a single-line category");
         }
-        Command details = new Command("details", "Toggle details", () -> true, () -> {
+        Command details = new Command("details", messages.text("dialog.toggle"), () -> true, () -> {
             report.expanded(!report.expanded());
             focus("report");
         });
         DialogAction disposition = new DialogAction();
-        Command close = new Command("close", "Close", disposition::active, () -> disposition.finish(DialogResult.DISMISSED));
+        Command close = new Command("close", messages.text("system.close"), disposition::active, () -> disposition.finish(DialogResult.DISMISSED));
         Node text = Node.columns("diagnostic", Node.leaf("report", report),
                 Node.leaf("track", new ScrollBar(ScrollBar.Axis.VERTICAL, report)).size(1, 1, 0));
         Node dialog = Node.rows("errorDialog",
-                Node.leaf("category", Controls.text(() -> "Error: " + category
-                        + (report.expanded() ? "   /   Details" : "   /   Summary")))
+                Node.leaf("category", Controls.text(() -> messages.format("dialog.category", category,
+                        messages.text(report.expanded() ? "dialog.expanded" : "dialog.summary"))))
                         .style("surface", "error").size(1, 1, 0),
                 text,
                 Node.leaf("actions", Controls.bar(List.of(details, close))).size(1, 1, 0))
                 .style("split", "dialog");
-        return disposition.bind(open(dialog, "actions", bounds, true).title("Error details"));
+        return disposition.bind(open(dialog, "actions", bounds, true).title(messages.text("dialog.details")));
     }
 
     /**
@@ -2407,7 +2538,7 @@ public final class Root implements Session.View {
     }
 
     Window confirmResult(Rect bounds, String question, Consumer<DialogResult> callback) {
-        return promptResult(bounds, Controls.label(question), "actions", "Confirm", callback);
+        return promptResult(bounds, Controls.label(question), "actions", messages.text("dialog.confirm"), callback);
     }
 
     Window promptResult(Rect bounds, View content, String focus, String title, Consumer<DialogResult> callback) {
@@ -2423,8 +2554,8 @@ public final class Root implements Session.View {
                                     Consumer<DialogResult> callback) {
         Objects.requireNonNull(callback);
         DialogAction disposition = new DialogAction();
-        Command yes = new Command("yes", "Confirm", disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
-        Command no = new Command("no", "Cancel", disposition::active, () -> disposition.finish(DialogResult.CANCELLED));
+        Command yes = new Command("yes", messages.text("dialog.confirm"), disposition::active, () -> disposition.finish(DialogResult.CONFIRMED));
+        Command no = new Command("no", messages.text("dialog.cancel"), disposition::active, () -> disposition.finish(DialogResult.CANCELLED));
         Window handle = disposition.bind(open(Node.rows("confirmation", Node.leaf("prompt", content),
                 Node.leaf("actions", Controls.bar(List.of(yes, no)))).style("split", "dialog"),
                 focus, bounds, true).title(title).defaultButton(yes));
@@ -2510,6 +2641,7 @@ public final class Root implements Session.View {
             cancelCapture();
             dragOrigin = null;
             titlePress = null;
+            scope().leaveSuggestions();
             scope().cancelPopup();
             if (layer != base) {
                 layers.remove(layer);
@@ -2749,8 +2881,8 @@ public final class Root implements Session.View {
         live();
         frame.glyphs(glyphs);
         if (!fits(box)) {
-            frame.text(box, 0, box.width() < 6 ? "Quit" : "Ctrl-Q quit", false);
-            frame.text(box.below(1), 0, "Resize to " + minimumWidth + "x" + minimumHeight, false);
+            frame.text(box, 0, messages.text(box.width() < 6 ? "screen.quit" : "screen.quitHint"), false);
+            frame.text(box.below(1), 0, messages.format("screen.resize", minimumWidth, minimumHeight), false);
             return;
         }
         Scope active = scope();
@@ -3313,7 +3445,7 @@ public final class Root implements Session.View {
         if (input.key() != Screen.Key.MNEMONIC) {
             return false;
         }
-        if (active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
+        if (active != base && active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
             return true;
         }
         char key = input.text().charAt(0);
@@ -3322,7 +3454,7 @@ public final class Root implements Session.View {
                 && status.node.view.handle(input)) {
             return true;
         }
-        if (!active.modal && active != base && explicitShortcuts.contains(key)) {
+        if (!active.modal && explicitShortcuts.contains(key)) {
             invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
             return true;
         }
@@ -3361,7 +3493,8 @@ public final class Root implements Session.View {
     private Region activeStatus(Scope active) {
         Scope owner = active.statusLayout == null ? active : base;
         Region status = owner.statusLeaf();
-        return status != null && status.visible() && status.enabled() && owner.mask != null
+        return status != null && ((StatusBar) status.node.view).matchesContext(active.statusLayout)
+                && status.visible() && status.enabled() && owner.mask != null
                 && owner.mask.intersects(status.content) ? status : null;
     }
 
@@ -3836,6 +3969,7 @@ public final class Root implements Session.View {
                 if (display != null) {
                     display.bind(delivery, leaf.identity);
                 }
+                localize(view);
                 ControlEvents events = ControlEvents.of(view);
                 if (events != null) {
                     events.bind(delivery, leaf.identity);
@@ -3902,6 +4036,12 @@ public final class Root implements Session.View {
             Region owner = branch.parent;
             if (owner == null) {
                 tree = next;
+                // The old action tree owned its bindings, default button and contextual hints.
+                if (commands != null) {
+                    commands = null;
+                    defaultButton = null;
+                    statusLayout = null;
+                }
             } else {
                 int index = owner.children.indexOf(branch);
                 if (next == null) {
@@ -4113,6 +4253,12 @@ public final class Root implements Session.View {
                 return choice;
             }
             return null;
+        }
+
+        private void leaveSuggestions() {
+            if (focus != null && focus.node.view instanceof Controls.Choice choice) {
+                choice.leaveSuggestions();
+            }
         }
 
         private void cancelPopup() {

@@ -1,5 +1,7 @@
 # Application configurations
 
+For a CLI that only needs progress and logs, start with [passive inline output](inline.md). It uses `JLineBackend.inline(rows)` on the main buffer. The interactive factories below own a session and receive input.
+
 Choose a shell by what the operator needs to do. Each factory creates an Application with one Root. The root owns the view tree, focus and windows. Running the application starts a Session that reads terminal input, routes commands, paints changes and closes the terminal on return.
 
 | What the operator needs | Start with | What you provide |
@@ -9,7 +11,7 @@ Choose a shell by what the operator needs to do. Each factory creates an Applica
 | A workspace with floating windows | [Standard desktop](applications.md#standard-desktop) | Optional application metadata, menus and [system policies](applications.md#replace-a-system-handler-and-defer-exit) |
 | Full control of the screen | [Custom canvas](applications.md#custom-canvas) | A view or tree, focus ID and your own actions |
 
-Use [the first project](getting-started.md) for all five programs. Save each block as its class name plus `.java` directly under `src/main/java/` (default package). Run `gradle installDist -Pdemo=EventsApp` and `./build/install/counter/bin/counter` in a terminal. Substitute the corresponding class name for the other shells. For a direct-only project omit the processor as described in [Direct Java](direct.md).
+Use [the Counter project](getting-started.md#prepare-a-separate-project) for all five programs. Save each block as its class name plus `.java` directly under `src/main/java/` (default package). Run `gradle installDist -Pdemo=EventsApp` and `./build/install/counter/bin/counter` in a terminal. Substitute the corresponding class name for the other shells. For a direct-only project use the processor-free compilation in [Direct Java](direct.md).
 
 A **command** names an action, tests availability and runs a handler. The handler owns the change. A [listener](listeners.md) observes the result, for example to update contextual help. It should never rerun the command. `Application.run` delegates to `Session.run`. The session reads input, advances resources, routes commands through the root, paints changed cells and closes its owners on return. Construct and use the application on the UI owner thread.
 
