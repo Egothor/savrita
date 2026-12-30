@@ -32,7 +32,6 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-
 package org.egothor.savrita.ui;
 
 import java.io.IOException;
@@ -48,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
@@ -128,7 +128,7 @@ class DocumentFilesTest {
     }
 
     private void noStage() throws IOException {
-        try (var stream = Files.list(temp)) {
+        try (Stream<Path> stream = Files.list(temp)) {
             assertFalse(stream.anyMatch(file -> file.getFileName().toString().startsWith(".savrita-")));
         }
     }
@@ -139,8 +139,8 @@ class DocumentFilesTest {
             Path source = temp.resolve("sample.txt");
             byte[] data = "\ufeffe\u0301\t界  \r\n\r\n".getBytes(StandardCharsets.UTF_8);
             Files.write(source, data);
-            var events = new ArrayList<DocumentFiles.Change>();
-            var chosen = new AtomicReference<Optional<DocumentFiles.Target>>();
+            ArrayList<DocumentFiles.Change> events = new ArrayList<>();
+            AtomicReference<Optional<DocumentFiles.Target>> chosen = new AtomicReference<>();
             files.observe(events::add);
             assertTrue(events.isEmpty());
             files.choose(Mode.OPEN, chosen::set);
@@ -240,7 +240,7 @@ class DocumentFilesTest {
 
     @Test void failureBeforePublicationAndUnsupportedAtomicMoveKeepTheOriginal() throws IOException {
         try (resources; app) {
-            var attempts = new AtomicInteger();
+            AtomicInteger attempts = new AtomicInteger();
             start(new LocalDocumentStore(temp) {
                 @Override void beforePublish(Path stage, Path target) throws IOException {
                     if (attempts.getAndIncrement() == 0) {
@@ -293,8 +293,8 @@ class DocumentFilesTest {
     }
 
     @Test void cancellationBeforeCommitAndScopeExpiryPreserveTheBuffer() throws IOException {
-        var staged = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
+        CountDownLatch staged = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         try (resources; app) {
             start(new LocalDocumentStore(temp) {
                 @Override void beforePublish(Path stage, Path target) throws IOException {
@@ -400,8 +400,8 @@ class DocumentFilesTest {
 
     @Test void guardedWindowDismissalRetainsChangesUntilDiscardIsExplicit() {
         try (resources; app) {
-            var view = new DocumentEditor();
-            var window = root.open(Node.leaf("floating", view), "floating", new Rect(2, 2, 50, 12), false);
+            DocumentEditor view = new DocumentEditor();
+            Root.Window window = root.open(Node.leaf("floating", view), "floating", new Rect(2, 2, 50, 12), false);
             files = new DocumentFiles(root, resources, view, temp);
             window.onDismiss(() -> files.closeDocument(window::close));
             render();
@@ -451,9 +451,9 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             Path source = Files.writeString(temp.resolve("read.txt"), "old");
-            var chosen = new AtomicReference<Optional<DocumentFiles.Target>>();
-            var events = new ArrayList<DocumentFiles.Change>();
-            var handle = files.observe(events::add);
+            AtomicReference<Optional<DocumentFiles.Target>> chosen = new AtomicReference<>();
+            ArrayList<DocumentFiles.Change> events = new ArrayList<>();
+            Observation.Subscription handle = files.observe(events::add);
             files.choose(Mode.OPEN, chosen::set);
             name("read.txt");
             phase(Phase.SELECTED);
@@ -480,7 +480,7 @@ class DocumentFilesTest {
             assertTrue(editor.insert("old"));
             files.saveAs();
             name("old.txt");
-            phase(Phase.WRITING);
+            await(() -> files.state().phase() == Phase.WRITING);
             editor.reset();
             assertTrue(editor.insert("new"));
             phase(Phase.STALE);
@@ -537,7 +537,7 @@ class DocumentFilesTest {
     }
 
     @Test void deadlineAfterPublicationRequiresAnExplicitDecision() throws IOException {
-        var release = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         try (resources; app) {
             start(new LocalDocumentStore(temp) {
                 private Path stage;
@@ -560,7 +560,7 @@ class DocumentFilesTest {
                     }
                 }
             });
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             assertTrue(editor.insert("saved"));
             files.saveAs();
@@ -596,8 +596,8 @@ class DocumentFilesTest {
     @Test void pendingSelectionCanBeSupersededOrCancelledWithoutAStaleCallback() {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             assertEquals(Phase.IDLE, files.state().phase());
             files.choose(Mode.SAVE_AS, selected::add);
@@ -631,7 +631,7 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             Path source = Files.writeString(temp.resolve("a.txt"), "old");
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
             files.choose(Mode.SAVE_AS, selected::add);
             name("a.txt");
             phase(Phase.OVERWRITE);
@@ -680,8 +680,8 @@ class DocumentFilesTest {
     }
 
     @Test void cancellationAfterPublicationStillCommitsTheSnapshot() throws IOException {
-        var published = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
+        CountDownLatch published = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         try (resources; app) {
             start(new LocalDocumentStore(temp) {
                 @Override void afterPublish(Path target) throws IOException {
@@ -741,7 +741,7 @@ class DocumentFilesTest {
             assertTrue(editor.insert("dirty"));
             files.newDocument();
             phase(Phase.DECIDE);
-            var decision = files.state();
+            DocumentFiles.State decision = files.state();
             app.ask("Nested?", ignored -> {});
             render();
             assertThrows(IllegalStateException.class, files::cancel);
@@ -751,10 +751,10 @@ class DocumentFilesTest {
             files.cancel();
             phase(Phase.CANCELLED);
             assertTrue(editor.dirty());
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
             files.choose(Mode.OPEN, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.EMPTY);
-            var picker = files.state();
+            DocumentFiles.State picker = files.state();
             app.ask("Nested?", ignored -> {});
             render();
             assertThrows(IllegalStateException.class, files::cancel);
@@ -772,7 +772,7 @@ class DocumentFilesTest {
     @Test void coveredChooserDefersRetirementUntilTheModalBarrierIsRemoved() {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
             files.choose(Mode.OPEN, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.EMPTY);
             app.ask("Nested?", ignored -> {});
@@ -797,11 +797,11 @@ class DocumentFilesTest {
             await(() -> files.state().listing() == FilePicker.Status.READY);
             root.focus("files");
             key(Key.HOME);
-            var events = new ArrayList<DocumentFiles.PickerChange>();
-            var handle = files.observePicker(events::add);
+            ArrayList<DocumentFiles.PickerChange> events = new ArrayList<>();
+            Observation.Subscription handle = files.observePicker(events::add);
             assertTrue(events.isEmpty());
             key(Key.DOWN);
-            var next = events.getLast();
+            DocumentFiles.PickerChange next = events.getLast();
             assertEquals(FilePicker.Kind.HIGHLIGHT, next.kind());
             assertEquals(Observation.Cause.KEYBOARD, next.cause());
             assertNotNull(next.before().highlighted());
@@ -835,7 +835,7 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             assertTrue(editor.insert("snapshot"));
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             files.saveAs();
             name("saved.txt");
@@ -860,7 +860,7 @@ class DocumentFilesTest {
     @Test void cleanSaveResumesOnlyItsOwnDestructiveContinuation() throws IOException {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             assertTrue(editor.insert("first"));
             files.save();
@@ -892,7 +892,7 @@ class DocumentFilesTest {
             assertEquals("firstsecond", editor.text());
             key(Key.END);
             assertTrue(editor.insert("last"));
-            var closed = new AtomicInteger();
+            AtomicInteger closed = new AtomicInteger();
             files.closeDocument(closed::incrementAndGet);
             key(Key.ENTER);
             await(() -> closed.get() == 1);
@@ -912,7 +912,7 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             Files.writeString(temp.resolve("open.txt"), "loaded");
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             files.open();
             name("open.txt");
@@ -947,7 +947,7 @@ class DocumentFilesTest {
             await(() -> files.state().listing() == FilePicker.Status.READY);
             root.focus("files");
             key(Key.HOME);
-            var log = new ArrayList<String>();
+            ArrayList<String> log = new ArrayList<>();
             files.observe(change -> log.add(change.after().phase().name()));
             files.observePicker(change -> {
                 log.add("first " + change.kind());
@@ -956,7 +956,7 @@ class DocumentFilesTest {
             files.observePicker(change -> {
                 throw new IllegalStateException("observer");
             });
-            var handle = files.observePicker(change -> log.add("last " + change.kind()));
+            Observation.Subscription handle = files.observePicker(change -> log.add("last " + change.kind()));
             assertTrue(log.isEmpty());
             key(Key.DOWN);
             assertEquals(List.of("first HIGHLIGHT", "last HIGHLIGHT", "CANCELLED"), log);
@@ -978,7 +978,7 @@ class DocumentFilesTest {
             name("bound.txt");
             phase(Phase.COMMITTED);
             assertFalse(files.busy());
-            var changes = new ArrayList<DocumentFiles.Change>();
+            ArrayList<DocumentFiles.Change> changes = new ArrayList<>();
             files.observe(changes::add);
             assertTrue(editor.insert("a"));
             files.newDocument();
@@ -1026,7 +1026,9 @@ class DocumentFilesTest {
         }
     }
 
-    /** Holds the second listing inspection so the owner can act on its first published entry. */
+    /**
+     * Pauses a selected listing inspection so the owner can act on an incomplete listing.
+     */
     private static final class PartialStore extends LocalDocumentStore {
         private final CountDownLatch release = new CountDownLatch(1);
         private final AtomicInteger inspections = new AtomicInteger();
@@ -1067,11 +1069,11 @@ class DocumentFilesTest {
     }
 
     @Test void loadingWithoutRowsAllowsIndependentOpen() throws IOException {
-        var store = new PartialStore(temp, 1);
+        PartialStore store = new PartialStore(temp, 1);
         try (resources; app) {
             start(store);
             Path file = Files.writeString(temp.resolve("first.txt"), "contents");
-            var targets = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> targets = new ArrayList<>();
             files.choose(Mode.OPEN, targets::add);
             await(() -> store.first.get() != null);
             assertEquals(FilePicker.Status.LOADING, files.state().listing());
@@ -1090,12 +1092,12 @@ class DocumentFilesTest {
     }
 
     @Test void partialListingValidatesANewNameWithoutWaitingForEnumeration() throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Files.createFile(temp.resolve("alpha.txt"));
             Files.createFile(temp.resolve("beta.txt"));
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
             files.choose(Mode.SAVE_AS, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.PARTIAL && store.inspections.get() == 2);
             root.handle(new Input(Key.TEXT, "new.txt"));
@@ -1115,13 +1117,13 @@ class DocumentFilesTest {
     }
 
     @Test void partialListingOpensAnUnpublishedFile() throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Path alpha = Files.writeString(temp.resolve("alpha.txt"), "a");
             Path beta = Files.writeString(temp.resolve("beta.txt"), "b");
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
-            var events = new ArrayList<DocumentFiles.Change>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
+            ArrayList<DocumentFiles.Change> events = new ArrayList<>();
             files.observe(events::add);
             files.choose(Mode.OPEN, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.PARTIAL && store.inspections.get() == 2);
@@ -1145,19 +1147,19 @@ class DocumentFilesTest {
     }
 
     @Test void partialListingRechecksTheSelectedVersion() throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Files.writeString(temp.resolve("alpha.txt"), "a");
             Files.writeString(temp.resolve("beta.txt"), "b");
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
-            var events = new ArrayList<DocumentFiles.PickerChange>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
+            ArrayList<DocumentFiles.PickerChange> events = new ArrayList<>();
             files.observePicker(events::add);
             files.choose(Mode.SAVE_AS, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.PARTIAL && store.inspections.get() == 2);
             assertTrue(events.stream().anyMatch(e -> e.kind() == FilePicker.Kind.PROGRESS
                     && e.after().status() == FilePicker.Status.PARTIAL));
-            var first = store.first.get();
+            Path first = store.first.get();
             assertTrue(visible(first.getFileName().toString()));
             root.focus("files");
             key(Key.ENTER);
@@ -1177,13 +1179,13 @@ class DocumentFilesTest {
     }
 
     @Test void expiredPartialListingCannotSelectOrPublishASecondEntry() throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Files.writeString(temp.resolve("first.txt"), "first");
             Files.writeString(temp.resolve("second.txt"), "second");
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
-            var events = new ArrayList<DocumentFiles.PickerChange>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
+            ArrayList<DocumentFiles.PickerChange> events = new ArrayList<>();
             files.observePicker(events::add);
             files.choose(Mode.OPEN, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.PARTIAL && store.inspections.get() == 2);
@@ -1217,7 +1219,7 @@ class DocumentFilesTest {
             for (int i = 0; i < 256; i++) {
                 Files.createFile(temp.resolve("entry" + i + ".txt"));
             }
-            var listing = new ArrayList<DocumentFiles.ListingChange>();
+            ArrayList<DocumentFiles.ListingChange> listing = new ArrayList<>();
             files.observeListing(listing::add);
             files.open();
             await(() -> files.state().listing() == FilePicker.Status.READY);
@@ -1249,7 +1251,7 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             forceQuota();
-            var targets = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> targets = new ArrayList<>();
             files.choose(Mode.SAVE_AS, targets::add);
             await(() -> files.state().listing() == FilePicker.Status.QUOTA);
             assertThrows(IllegalStateException.class, () -> files.listingOptions(FilePicker.Options.defaults()));
@@ -1276,7 +1278,7 @@ class DocumentFilesTest {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
             forceQuota();
-            var targets = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> targets = new ArrayList<>();
             files.choose(Mode.OPEN, targets::add);
             await(() -> files.state().listing() == FilePicker.Status.QUOTA);
             Path other = Files.writeString(temp.resolve("other.txt"), "original");
@@ -1319,7 +1321,7 @@ class DocumentFilesTest {
                         throw new IOException("Provider unavailable");
                     }
                     if (path.endsWith("metadata.txt")) {
-                        var observed = super.inspect(path, writing).version();
+                        Version observed = super.inspect(path, writing).version();
                         return new Selection(path, new Version(new Object(), observed.modified(),
                                 observed.size(), observed.mode()));
                     }
@@ -1327,7 +1329,7 @@ class DocumentFilesTest {
                 }
             });
             forceQuota();
-            var targets = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> targets = new ArrayList<>();
             for (String text : List.of("missing.txt", "denied.txt", "provider.txt", "metadata.txt", "folder.txt")) {
                 files.choose(Mode.OPEN, targets::add);
                 await(() -> files.state().listing() == FilePicker.Status.QUOTA);
@@ -1350,8 +1352,8 @@ class DocumentFilesTest {
     }
 
     @Test void pendingDirectValidationCannotSurviveNavigationOrDismissal() throws IOException {
-        var entered = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         try (resources; app) {
             start(new LocalDocumentStore(temp) {
                 @Override Selection inspect(Path path, boolean writing) throws IOException {
@@ -1370,7 +1372,7 @@ class DocumentFilesTest {
                 }
             });
             Files.createDirectory(temp.resolve("child"));
-            var targets = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> targets = new ArrayList<>();
             files.choose(Mode.SAVE_AS, targets::add);
             name("pending.txt");
             await(() -> entered.getCount() == 0);
@@ -1398,13 +1400,13 @@ class DocumentFilesTest {
     }
 
     @Test void returningToParentSupersedesPartialDiscoveryAndInvalidatesItsVersion() throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Path folder = Files.createDirectory(temp.resolve("child"));
             Files.writeString(folder.resolve("one.txt"), "a");
             Files.writeString(folder.resolve("two.txt"), "b");
-            var events = new ArrayList<DocumentFiles.PickerChange>();
+            ArrayList<DocumentFiles.PickerChange> events = new ArrayList<>();
             files.observePicker(events::add);
             files.open();
             await(() -> files.state().listing() == FilePicker.Status.READY);
@@ -1441,12 +1443,12 @@ class DocumentFilesTest {
     }
 
     private Phase failedOverwrite(boolean covered) throws IOException {
-        var store = new PartialStore(temp);
+        PartialStore store = new PartialStore(temp);
         try (resources; app) {
             start(store);
             Files.writeString(temp.resolve("first.txt"), "a");
             Files.writeString(temp.resolve("second.txt"), "b");
-            var selected = new ArrayList<Optional<DocumentFiles.Target>>();
+            ArrayList<Optional<DocumentFiles.Target>> selected = new ArrayList<>();
             files.choose(Mode.SAVE_AS, selected::add);
             await(() -> files.state().listing() == FilePicker.Status.PARTIAL && store.inspections.get() == 2);
             root.focus("files");
