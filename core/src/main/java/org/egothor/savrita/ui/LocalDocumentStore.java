@@ -40,6 +40,7 @@ import java.nio.channels.SeekableByteChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -66,6 +67,15 @@ class LocalDocumentStore {
     private static final int LIMIT = 4 * 1024 * 1024;
     private static final String TEMP_PREFIX = ".savrita-";
     private final Path root;
+
+    static LocalDocumentStore authorized(Path path) {
+        if (path.getFileSystem() != FileSystems.getDefault() || !path.isAbsolute()
+                || !path.equals(path.normalize()) || path.getParent() == null
+                || path.toString().length() > 4096 || !validName(path.getFileName().toString())) {
+            throw new IllegalArgumentException("Invalid settings target");
+        }
+        return new LocalDocumentStore(path.getParent());
+    }
 
     LocalDocumentStore(Path root) {
         this.root = root;
@@ -199,19 +209,28 @@ class LocalDocumentStore {
     record Opened(byte[] bytes, boolean conflict) {}
 
     Opened read(Selection target, Context context) throws IOException {
+        return read(target, context, LIMIT);
+    }
+
+    // Preference startup has no worker context and uses a smaller allocation ceiling.
+    Opened readStartup(Selection target, int limit) throws IOException {
+        return read(target, null, limit);
+    }
+
+    private Opened read(Selection target, Context context, int limit) throws IOException {
         Path path = target.path();
         if (!inspect(path, false).equals(target)) {
             return new Opened(null, true);
         }
         long size = target.version().size();
-        if (size > LIMIT) {
+        if (size > limit) {
             throw new IOException("Excessive file size");
         }
         ByteBuffer data = ByteBuffer.allocate(Math.toIntExact(size));
         try (DirectoryStream<Path> dir = Files.newDirectoryStream(path.getParent());
              SeekableByteChannel file = channel(dir, path, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
             while (data.hasRemaining()) {
-                if (context.cancelled() || file.read(data) <= 0) {
+                if (context != null && context.cancelled() || file.read(data) <= 0) {
                     throw new IOException("Read interrupted");
                 }
             }

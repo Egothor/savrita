@@ -20,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import org.egothor.savrita.data.*;
 import org.egothor.savrita.ui.*;
 
+Resources data = new Resources("reports");
 List<FilePicker.Entry> files = List.of(
         new FilePicker.Entry("Daily.csv", "daily", false),
         new FilePicker.Entry("Weekly.csv", "weekly", false));
@@ -30,9 +31,10 @@ FilePicker picker = new FilePicker(data, "reports-key", "Reports",
 Node browser = Node.rows("browser",
         Node.leaf("file", picker),
         Node.leaf("selection", Controls.status(() -> chosen[0])).size(1, 1, 0));
+Root root = new Root(browser, "file", 32, 6, org.egothor.savrita.style.Theme.modernDark());
 ```
 
-The example supplies a flat listing. A directory-aware source uses the request key to return the appropriate immutable list. Import `org.egothor.savrita.data.Source` and `java.util.concurrent.CompletableFuture`. Use the same `Resources` controller as the timed session.
+The example supplies a flat listing. Treat the two streamed examples as alternatives to the initial picker. Use the same imports, controller, files and callback state. Attach only the selected variant. A directory-aware source uses the request key to return the appropriate immutable list. Import `org.egothor.savrita.data.Source` and `java.util.concurrent.CompletableFuture`. Use the same `Resources` controller as the timed session.
 
 The constructor starts loading the initial directory. Each `Entry(name, key, directory)` has a display name and opaque application key, both nonblank and at most 128 UTF-16 units. The directory flag controls activation. The original list source receives one caller-owned immutable list. Small lists retain caller order. Larger responses are captured on a worker and presented in indexed pages. Use a streaming source to bound the provider’s own memory.
 
@@ -46,7 +48,23 @@ The modern header shows the current caption first, then status and a breadcrumb.
 
 A successful empty listing shows **Empty**. A retained stale result cannot be activated. The progressive picker uses its directory service during discovery and its captured records for later sorting and filtering. If a child directory fails, press Backspace to return to its parent. A scope change requires a fresh picker with the current grant.
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `FilePicker(data, root, source, accept)` | Required controller, directory key, source and file callback. The localized default heading is Home in English. |
+| `FilePicker(data, root, caption, source, accept)` | Supply a separate public caption. Blank or overlong keys and captions raise IllegalArgumentException. Null arguments fail. |
+| `progressive(data, root, caption, source, accept)` | The worker publishes Entry records. Default storage policy. No metadata required. |
+| `browse(data, root, caption, source, options, accept)` | Publish Metadata records. File size in bytes must be nonnegative or null. Directory size must be null. A null Instant means unknown. |
+| `presentation(Presentation)` | LIST initially. Switch to DETAILS without a new directory request. |
+| `sort(Column, boolean)`, `filter(String)` | NAME ascending and no filter initially. Choose NAME, SIZE or MODIFIED. The filter accepts 0–128 units. Use the empty string to clear it. |
+| `state()`, `listing()`, `discovered()` | Read adopted navigation, visible results and discovered count without requesting a new listing. |
+
+Use the direct picker for an application-owned directory service. The [document file dialogs](../document-files.md) provide a complete open and save flow.
+
 ## Progressive listings
+
+![Modern Dark directory listing with a partial page during discovery](../assets/screens/directory/dark-partial.webp)
 
 Use the progressive factory when a worker can publish entries as it discovers them. This example uses the same flat listing and callback as above.
 
@@ -65,6 +83,8 @@ FilePicker progressive = FilePicker.progressive(data, "reports-key", "Reports",
 `void FilePicker.DirectorySource.enumerate(String directory, Source.Context context, Consumer<FilePicker.Entry> publish) throws Exception` runs on a worker. Resolve the supplied directory key under the current grant. Publish each entry once with a stable key unique within its directory. Use the consumer only on that worker during the call. Check cancellation while enumerating and release any directory stream before returning. Report a failed enumeration by throwing. The picker adopts results on the owner thread. The default resident threshold is 256 records. The next record spills the capture to private temporary storage. It remains eligible for selection.
 
 ### Details and sorting
+
+![Modern Dark directory listing with file details visible](../assets/screens/directory/dark-details.webp)
 
 Use `FilePicker.browse` for typed metadata. Supply a nullable byte count for a file and an optional `Instant`. Directory sizes are unknown. A question mark represents an unknown attribute. Time displays in UTC. Names containing tabs or line breaks retain their original identity. The picker shows escaped whitespace.
 
@@ -86,10 +106,12 @@ The parent stays first, followed by directories and then files. Sizes compare as
 
 ### Storage policy
 
-`FilePicker.Options(Path temporaryDirectory, SpillableObjectStore.Limits limits, Duration deadline)` selects a trusted local temporary root, budget and finite deadline. The picker applies the duration to each enumeration, sort and page request. A null temporary root uses the JVM temporary root. A null deadline uses the session read deadline, which defaults to three seconds. Set a longer duration up to one hour for slower providers. Use a zero disk budget for RAM-only capture. Never spill confidential filenames to untrusted storage. Compression offers no confidentiality. Closing or changing scope retires the capture and schedules worker cleanup. See [object storage](../spill-store.md) and [external sorting](../data/spill-records.md).
+`FilePicker.Options(Path temporaryDirectory, SpillableObjectStore.Limits limits, Duration deadline)` selects a trusted local temporary root, budget and finite deadline. The picker applies the duration to each enumeration, sort and page request. A null temporary root uses the JVM temporary root. The default storage budget is 16 MiB RAM and 1 GiB disk. A custom policy requires 1–256 resident records and a positive deadline when supplied. A null deadline uses the session read deadline, which defaults to three seconds. Set a longer duration up to one hour for slower providers. Use a zero disk budget for RAM-only capture. Never spill confidential filenames to untrusted storage. Compression offers no confidentiality. Closing or changing scope retires the capture and schedules worker cleanup. See [object storage](../spill-store.md) and [external sorting](../data/spill-records.md).
 
 | Status | What the user can do |
 | --- | --- |
+| `IDLE` | The old scope has retired or the picker closed. Create a fresh picker for a new grant. |
+| `STALE` | A cached listing is visible. Refresh it before accepting a file. |
 | `LOADING` | Wait for the first entry or return to a known parent. |
 | `PARTIAL` | Navigate and activate admitted entries while discovery continues. |
 | `READY`, `EMPTY` | Browse the completed listing or return from an empty child. |
@@ -118,6 +140,10 @@ Observation.Subscription subscription = picker.observe(change -> {
         };
     }
 });
+Observation.Subscription listing = picker.observeListing(change ->
+        System.out.println(change.after().visible()));
+Observation.Subscription viewport = picker.observeViewport(change ->
+        System.out.println(change.after().capacity()));
 ```
 
 Read `picker.state()` for the last adopted state. Registration has no replay. The constructor starts the first request before registration. A directory change emits `REQUESTED` with the read generation. The owner adopts the current completion during update or before interaction. It emits `RESOLVED` for a ready or empty directory and `FAILED` for a failed or oversized response. Superseded completions produce no outcome. The outcome precedes `LISTING` and `HIGHLIGHT` when those states differ. A click that moves the cursor reports the highlight before the activation.
@@ -128,12 +154,12 @@ Each change carries the picker, attachment when available, cause and bounded bef
 
 Register and close on the UI thread. Closing the subscription is idempotent. Detach and close retire registrations. Delivery uses registration order and a stable dispatch snapshot. Changes from an observer queue behind the current event. The framework isolates runtime listener failures and bounds reentrant mutations. Observers cannot consume input. Painting, focus changes and unchanged cursor positions generate no file events.
 
-Create `Resources data = new Resources("reports")` on the owner thread before constructing the picker. With focus on the picker, press Down then Enter to display Weekly.csv in the status row. Validate the selected key in the service before opening a file.
+Use the root and its controller in the same timed session. The session closes them on exit. With focus on the picker, press Down then Enter to display Weekly.csv in the status row. Validate the selected key in the service before opening a file.
 
 ## Recover the initial listing
 
 ```java
-var replacement = new FilePicker(data, "reports-key", "Reports",
+FilePicker replacement = new FilePicker(data, "reports-key", "Reports",
         (key, context) -> Source.Work.direct(CompletableFuture.completedFuture(files)),
         file -> chosen[0] = file.name());
 root.replace("file", Node.leaf("file", replacement));
@@ -141,9 +167,15 @@ root.replace("file", Node.leaf("file", replacement));
 
 The root closes the previous view. Use a fresh picker with the current controller and clear the displayed choice if the scope changed. Keep authorization checks in the directory service.
 
+Place the direct control in a generated region with [`@Part` and the region companion](table.md#generated-region). The control retains the same ownership and listeners.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/FilePicker.html">FilePicker</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/FilePicker.Options.html">FilePicker.Options</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 Entry highlight and committed key are independent. Backspace loads a known parent. An empty listing, error, cancellation or stale listing cannot activate an entry. Quota exhaustion preserves the retained validated choices. The viewport counts the parent. Current adoption and viewport changes occur on the owner thread. The observer never initiates a read.
+
+`Change(source, target, kind, before, after, cause)` carries directory, generation, status, highlighted and committed keys and the committed directory. `ListingChange` has the same envelope with listing snapshots. Its PROGRESS, PAGE, PRESENTATION, SORT and FILTER milestones track adopted data and layout. `ListViewportChange(target, before, after, cause)` reports first row, capacity and count after layout. The count includes the parent, excluding the header. Each returned handle can be closed early.
 
 **Registration** `FilePicker.observe`, `FilePicker.observeViewport`, `FilePicker.observeListing`. See the exact signatures, event fields and Java examples in [File picker](../listeners-collections.md#file-picker), [Choice highlights, membership and viewports](../listeners-fields.md#choice-highlights-membership-and-viewports). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

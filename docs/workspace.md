@@ -19,6 +19,8 @@ The renderer blends one eighth of the theme foreground into the background. Cust
 
 The standard desktop alone provides this area. Events, dialogs, canvas and the Workbench data explorer supply their own content. The desktop API rejects calls on other shells.
 
+See <a href="../javadoc/core/org/egothor/savrita/ui/Application.html#workspace(org.egothor.savrita.ui.Application.Workspace)">Application.workspace</a> and [workspace restoration](widgets/workspace.md) for window layouts.
+
 ## Observe selection
 
 ```java

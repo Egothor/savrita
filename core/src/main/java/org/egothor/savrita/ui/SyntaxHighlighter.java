@@ -40,14 +40,14 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Supplies semantic highlights for one visible display line.
+ * Supplies semantic highlights for one line of text.
  * Implementations run on the UI owner thread and must be prompt and side-effect free.
  */
 @FunctionalInterface
 public interface SyntaxHighlighter {
     /**
      * Semantic highlight roles resolved by the active theme.
-     * Each role identifies a token category within a single display line.
+     * Each role identifies a token category within a single input line.
      */
     enum Kind {
         /**
@@ -101,16 +101,21 @@ public interface SyntaxHighlighter {
     }
 
     /**
-     * Finds highlighted spans. Unmarked text keeps the paragraph style.
+     * Finds semantic spans. Unmarked text retains the surface style.
+     * Paragraph supplies wrapped display lines. Ordinary documents supply
+     * complete logical lines with original tabs, up to 16,384 UTF-16 units.
+     * Return a stable list for the duration of the paint. Documents ignore
+     * malformed results and runtime failures for the affected line.
      *
-     * @param line one wrapped line without a line separator
-     * @return ordered, non-overlapping spans within the line
+     * @param line one line without a line separator
+     * @return non-null ordered, non-overlapping spans within the line,
+     *         at most one per UTF-16 unit, or an empty list
      */
     List<Span> highlight(String line);
 
     /**
      * Creates a line-local Java highlighter for keywords, decimal integers,
-     * quoted literals and line comments. State does not cross wrapped lines.
+     * quoted literals and line comments. State does not cross calls.
      *
      * @return reusable highlighter
      */

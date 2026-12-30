@@ -50,7 +50,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.render.GlyphSet.Role;
+import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -3502,13 +3505,24 @@ public final class Controls {
      * Creates a grouped command menu. Enter opens or selects, arrows navigate,
      * Escape dismisses. A disabled item remains discoverable but cannot run.
      *
-     * @param label nonblank caption up to 128 UTF-16 units
+     * @param label nonblank caption up to 128 UTF-16 units. In a main heading,
+     *        prefix one eligible ASCII letter with {@code ~} for its Alt shortcut.
+     *        Use {@code ~~} for a literal tilde.
      * @param groups one to 16 groups containing at most 64 unique commands in total
      * @return focusable menu with a compact one-line presentation
      * @throws IllegalArgumentException for invalid counts, caption or duplicate IDs
      * @throws NullPointerException for a null collection or item
      */
     public static Menu menu(String label, List<Group> groups) {
+        Menu.Caption heading = Menu.Caption.parse(caption(label), '\0');
+        Menu menu = literalMenu(heading.text(), groups);
+        if (heading.key() != 0) {
+            menu.assignHeading(heading);
+        }
+        return menu;
+    }
+
+    static Menu literalMenu(String label, List<Group> groups) {
         return new Menu(caption(label), groups);
     }
 
@@ -3517,6 +3531,164 @@ public final class Controls {
      * Open it with Enter and use the arrow keys to select a command.
      */
     public static final class Menu implements View {
+        record Heading(Command first, int groupIndex) {}
+
+        private final Map<Character, Heading> headings = new LinkedHashMap<>();
+        private boolean statusPopup;
+        private int headingIndex = -1;
+
+        record Caption(String text, char key, int index) {
+            static Caption parse(String label, char explicit) {
+                StringBuilder visible = new StringBuilder(label.length());
+                int position = -1;
+                char key = explicit;
+                int i = 0;
+                while (i < label.length()) {
+                    char letter = label.charAt(i++);
+                    if (letter == '~') {
+                        if (i == label.length()) {
+                            throw new IllegalArgumentException("Missing letter after ~");
+                        }
+                        letter = label.charAt(i++);
+                        if (letter != '~') {
+                            if (position >= 0 || !isAsciiLetter(letter)) {
+                                throw new IllegalArgumentException("Expected one ASCII heading marker: " + label);
+                            }
+                            char marked = Character.toLowerCase(letter);
+                            if (explicit != 0 && explicit != marked) {
+                                throw new IllegalArgumentException("Conflicting heading mnemonic: " + label);
+                            }
+                            key = marked;
+                            position = visible.length();
+                        }
+                    }
+                    visible.append(letter);
+                }
+                if (key != 0) {
+                    validateMnemonic(key);
+                    if (position < 0) {
+                        for (int offset = 0; offset < visible.length(); offset++) {
+                            char letter = visible.charAt(offset);
+                            if (isAsciiLetter(letter) && Character.toLowerCase(letter) == key) {
+                                position = offset;
+                                break;
+                            }
+                        }
+                    }
+                    Matcher clusters = Cells.clusters(visible);
+                    if (position < 0 || !clusters.find(position) || clusters.end() != position + 1) {
+                        throw new IllegalArgumentException("Expected a standalone mnemonic letter: " + label);
+                    }
+                }
+                return new Caption(visible.toString(), key, position);
+            }
+
+            private static boolean isAsciiLetter(char letter) {
+                return letter >= 'a' && letter <= 'z' || letter >= 'A' && letter <= 'Z';
+            }
+        }
+
+        static void validateMnemonic(char letter) {
+            // Function keys and their Alt aliases arrive as the same input.
+            if (letter < 'a' || letter > 'z' || letter == 'y' || letter == 'z') {
+                throw new IllegalArgumentException("Invalid or reserved heading mnemonic: " + (int) letter);
+            }
+            for (FunctionKey key : FunctionKey.values()) {
+                if (key != FunctionKey.NONE && key.mnemonic() == letter) {
+                    throw new IllegalArgumentException("Heading mnemonic conflicts with " + key + ": " + letter);
+                }
+            }
+        }
+
+        /**
+         * Assigns an Alt shortcut to this detached main menu. The owning node ID
+         * identifies the heading independently of its caption. Opening highlights
+         * the first entry without invoking it.
+         *
+         * @param letter lowercase ASCII letter in the caption outside system and function key aliases
+         * @return this menu
+         * @throws IllegalArgumentException for an absent, invalid or reserved letter
+         * @throws IllegalStateException for an attached, open, system, status or child menu,
+         *         or a second assignment
+         */
+        public Menu heading(char letter) {
+            if (invocation.root() != null || open || system || statusPopup || parent != null || !headings.isEmpty()) {
+                throw new IllegalStateException("Expected an unassigned detached main menu");
+            }
+            assignHeading(Caption.parse(label.replace("~", "~~"), letter));
+            return this;
+        }
+
+        private void assignHeading(Caption caption) {
+            headingIndex = caption.index();
+            headings.put(caption.key(), new Heading(items.getFirst().command, -1));
+        }
+
+        void statusPopup() {
+            if (!headings.isEmpty()) {
+                throw new IllegalArgumentException("A status popup cannot have a main heading shortcut");
+            }
+            statusPopup = true;
+        }
+
+        void installHeadings(Map<Character, Heading> candidate) {
+            headings.clear();
+            headings.putAll(candidate);
+        }
+
+        void rebind(Map<Character, Heading> candidate, Shortcuts previous, Shortcuts next) {
+            installHeadings(candidate);
+            refreshHints(previous, next);
+        }
+
+        private void refreshHints(Shortcuts previous, Shortcuts next) {
+            Map<String, String> hints = new HashMap<>(shortcuts);
+            for (Item item : items) {
+                if (!item.separator()) {
+                    String id = item.command.id();
+                    String hint = next.hint(item.command);
+                    if (hint != null) {
+                        hints.put(id, hint);
+                    } else if (previous.hint(item.command) != null) {
+                        hints.remove(id);
+                    }
+                }
+            }
+            shortcuts = Map.copyOf(hints);
+            submenus.values().forEach(menu -> menu.refreshHints(previous, next));
+        }
+
+        Set<Character> headingKeys() {
+            return headings.keySet();
+        }
+
+        private int groupIndex(Command command) {
+            for (Heading heading : headings.values()) {
+                if (heading.first() == command) {
+                    return heading.groupIndex();
+                }
+            }
+            return -1;
+        }
+
+        private static void emphasize(View.Canvas canvas, String text, int index, int limit,
+                                      boolean enabled) {
+            int column = Editor.cells(text.substring(0, index), canvas.ascii());
+            if (column < limit) {
+                canvas.mnemonicCell(column, text.substring(index, index + 1), enabled);
+            }
+        }
+
+        void openHeading(char letter) {
+            Command firstCommand = headings.get(letter).first();
+            for (int position = 0; position < items.size(); position++) {
+                if (items.get(position).command == firstCommand) {
+                    openAt(position);
+                    return;
+                }
+            }
+        }
+
         /**
          * Represents the current state of a menu check. A three-state supplier can report partial
          * selection.
@@ -4041,6 +4213,9 @@ public final class Controls {
         private boolean system;
 
         Menu systemHeading() {
+            if (!headings.isEmpty()) {
+                throw new IllegalArgumentException("A system menu cannot have a main heading shortcut");
+            }
             system = true;
             return this;
         }
@@ -4460,15 +4635,20 @@ public final class Controls {
          * Focus the menu before opening.
          */
         public void open() {
+            openAt(rotating ? index : 0);
+        }
+
+        private void openAt(int position) {
             invocation.mutation();
             int previous = index;
+            index = position;
             if (!rotating) {
-                index = 0;
                 first = 0;
                 height = items.size();
             }
             dismissChild();
             cancelPress();
+            reveal();
             boolean opening = !open;
             open = true;
             invalidate.run();
@@ -4507,11 +4687,13 @@ public final class Controls {
                     }
                     canvas.text(0, Math.max(0, (width - 1) / 2), canvas.glyph(Role.SYSTEM_MENU));
                 } else {
-                    String heading = marker(canvas) + (system ? canvas.glyph(Role.SYSTEM_MENU) : label);
-                    if (!canvas.legacy() && canvas.focused()) {
-                        canvas.strip(0, 0, canvas.box().width(), "menuItem", "focus").text(0, heading);
-                    } else {
-                        canvas.text(0, heading);
+                    String prefix = marker(canvas);
+                    String heading = prefix + (system ? canvas.glyph(Role.SYSTEM_MENU) : label);
+                    View.Canvas line = !canvas.legacy() && canvas.focused()
+                            ? canvas.strip(0, 0, canvas.box().width(), "menuItem", "focus") : canvas;
+                    line.text(0, heading);
+                    if (headingIndex >= 0) {
+                        emphasize(line, heading, prefix.length() + headingIndex, line.box().width(), !line.disabled());
                     }
                 }
                 return;
@@ -4536,8 +4718,10 @@ public final class Controls {
                 String role = !canvas.legacy() && canvas.monochrome() ? "menuItem monoFocus" : "menuItem";
                 View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
                 String prefix = !enabled ? "-" : row + inset == selectedRow() ? marker(canvas) : " ";
-                String text = prefix + mark(item.command.id(), enabled, canvas, selected)
-                        + (showGroups ? item.group + ": " : "") + item.command.label();
+                int groupIndex = groupIndex(item.command);
+                boolean caption = showGroups && (groupIndex < 0 || !item.group.equals(item.command.label()));
+                String start = prefix + mark(item.command.id(), enabled, canvas, selected);
+                String text = start + (caption ? item.group + ": " : "") + item.command.label();
                 if (!canvas.legacy() && dialogs.contains(item.command.id())) {
                     text += canvas.glyph(Role.DIALOG);
                 }
@@ -4547,6 +4731,7 @@ public final class Controls {
                             ? indicator.glyph : canvas.glyph(Role.SUBMENU);
                     hint = hint == null ? arrow : hint + " " + arrow;
                 }
+                int limit = line.box().width();
                 if (hint == null) {
                     line.text(0, text);
                 } else {
@@ -4554,12 +4739,16 @@ public final class Controls {
                         hint = hint.replace('⌘', '@');
                     }
                     int column = Math.max(0, line.box().width() - Editor.cells(hint, canvas.ascii()) - 1);
-                    line.text(0, 0, Math.max(0, column - 2), text);
+                    limit = Math.max(0, column - 2);
+                    line.text(0, 0, limit, text);
                     if (canvas.legacy()) {
                         line.text(0, column, hint);
                     } else {
                         line.strip(0, column, Math.max(0, line.box().width() - column), "menuHint", state).text(0, hint);
                     }
+                }
+                if (groupIndex >= 0 && showGroups) {
+                    emphasize(line, text, start.length() + groupIndex, limit, enabled);
                 }
             }
         }

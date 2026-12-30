@@ -228,6 +228,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
     public record PresentationChange(DocumentSurface source, Observation.Target target, Cause cause,
                                      Display before, Display after) {}
 
+    private SyntaxHighlighter highlighter;
     private Presentation presentation = new Presentation(80, false, List.of(), true);
     private Delivery.Signal<PresentationChange> displays;
     private Display previousDisplay;
@@ -708,6 +709,55 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
                 && (!wrap || span.start == span.end || cell(line(row), column) - span.offset < columns()));
     }
 
+    final void setHighlighter(SyntaxHighlighter strategy) {
+        events.delivery().check();
+        if (exposed() && strategy != highlighter) {
+            highlighter = strategy;
+            invalidate.run();
+        }
+    }
+
+    // Snapshot only validated references. Advance through the source clusters
+    // once, including the clipped prefix, so adjacent spans share boundaries.
+    private SyntaxHighlighter.Span[] highlights(String text) {
+        if (text.length() > 16_384) {
+            return null;
+        }
+        try {
+            List<SyntaxHighlighter.Span> result = highlighter.highlight(text);
+            int count = result.size();
+            if (count < 1 || count > text.length()) {
+                return null;
+            }
+            SyntaxHighlighter.Span[] spans = new SyntaxHighlighter.Span[count];
+            java.util.regex.Matcher clusters = Cells.clusters(text);
+            int boundary = 0;
+            int index = 0;
+            for (SyntaxHighlighter.Span token : result) {
+                if (index == count || token == null || token.start() < boundary || token.end() > text.length()) {
+                    return null;
+                }
+                while (boundary < token.start() && clusters.find()) {
+                    boundary = clusters.end();
+                }
+                if (boundary != token.start()) {
+                    return null;
+                }
+                while (boundary < token.end() && clusters.find()) {
+                    boundary = clusters.end();
+                }
+                if (boundary != token.end()) {
+                    return null;
+                }
+                spans[index++] = token;
+            }
+            return index == count ? spans : null;
+        } catch (RuntimeException failure) {
+            // Callback messages may contain source text.
+            return null;
+        }
+    }
+
     @Override public final void paint(Canvas canvas) {
         if (!exposed()) {
             return;
@@ -716,10 +766,23 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         if (origin != 0) {
             drawRuler(canvas);
         }
+        int logicalRow = -1;
+        String source = null;
+        int token = 0;
+        SyntaxHighlighter.Span[] tokens = null;
+        boolean syntax = highlighter != null && canvas.documentEnabled && canvas.color() && !canvas.disabled();
         for (int y = 0; y < visible.size(); y++) {
-            if (!(this instanceof RichTextViewer) || canvas.visible(y + origin, 0, width)) {
-                draw(canvas, y + origin, visible.get(y));
+            Span span = visible.get(y);
+            if ((syntax || this instanceof RichTextViewer) && !canvas.visible(y + origin, 0, width)) {
+                continue;
             }
+            if (syntax && logicalRow != span.row) {
+                logicalRow = span.row;
+                source = line(logicalRow);
+                tokens = complete(logicalRow) ? highlights(source) : null;
+                token = 0;
+            }
+            token = draw(canvas, y + origin, span, source, tokens, token);
         }
         if (statusVisible()) {
             canvas.strip(height - 1, 0, width, "bar", "").text(0, statusText());
@@ -770,18 +833,27 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         strip.text(0, gutter, marks.toString());
     }
 
-    private void draw(Canvas canvas, int y, Span span) {
+    private int draw(Canvas canvas, int y, Span span, String source,
+                     SyntaxHighlighter.Span[] tokens, int token) {
         if (gutter > 0 && (!wrap || span.start == 0)) {
             String number = Long.toString(firstLine() + span.row + 1);
             canvas.text(y, gutter - 1 - number.length(), number);
         }
         RichTextViewer rich = this instanceof RichTextViewer viewer ? viewer : null;
-        String text = rich == null ? line(span.row) : rich.source().text();
+        String text = source;
+        if (rich != null) {
+            text = rich.source().text();
+        } else if (text == null) {
+            text = line(span.row);
+        }
         int base = rich == null ? 0 : rich.absolute(span.row, 0);
         int x = gutter - left + (wrap ? 0 : span.offset);
         int logical = span.offset;
         java.util.regex.Matcher matcher = Cells.clusters(text).region(base + span.start, base + span.end);
         while (matcher.find() && x < width) {
+            while (tokens != null && token < tokens.length && tokens[token].end() <= matcher.start()) {
+                token++;
+            }
             int size = cells(text, matcher.start(), matcher.end(), logical);
             if (x >= gutter && x + size > width && size > columns()) {
                 String glyph = text.charAt(matcher.start()) == '\t' ? " " : "?";
@@ -795,7 +867,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
                 }
             } else if (x >= gutter && x + size <= width) {
                 String glyph = text.charAt(matcher.start()) == '\t' ? " ".repeat(size) : matcher.group();
-                if (glyph.length() > 4096 && this instanceof RichTextViewer) {
+                if (glyph.length() > 4096) {
                     glyph = "?";
                 }
                 if (selectedAt(span.row, matcher.start() - base)) {
@@ -803,6 +875,8 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
                 } else {
                     if (rich != null) {
                         rich.drawGlyph(canvas, y, x, size, span.row, matcher.start() - base, glyph);
+                    } else if (tokens != null && token < tokens.length && tokens[token].start() <= matcher.start()) {
+                        canvas.display(y, x, size, tokens[token].kind().role).text(0, glyph);
                     } else {
                         canvas.text(y, x, size, glyph);
                     }
@@ -824,6 +898,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
                 canvas.caret(y, x);
             }
         }
+        return token;
     }
 
     private boolean selectedAt(int index, int offset) {
@@ -1148,6 +1223,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
         events.delivery().check();
         if (!closed) {
             closed = true;
+            highlighter = null;
             visible = List.of();
             dispose();
             events.detach();

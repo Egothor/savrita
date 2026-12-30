@@ -148,6 +148,20 @@ public final class DocumentEditor extends DocumentSurface {
     }
 
     /**
+     * Sets the optional line-local presentation strategy. The default is plain.
+     * A change of identity requests repaint without changing navigation,
+     * source data or observer state. Closed views ignore the request.
+     *
+     * @param highlighter prompt, pure UI callback for complete visible logical
+     *        lines before wrapping and tab expansion, or null for plain text.
+     *        Invalid results and runtime failures leave the line plain.
+     * @throws IllegalStateException for a call outside the owner thread
+     */
+    public void highlight(SyntaxHighlighter highlighter) {
+        setHighlighter(highlighter);
+    }
+
+    /**
      * Starts an untitled document with application limits.
      *
      * @param limits validated admission policy

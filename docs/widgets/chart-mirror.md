@@ -7,6 +7,7 @@ Compare imports and exports on a shared baseline. Each side spans 0–100%. The 
 ## Create the view
 
 ```java
+import org.egothor.savrita.ui.Observation;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.TextChart;
 
@@ -17,6 +18,22 @@ Node view = Node.leaf("rates", chart).size(7, 7, 0);
 ```
 
 Add the leaf to a [layout](../layout.md). The chart does not receive focus or handle input. Give its enclosing tree a focusable control such as a button. The example fixes the plot height at 7 rows. Use a positive weight to allocate surplus space when the surrounding layout permits it.
+
+## TextChart.Kind.MIRROR
+
+The gallery preview uses Modern Dark RGB. The configuration below applies to this kind.
+
+### Configuration
+
+| API | Initial value and runtime changes |
+| --- | --- |
+| `TextChart(Kind, int...)` | Required kind and 1–256 percentages, 0–100 inclusive. The kind is fixed. |
+| `values(int...)` | Replaces the first series with a copy. Invalid samples fail before mutation. |
+| `second(int...)` | Optional second series, absent until supplied. Same bounds as the first. |
+| `axes(String, String)`, `braille(boolean)` | Unsupported for this kind. |
+| `gaugeFormat(GaugeFormat)` | Reserved for the [stored gauge](gauge.md#stored-gauge). |
+
+Unsupported setters throw `IllegalStateException`. The [gallery](../gallery.md) uses the modern glyph profile. Use the direct chart inside a leaf, including in an annotated region. The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/TextChart.html#observeChart(java.util.function.Consumer)">TextChart.observeChart</a>.
 
 ## Read the display
 
@@ -47,6 +64,19 @@ The kind is fixed at construction. The second series is independent of the first
 Modern upper columns use eighths. The lower side uses whole and upper-half blocks, so its resolution is half a cell. Restricted profiles use whole cells with distinct shapes. Dense paired series share the same sampled indices. Both directions represent positive percentages. Use `chart.observeChart` to receive bounded series revisions without sample copies or paint notifications.
 
 ## States, listeners and transitions
+
+```java
+try (Observation.Subscription changes = chart.observeChart(event -> {
+    if (event instanceof TextChart.DataChanged data) {
+        System.out.println(data.series() + " " + data.from() + " " + data.to());
+    }
+})) {
+    chart.values(25, 50);
+    chart.values(25, 50);
+}
+```
+
+The first replacement prints one interval. The equal update is silent. The event also carries the target, cause, generation and old and new counts. Delivery runs on the owner after the copy, with no replay. Closing the subscription stops future delivery. Detachment retires it. Nested events queue behind the current fan-out and a failing listener leaves the others active.
 
 The two series share a baseline and retain independent sample counts. Stored percentages change through values. The event reports a bounded interval and counts. There is no point selection, paint event or sample array in the payload. Use second for series two.
 

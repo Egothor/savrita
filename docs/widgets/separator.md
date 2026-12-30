@@ -18,6 +18,15 @@ The factory has no arguments. The rule fills the full allocation on its first ro
 
 This is a noninteractive view. It takes no keyboard focus and consumes no pointer input. Allocate one row. The line is clipped to the available width. Use the leaf class to set the foreground and background, for example `.reading { color: #71edcd; background-color: #10243b }`. The default class is the node ID. Set a different class with `.style("surface", "reading")`.
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `separator()` | Plain rule with no caption. |
+| `separator(Rule, String)` | Choose the rule and title at construction. Replace the leaf to change them. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html#separator()">Controls.separator</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Use `Controls.separator(Controls.Rule.HEAVY, "Transfer monitor")` for a labeled rule. THIN, HEAVY and DASHED follow the active glyph catalogue. Pass an empty caption for a plain rule.

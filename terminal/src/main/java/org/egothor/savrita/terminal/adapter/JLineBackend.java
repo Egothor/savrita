@@ -259,6 +259,7 @@ public final class JLineBackend implements TerminalBackend {
         private final KeyDecoder decoder;
         private final boolean mouse;
         private Profile currentProfile;
+        private boolean clearOnResize;
         private boolean active;
         private Ink current = new Ink(-1, -1, 0);
 
@@ -324,6 +325,13 @@ public final class JLineBackend implements TerminalBackend {
             org.jline.terminal.Size size = terminal.getSize();
             try {
                 currentProfile = new Profile(size.getColumns() - 1, size.getRows(), ascii, palette, mouse);
+                if (clearOnResize) {
+                    // A narrower terminal can move old content into the reserved column.
+                    control(exit_attribute_mode);
+                    current = new Ink(-1, -1, 0);
+                    control(clear_screen);
+                    clearOnResize = false;
+                }
                 return currentProfile;
             } catch (IllegalArgumentException invalid) {
                 throw new IOException("Unsupported TTY dimensions", invalid);
@@ -443,6 +451,7 @@ public final class JLineBackend implements TerminalBackend {
                 }
                 signalled = false;
                 if (resized.getAndSet(false)) {
+                    clearOnResize = true;
                     return new Input(Key.RESIZE);
                 }
                 // Drain only the bounded batch already available, through one decoded event.

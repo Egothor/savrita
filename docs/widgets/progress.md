@@ -21,6 +21,15 @@ This is a noninteractive view. It takes no keyboard focus and consumes no pointe
 
 A supplier is evaluated when the visible row is painted. Return a bounded, non-null value promptly on the owner thread. A change to the value alone does not schedule a repaint. Use `root.invalidate()` after changing local state outside an input turn, or [subscribe to updates](../data/live.md).
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `progress(IntSupplier)` | Required model, default BLOCKS with the percentage first. |
+| `progress(IntSupplier, GaugeFormat)` | Supply a fixed format. Only the reading changes at paint. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html#progress(java.util.function.IntSupplier)">Controls.progress</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Modern layouts reserve the full numeric field across transitions from 9 to 10 to 100. The ten-cell track stays fixed. Observe the source model for progress changes. The view reads the supplier once per visible paint.

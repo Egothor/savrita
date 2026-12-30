@@ -18,13 +18,14 @@ Use `field.placeholder("Full name")` for the unfocused empty field. `field.textC
 
 ## Create the control
 
-Use the following code on the session owner thread.
+Create this control on the owner thread. Attach its leaf once and close the owning session when done.
 
 ```java
 import org.egothor.savrita.ui.*;
 
 TextField field = new TextField("Name", TextField.Kind.LINE);
 field.maxLength(16);
+Observation.Subscription edits = field.textChanges().observeText(change -> System.out.println(change.caret()));
 field.value("Operations");
 Node leaf = Node.leaf("entry", field).size(2, 2, 0);
 String text = field.value();
@@ -37,6 +38,20 @@ The equivalent factory is `Controls.input("Name")`, returning a `Controls.Field`
 Call `maxLength(int units)` on an individual field before binding it to a form. The default is 128 UTF-16 units. Choose 1 through 128. A supplementary character such as 🙂 takes two units. A combining sequence such as `e\u0301` also takes two units, even though Backspace removes the whole grapheme. Spaces count. A limit below the current length throws `IllegalArgumentException` and leaves the previous limit and value intact.
 
 The editor checks the whole insertion before changing text. A rejected keystroke or paste reports a validation rejection without a value change. An oversized `value(text)` throws `IllegalArgumentException`. Deleting a grapheme frees all its units. [Annotation validation](../annotations/reference.md) runs separately on the entered value.
+
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `TextField(label, kind)` or `Controls.input(label)` | Required nonblank label, 1–128 UTF-16 units. Mode fixed at construction. Single line, default for the one-argument constructor. |
+| `value(String), value()` | Empty at creation. String replacement places the caret at the end. Null input fails. |
+| `maxLength(int)` | 128 UTF-16 units. Use 1–128 before binding. An invalid limit or one below the current length raises IllegalArgumentException. |
+| `placeholder(String)` | Empty by default. Supply a nonblank public hint up to 128 units. Only visible when empty and unfocused in modern presentation. |
+| `labelWidth(int)` | Zero selects automatic alignment. Use 1–4096 cells for an override. Modern presentation caps the aligned width at half the allocation. Invalid widths raise IllegalArgumentException. |
+| `enabled(boolean)`, `readOnly(boolean)` | Initially true and false. Set independently. The field’s local focusability follows enabled. |
+| `validation(String)` | Initially null. Use a nonblank caption up to 128 units. A blank or oversized caption fails. Pass null to clear. |
+
+The modern roles are `.fieldLabel`, `.fieldValue`, `.fieldPlaceholder` and `.fieldError`. Do not store secrets in this editor. Use a [password field](password.md) for confidential input.
 
 ## Edit and navigate
 
@@ -51,10 +66,11 @@ Use `new TextField("Name")` for the default LINE mode. Enter passes to the enclo
 ## Validation on submission
 
 ```java
-var rules = new InputForm().field("entry", field, InputForm.required(6),
+InputForm rules = new InputForm().field("entry", field, InputForm.required(6),
         InputForm.template("AA-###"));
 field.value("AB-123");
 boolean valid = rules.validate(root);
+rules.close();
 ```
 
 Register the same ID as the attached leaf. Validation focuses the first invalid eligible field and skips disabled fields. The template matches the entire value. Each A accepts an ASCII letter and each # accepts a digit. Use the boolean result to decide whether to submit.
@@ -83,9 +99,35 @@ Set `validation("Required")` with a nonblank message of at most 128 UTF-16 units
 
     ![The required field displays a diagnostic and receives focus](../assets/screens/settings-validation.webp)
 
+## Generated form
+
+For a draft with Save, confirmation and Cancel, use the [record form processor](../annotations/forms.md). Add the imports at file scope and put the declaration inside your application class.
+
+```java
+import org.egothor.savrita.annotation.Form;
+import org.egothor.savrita.annotation.Input;
+
+@Form(title = "Settings")
+record Settings(@Input(label = "Name", max = 16, required = true) String name) {}
+```
+
+Keep the model holder in the application. Open the draft from a command with the live `root`. Confirmation replaces the saved record. Cancel leaves it unchanged.
+
+```java
+java.util.concurrent.atomic.AtomicReference<Settings> saved =
+        new java.util.concurrent.atomic.AtomicReference<>(new Settings("Operations"));
+Draft<Settings> draft = SettingsForm.open(root, saved.get(), saved::set);
+```
+
+The annotation limits validation after stripping. The direct `maxLength` limits every edit. [Defaults and declaration rules](../annotations/reference.md#record-component-controls).
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/TextField.html">TextField</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.Field.html">Controls.Field</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/InputForm.html">InputForm</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 A single line has a grapheme caret and horizontal viewport. Enter can defer to a default command. The field reports local enablement and read-only state separately from validation. Use the matching editor capability. A placeholder is passive.
+
+The first assignment reports `TextChange(source, target, previous, current, priorCaret, caret, priorTop, top, priorLeft, left, cause)`. The example prints the caret. Movement alone can notify. The confidential channel throws IllegalStateException. Text delivery precedes any resulting `Validation(target, invalid, rejected, cause)`. A refused edit reports rejection without changing the value. `Access(target, enabled, readOnly, cause)` reports local flags only. Close `edits` early with `edits.close()` or let detachment retire it.
 
 **Registration** `TextChanges.observeText`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`. See the exact signatures, event fields and Java examples in [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

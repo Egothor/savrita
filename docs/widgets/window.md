@@ -1,5 +1,7 @@
 # Windows and modal dialogs
 
+For a bounded test, see [scoped input](../automation.md#send-scoped-input) and the [Counter scenario](../automation.md#reproduce-a-counter-failure).
+
 Use `Window.onDismiss(Runnable)` to defer user dismissal until the application decides whether to [save or discard a document](../document-files.md). Call `window.close()` after the decision. Direct closure bypasses this callback.
 
 Use a modeless window for an inspector that operators can revisit while browsing. Use a modal dialog when they must decide whether to proceed. Both belong to the same `Root` and share the terminal, theme and session thread. Each has an independent view tree and local focus.
@@ -89,11 +91,43 @@ java -cp 'build/install/handover/lib/*' demo.Inspector
 
 Use each opening example with a separate tree. Invalid content or geometry raises `IllegalArgumentException`. Exceeding the tree limit or opening a modeless window under a modal raises `IllegalStateException`. A higher modal also blocks changes to lower handles, including closure. Dismiss the top dialog first. Closing the root releases the remaining trees.
 
+## Open an action window
+
+Use the [generated WindowCounter](../annotations/actions.md) for a declared region. The processor calls `WindowCounterWindow.open(root, owner)`. To choose content dynamically, open a fresh vertical split on the same live root with an explicit registry.
+
+```java
+WindowOptions options = new WindowOptions("Editor", "", new Rect(2, 1, 30, 8),
+        "name", false, 1, 1, 65536, 65536, true, true, true,
+        "actions", Controls.Orientation.HORIZONTAL);
+Root.Window editor = ActionSet.empty().open(root,
+        Node.rows("editor", Node.leaf("name", Controls.input("Name"))), options);
+editor.close();
+```
+
+| WindowOptions record accessors | Corresponding @Window member and default |
+| --- | --- |
+| `title()`, `bounds()` | Required nonblank title up to 128 UTF-16 units and positive width and height in cells. Zero-based x and y default to 2 and 1. |
+| `footer()`, `focus()` | Both default to empty strings. The empty focus chooses the first eligible target. |
+| `modal()` | False. Use true to block lower layers. |
+| `minWidth()`, `minHeight()`, `maxWidth()`, `maxHeight()` | Inclusive limits. Both minima default to 1 and both maxima to 65,536. |
+| `movable()`, `resizable()`, `zoomable()` | Each defaults to true. |
+| `bar()`, `barOrientation()` | Defaults to `actions`, `HORIZONTAL`. Reserve the bar ID and its `-gap` suffix. A vertical bar also uses `-row` and sits to the right. |
+
+Use `root.observeCommands(Consumer<Observation.Activation>)` for a routed window action. Its target, surface, commandId, result and cause distinguish completion, denial and failure. Direct invocation outside root routing is silent. Close the returned subscription on the owner thread or leave it with the root. The [action bar](actions.md#contextual-help) has separate selection and activation channels.
+
+Supply every record component in direct code. The opener validates the settings and transfers the tree. A nonempty button placement list requires vertical split content. The registry supplies window-local shortcuts, default button, optional status and context menu. A failed configuration after attachment closes the new window. Use [modal helpers](dialogs.md) for ordinary prompts.
+
+<a href="../../javadoc/core/org/egothor/savrita/ui/ActionSet.html#open(org.egothor.savrita.ui.Root,org.egothor.savrita.ui.Node,org.egothor.savrita.ui.WindowOptions)">ActionSet.open</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Root.html#open(org.egothor.savrita.ui.Node,java.lang.String,org.egothor.savrita.layout.Rect,boolean)">Root.open</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Root.Window.html">Root.Window</a>
+
 ## Manage focus and actions
 
 Use `root.focus("note")` in the active tree. Use `root.focusBase("query")` to target the base explicitly. `root.focused()` reports active focus. `inspector.focused()` reports the inspector's retained local ID, or null if no focus remains or the handle is closed.
 
 Call `inspector.raise()` to bring the inspector forward with its local focus. `root.cycleWindows()` alternates between the base and modeless windows, rotating the current window to the back when returning to the base. A modal prevents cycling. F4 or Alt+W invokes window cycling when available.
+
+The active handle is available from `root.activeWindow()`, which returns an empty `Optional` on the base. Use the handle or scope identity to distinguish equal titles. A click on an exposed window raises it. Retiring a window removes it from the cycle immediately. Calling `raise()` on its old handle throws `IllegalStateException`. Alt+Y → Next or Previous follows creation order. An explicit F4 binding can override cycling, as described in [keyboard routing](../keyboard.md).
+
+Opening a [main heading](menu.md#main-heading-shortcuts) from a modeless window activates the base. Escape returns to the saved live handle. If that window closes while the menu is open, dismissal stays on the base. An equal title cannot stand in for the closed window.
 
 Share a `Command` between a button and `defaultButton(command)`. Enter invokes the default only after the focused control and enclosing handlers decline it. An unavailable command does nothing. Use `inspector.defaultButton(null)` to clear the default. For window-specific shortcuts, use [generated actions](../annotations/processor.md). The active window's commands take precedence over application bindings.
 
@@ -166,6 +200,12 @@ inspector.unzoom();
 | `focused()` | Retained local focus ID or null. |
 | `exposed()` | Visible cells at the last update, accounting for overlap. Zero before allocation or after closure. |
 | `zoomed()` | True while the open window follows the zoom area. |
+| `preferredBounds()`, `effectiveBounds()` | Normal request and last allocation. Before layout the effective rectangle is empty. |
+| `canZoom()`, `canClose()` | Whether the corresponding window operation is available. |
+| `actionBar(String id)` | Retrieve the named action bar in this window. |
+| `statusBar(StatusBar.Layout layout)` | Install the window's own [status layout](statusbar.md). |
+| `own(Observation.Subscription registration)` | Tie removal to this window's lifetime. |
+| `preview(Theme skin, Palette palette, GlyphSet symbols)` | Active modal only. Apply one temporary theme and output policy, capped by the real profile. Closing restores the previous policy. Nested preview requests raise `IllegalStateException`. |
 
 Configure and mutate windows on the root's owner thread. A closed or blocked handle rejects configuration with `IllegalStateException`. A full-allocation dialog has no independent rectangle for placement, limits or zoom. For a test, inspect `exposed()` after presentation using [automation](../automation.md).
 
@@ -227,6 +267,8 @@ Pointer zoom reports the rectangle change first when applicable, followed by one
 
 ## Use built-in dialogs
 
+Use [modal dialogs](dialogs.md) for the full input, callback and lifecycle contract.
+
 ```java
 root.message(new Rect(3, 5, 38, 6), "Report ready", false);
 ```
@@ -281,3 +323,42 @@ stateDiagram-v2
     Prompt --> Closed : choose Cancel / DialogOutcome CANCELLED
     Prompt --> Closed : dismiss or close / DialogOutcome DISMISSED
 ```
+
+## Arrange live windows
+
+Opt in with `window.managed(true)` on a bounded modeless window. The default is false.
+Both movement and resizing must be permitted. Full-allocation windows, modals and
+unmanaged windows stay outside the arrangement. A modal, popup, capture or active
+move/resize blocks the command. The owner thread must use a live root.
+
+| Operation | Requested geometry |
+| --- | --- |
+| `root.tile()` | One column per eligible window, back to front. Earlier columns receive the remainder, one cell each. |
+| `root.cascade()` | Each successive window starts one column and row farther in. All use the available width and height less the number of offsets. |
+| `window.preferredBounds()` | Normal request in absolute cells, including the saved normal rectangle during zoom. |
+| `window.effectiveBounds()` | Last allocation, empty before layout. Managed windows fit inside the current desktop on each layout. |
+
+The desktop is the viewport inside `zoomInsets`. Both commands return false for
+an empty set, unavailable viewport or a proposed rectangle outside the window
+limits or 65,536-cell area budget. A failed preflight leaves all requests intact.
+Otherwise the commands end zoom and use normal placement without changing
+activation, stacking or local focus. The renderer clips exposed cells and
+reconciles focus after layout. A smaller terminal can clip even the configured
+minimum. Growth restores the request unless the operator changes it.
+
+```java
+root.mnemonic('t', new Command("tile", "Tile", () -> true, root::tile));
+root.mnemonic('k', new Command("cascade", "Cascade", () -> true, root::cascade));
+```
+
+These bindings belong to the [counter example](workspace.md). Use Alt+W to switch,
+or click the exposed frame to raise a window. The existing title drag, resize
+corner and permitted keyboard operations still apply. `addGeometryListener`
+receives `Root.GeometryChange(window, before, after, zoomed)` synchronously for
+changed requests. Remove it with `removeGeometryListener`. `observeWindows`
+reports zoom transitions and activation. Fitting alone does not rewrite a normal
+request or generate a new geometry event.
+
+![Two tiled windows in the 80 by 24 RGB profile](../assets/presentation/gb4-tile.svg)
+
+![Same windows cascaded with the Sales window in front](../assets/presentation/gb4-cascade.svg)

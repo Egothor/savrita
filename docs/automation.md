@@ -30,6 +30,107 @@ try (var driver = new Automation(profile, null, new Handover().view(),
 
 A null profile, view or permission raises `NullPointerException`. Validate the arguments before transferring ownership. If initial presentation fails, the driver attempts cleanup and propagates the failure. Keep the driver in a try-with-resources block.
 
+## Select a live node
+
+Use the owner-thread driver with a `Root`, outside callbacks. `selectCurrent(String id)` pins the active tree, including the base when it owns input. `select(Root.Window window, String id)` pins a particular live window without raising it. Both return an opaque `Automation.Selector`. Keep it within this driver. A local ID is a nonblank string of 1–128 UTF-16 units. Use safe application identifiers. The driver reports fixed status names and flags without echoing IDs.
+
+A root rejects duplicate IDs within a tree at construction or replacement. Two windows may reuse an ID. The selector pins the attachment generation at lookup. A missing selection stays missing. Reacquire after replacement, removal, window closure or workspace restoration. For a durable application key, resolve the application's current window handle first. The [workspace](widgets/workspace.md) is optional. Never persist runtime identities.
+
+`inspect(Selector)` returns `Automation.State` with `status()`, `exists()`, `visible()`, `partial()`, `enabled()`, `focused()` and `eligible()`. It reads the presented layout and traversal without running a turn. Existence refers to the selected generation in the permitted scope. Visibility requires some exposed content. Partial exposure includes clipping or coverage. Enabled includes ancestry and presented control availability. Eligibility means READY, an exposed, enabled leaf in focus traversal. It does not guarantee a button route or command success.
+
+| Status | Meaning |
+| --- | --- |
+| READY | Eligible for a route check |
+| MISSING, RETIRED, REPLACED | Absent at lookup, removed, or a different generation now occupies the ID |
+| WRONG_SCOPE, BLOCKED | Another modeless scope owns input, or a modal, popup, window operation or exit prevents the request |
+| STALE | Pending presentation or changed route. Inspect again after a tick |
+| HIDDEN, COVERED | No projected content or all projected cells covered |
+| DISABLED, NONINTERACTIVE | Unavailable or outside supported traversal |
+
+Unresolved, blocked or stale inspections return false flags. A null argument raises `NullPointerException`. Invalid IDs, foreign selectors and foreign or retired window handles raise `IllegalArgumentException`. A closed driver, wrong thread, non-Root view or observer callback raises `IllegalStateException`.
+
+## Send scoped input
+
+`next(Selector)` sends one NEXT from the focused anchor. Inspect the destination separately. `activate(Selector)` sends one Space to a focused [button](widgets/button.md), preserving window default Enter behavior. `click(Selector)` requires mouse support and sends a primary press and release on a currently exposed button face. The driver checks actual hit precedence, including layers, frames, tracks and leaves. It refuses to focus a new button inside a scroll region where focus could move the viewport. Navigate explicitly first.
+
+Each action returns `Automation.Status`. SENT means dispatch completed. Verify the actual command effect in your model or a [typed command observation](listeners-commands.md). NOT_FOCUSED requires ordinary navigation. UNSUPPORTED indicates a missing route or profile capability. NO_HIT means no safe button cell. A pending pointer gesture blocks another action. No action selects another window, closes a modal for you, or retries a failed route. The pump advances resources and rechecks scope, generation, eligibility and the exact route before each event. A refused release cancels only the original capture. An accepted press may already have produced ordinary focus and press observations.
+
+### Reproduce a Counter failure
+
+The following methods run inside the canonical starter's `demo.CounterTest`. They use its existing JUnit assertions, generated application, model and imports. Run the test with the [starter build](getting-started.md#run-your-first-counter-test). The two profiles move the same button to different positions. A third run repeats the first profile. The test checks command identity, observed completions and the model at each validation, commit and cancellation boundary.
+
+```java
+@Test
+void repeatsSemanticScenarioAcrossProfiles() {
+    Screen.Profile wide = new Screen.Profile(80, 24, false, Palette.RGB, true);
+    Screen.Profile narrow = new Screen.Profile(56, 16, true, Palette.MONO, true);
+    List<String> expected = List.of("add", "add", "invalid", "commit", "cancel");
+    assertEquals(expected, scenario(wide));
+    assertEquals(expected, scenario(narrow));
+    assertEquals(expected, scenario(wide));
+}
+
+private List<String> scenario(Screen.Profile profile) {
+    Counter counter = new Counter();
+    List<String> events = new ArrayList<>();
+    try (Application app = CounterApplication.create(counter);
+         Automation ui = new Automation(profile, app.root())) {
+        Command add = app.actions().command("add");
+        app.root().own(app.root().observeCommands(event -> {
+            if (event.commandId().equals("add") && event.result() == Observation.Result.COMPLETED) {
+                events.add(event.commandId());
+            }
+        }));
+        Automation.Selector button = ui.selectCurrent("button");
+        assertTrue(ui.inspect(button).focused(), "button focus");
+        assertEquals(Automation.Status.SENT, ui.activate(button));
+        assertEquals(1, counter.count());
+        assertEquals(1, counter.completed());
+        ui.resize(profile.columns() - 4, profile.rows() - 2);
+        app.root().activeWindow().orElseThrow().place(new Rect(profile.columns() / 3, 3, 20, 5));
+        ui.tick();
+        assertTrue(ui.inspect(button).visible(), "button after resize");
+        assertEquals(Automation.Status.SENT, ui.click(button));
+        assertSame(add, app.actions().command("add"));
+        assertEquals(2, counter.count());
+        assertEquals(2, counter.completed());
+
+        ui.send(FunctionKey.F9.input());
+        Automation.Selector name = ui.selectCurrent("name");
+        assertEquals(Automation.Status.WRONG_SCOPE, ui.click(button));
+        assertTrue(ui.inspect(name).focused(), "name focus");
+        assertEquals(Automation.Status.SENT, ui.next(name));
+        assertFalse(ui.inspect(name).focused(), "next field");
+        ui.send(new Screen.Input(Screen.Key.PREVIOUS));
+        assertTrue(ui.inspect(name).focused(), "previous field");
+        ui.send(new Screen.Input(Screen.Key.HOME));
+        ui.send(new Screen.Input(Screen.Key.DELETE));
+        ui.send(FunctionKey.F8.input());
+        assertTrue(ui.inspect(name).focused(), "validation retains focus");
+        assertEquals("A", counter.name(), "validation preserves model");
+        events.add("invalid");
+        ui.send(new Screen.Input(Screen.Key.TEXT, "Books"));
+        ui.send(FunctionKey.F8.input());
+        ui.send(new Screen.Input(Screen.Key.ENTER));
+        assertEquals("Books", counter.name(), "commit");
+        events.add("commit");
+        ui.send(FunctionKey.F9.input());
+        Automation.Selector draft = ui.selectCurrent("name");
+        assertTrue(ui.inspect(draft).focused());
+        ui.send(new Screen.Input(Screen.Key.TEXT, "X"));
+        ui.send(new Screen.Input(Screen.Key.ESCAPE));
+        assertEquals("Books", counter.name(), "cancel");
+        assertTrue(ui.inspect(button).focused());
+        assertEquals(Automation.Status.RETIRED, ui.inspect(draft).status());
+        assertTrue(ui.settle(0), "local session did not settle");
+        events.add("cancel");
+        return List.copyOf(events);
+    }
+}
+```
+
+For a bug report, give the candidate version, initial profile, resize, safe window and node aliases, ordered steps, first differing status or flag and expected model effect. For example, report step 2 after resizing 56 × 16 to 52 × 14 in ASCII MONO with mouse, button expected SENT and count 2, actual NO_HIT and count 1. Include only synthetic fixtures. A keyboard action takes one turn and a click takes at most two. Bound the script itself and use `settle(0)` for a single poll or a timeout up to 10,000 ms for data work. A false result means timeout or interruption. Use the existing capture policy for synthetic SVGs. A [password](widgets/password.md) is masked but its length can be visible. Clear caller-owned arrays after `sendSecret`. Selection exposes no text, model values, clipboard or secret readback. The external adapter keeps its existing narrower interface. Headless results establish synthetic input behavior. Check terminal decoding and physical behavior separately.
+
 ## Exercise a form without a TTY
 
 Use the [handover application](handover.md). Save this companion as `src/main/java/demo/HandoverCheck.java`. It checks validation, cancellation, confirmation and resize behavior. A failure throws an assertion error and produces a nonzero process exit.

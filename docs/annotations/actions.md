@@ -93,6 +93,8 @@ Add `@Place(group = "recent", order = 0)` to an existing action's placement list
 
 For a standard desktop, pass the registry to `Application.desktop(name, description, actions, ThemeCatalogue.builtIns(), text)`. The status row displays the theme and additional `StatusBar.Text` items on the left. Its right side contains the declared shortcuts followed by F2 Exit. The shell binds the shortcuts and preserves the existing Exit policy. Access the shared commands through `app.actions()`. A window can reuse a shortcut assigned by the desktop because its local actions take priority.
 
+For a desktop, use `label = "Cou~nt"` on the root `@MenuGroup` with ID `count`. The generated factory resolves `resource` before selecting the marked letter. A Czech caption such as `~Počítání` assigns Alt+P to the same group. The processor rejects duplicate letters, reserved aliases and shortcuts on context or child groups. The [Counter example](../getting-started.md#declare-the-desktop) also declares Reset with Alt+E. Recompile the owner to regenerate the companion.
+
 ## Understand keyboard routing
 
 A focused control can consume Enter before a window's default command. A default button also appears in the action bar. Escape invokes the cancel action when one is declared. Without one, the window can use its ordinary dismissal behavior.
@@ -109,6 +111,8 @@ A focused control can consume Enter before a window's default command. A default
 | F8 | Alt+A | Assignable |
 | F9 | Alt+C | Assignable, subject to context routing |
 | F10 | Alt+D | Assignable |
+
+The generated factory constructs the declared action set before applying `UiOptions` via `withOverrides`. This preserves the default keys for [runtime reset](../commands.md#change-bindings-in-a-running-application). Use the same `Application.rebind` call as in direct Java. Recompile annotated owners with the matching processor to retain defaults across startup overrides.
 
 The processor rejects duplicate IDs and assigned mnemonics within one owner. It checks group links, cycles, reserved system IDs, repeated positions and duplicate default or cancel roles. At runtime, shortcut overrides can introduce conflicts. Use `UiOptions` to replace a binding or assign `FunctionKey.NONE` to remove it. Pass the same options to the window factory so the displayed labels and shortcuts agree.
 

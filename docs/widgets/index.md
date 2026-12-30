@@ -10,7 +10,9 @@ See [listeners and capabilities](../listeners.md#event-catalogue) for shared int
 
 ### Commands and windows
 
-[Button](button.md) · [Action bar](actions.md) · [Menu](menu.md) · [Status bar](statusbar.md) · [Windows and modal dialogs](window.md)
+[Application shells](../applications.md) · [Desktop workspace](../workspace.md)
+
+[Button](button.md) · [Action bar](actions.md) · [Menu](menu.md) · [Status bar](statusbar.md) · [Status reading](status.md) · [Command palette](../commands.md#discovery-and-activation) · [Forms](../forms.md) · [Typed drafts](../forms.md#typed-draft) · [Generated record forms](../annotations/forms.md) · [Windows](window.md) · [Modal dialogs](dialogs.md) · [Preferences](preferences.md)
 
 ### Text and form fields
 
@@ -20,11 +22,17 @@ See [listeners and capabilities](../listeners.md#event-catalogue) for shared int
 
 [Editable text table](table.md) · [Local tree](tree.md) · [File picker](file.md) · [File selection status](selection.md) · [Virtual list](virtual-list.md) · [Virtual table](virtual-table.md) · [Virtual tree](virtual-tree.md)
 
+### Layouts and drawing
+
+[Rows](rows.md) · [Columns](columns.md) · [Flow](flow.md) · [Grid](grid.md) · [Dock](dock.md) · [Group](group.md) · [Stack](stack.md) · [Canvas layout](canvas.md) · [Custom View and drawing canvas](custom-view.md) · [Surface](surface.md)
+
 ### Navigation
 
-[Scroll bar](scroll-bar.md) · [Horizontal scrolling](horizontal.md) · [Vertical scrolling](scroll-vertical.md) · [Tabs](tabs.md)
+[Scroll bar](scroll-bar.md) · [Horizontal scrolling](horizontal.md) · [Vertical scrolling](scroll-vertical.md) · [Tabs](tabs.md) · [SplitPane](split-pane.md) · [Workspace layout](workspace.md)
 
-### Charts and gauges
+### TextChart and percentage gauges
+
+`TextChart` stores a series or a gauge reading. Choose a plot by its kind. `LineGauge` and `Controls.progress` read a live supplier.
 
 [Dual trend](chart-trend.md) · [Horizontal bar chart](chart-bars.md) · [Line chart](chart-line.md) · [Scatter chart](chart-scatter.md) · [Column chart](chart-columns.md) · [Mirrored columns](chart-mirror.md) · [Sparkline](spark.md) · [Percentage gauges](gauge.md) · [Progress indicator](progress.md)
 
@@ -33,6 +41,10 @@ See [listeners and capabilities](../listeners.md#event-catalogue) for shared int
 [Label](label.md) · [Plain text](text.md) · [Labelled value](value.md) · [Paragraph](paragraph.md) · [Syntax highlighting](syntax.md) · [Error display](error.md) · [Busy indicator](busy.md) · [Spinner](spinner.md) · [Wave text](wave.md) · [Logo](logo.md) · [Separator](separator.md)
 
 [Widget styles](styling.md) cover the theme grammar, selectors and shared defaults.
+
+### Document views
+
+[DocumentEditor](../documents.md#editing) · [DocumentViewer](../document-viewer.md) · [File dialogs](../document-files.md) · [RichTextViewer](../rich-text.md) · [HelpBrowser](../help-browser.md) · [Markdown preview](../markdown.md)
 
 ## Build a view tree
 

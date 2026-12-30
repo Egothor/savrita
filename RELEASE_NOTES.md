@@ -1,4 +1,31 @@
-# Savrita 0.9.3
+# Savrita 0.9.4
+
+Java 25 · Linux terminal adapter · BSD 3-Clause License
+
+## Changes since 0.9.3
+
+- [Navigation and commands](docs/commands.md) support localized menu headings, keyboard fallback and validated runtime key changes. Conflicting assignments leave the current bindings in effect.
+- [Preferences](docs/widgets/preferences.md) save selected settings to an application-authorized file. Language changes take effect on restart. [Workspace layouts](docs/widgets/workspace.md) separately restore modeless windows, tabs and split preferences. Tile and cascade use the current desktop size.
+- [Document highlighting](docs/widgets/syntax.md) adds optional line-local presentation. [Semantic automation](docs/automation.md) uses scoped selectors tied to live attachments.
+- The [starter](docs/getting-started.md) demonstrates generated and direct clients. The [widget reference](docs/widgets/index.md) covers construction, interactions and observations.
+
+## Migration and distribution
+
+Use matching `org.egothor` artifacts at 0.9.4. The JDK-only `savrita-core` supports direct applications. Add `savrita-terminal` for JLine terminal operation. Select `savrita-processor` explicitly on the compiler path for generation and rebuild companions from clean sources. See [processor setup](docs/annotations/processor.md) and [migration](docs/api.md#moving-from-093).
+
+Update six-component `ActionSet.Group` record patterns and escape literal tildes in menu captions as `~~`. Read effective bindings from `app.actions()` after a change. Reacquire window handles and selectors after reopening.
+
+Use the local candidate repository until Maven Central availability is confirmed. The [Designer](docs/designer.md) ZIP includes its own runtime, launcher, sample, license and [notices](THIRD_PARTY_NOTICES.md).
+
+## Operational limits
+
+Use an attached UTF-8 Linux terminal. Key sequences, pointer support, colors and glyph coverage depend on the terminal and font. Inline output requires exclusive ownership and normal scrolling margins. Use plain output for redirection.
+
+Choose dedicated trusted paths. Coordinate external writers and reconcile uncertain saves. [Document saves](docs/document-files.md) check the target before atomic replacement. A later edit remains dirty after an older snapshot is saved. Clipboard export requires explicit authorization.
+
+## Previous releases
+
+### Savrita 0.9.3
 
 Java 25 · Linux terminal adapter · BSD 3-Clause License
 
@@ -22,8 +49,6 @@ The local candidate uses org.egothor coordinates savrita-core, savrita-terminal 
 Use an attached UTF-8 Linux terminal. Inline output requires exclusive ownership and normal scrolling margins. Select plain output explicitly for redirection. Terminal reflow, glyph coverage and color support depend on the emulator and font.
 
 [Document saves](docs/document-files.md) check the target version before atomic replacement. These are separate operations, not an atomic compare-and-swap. Coordinate independent external writers. Uncertain outcomes require reconciliation. A later edit remains dirty after an older snapshot is saved.
-
-## Previous release
 
 ### Savrita 0.9.2
 

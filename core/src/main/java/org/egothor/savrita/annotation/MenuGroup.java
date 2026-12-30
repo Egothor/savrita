@@ -73,7 +73,9 @@ public @interface MenuGroup {
     /**
      * Supplies the fallback heading.
      *
-     * @return nonblank caption of at most 128 UTF-16 units
+     * @return nonblank caption of at most 128 UTF-16 units. In a main group,
+     *         prefix an eligible ASCII letter with {@code ~} to mark the shortcut.
+     *         Use {@code ~~} for a literal tilde.
      */
     String label();
 
@@ -90,6 +92,15 @@ public @interface MenuGroup {
      * @return unique nonnegative sibling position
      */
     int order();
+
+    /**
+     * Opens this main group at its first entry. The letter is independent of
+     * the translated caption. Function key aliases and system gestures are reserved.
+     *
+     * @return unique lowercase ASCII Alt letter present in the caption, or zero
+     *         to use its marker if present. A marker must agree with an explicit letter.
+     */
+    char mnemonic() default '\0';
 
     /**
      * Links a submenu to a command placed exactly once in the menu tree.

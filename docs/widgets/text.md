@@ -20,6 +20,15 @@ This is a noninteractive view. It takes no keyboard focus and consumes no pointe
 
 A supplier is evaluated when the visible row is painted. Return a bounded, non-null value promptly on the owner thread. A change to the value alone does not schedule a repaint. Use `root.invalidate()` after changing local state outside an input turn, or [subscribe to updates](../data/live.md).
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `text(Supplier<String>)` | Required model. Overflow clips without a marker. |
+| `text(Supplier<String>, boolean)` | Set ellipsis at construction. The model stays live. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html#text(java.util.function.Supplier)">Controls.text</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Use `Controls.text(() -> reading, true)` to reserve a truncation marker when the line overflows. `Controls.status(Controls.Status.STALE, () -> "Capacity")` shows the state in text and as a symbol. Other states are OK, WARNING, ERROR, INFO, IDLE and UNKNOWN.

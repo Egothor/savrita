@@ -6,7 +6,7 @@ Use inline output for a command that already owns its workflow, such as a file c
 
 ## Run the example
 
-Start with [Getting Started, Path A](getting-started.md#path-a-inline-progress-for-an-existing-cli). Save its two Java files and one build configuration in a directory named `inline`. Set `REPO` to the local **0.9.3** candidate repository. The example runs on JDK 25 and uses the ordinary core and terminal dependencies.
+Start with [Getting Started, Path A](getting-started.md#path-a-inline-progress-for-an-existing-cli). Save its two Java files and one build configuration in a directory named `inline`. For a local **0.9.4** candidate set `REPO` to its repository. For Maven Central follow the repository instructions in Getting Started and omit the local repository arguments below. The example runs on JDK 25 and uses the ordinary core and terminal dependencies.
 
 === "Gradle"
 

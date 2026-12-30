@@ -7,6 +7,21 @@ search:
 
 A record annotated with `@Form` defines a draft window. The processor generates an `open` method that constructs the controls, initializes them from the current record and connects Save to validation and confirmation. The application supplies the callback that accepts the new record.
 
+See <a href="../../javadoc/core/org/egothor/savrita/annotation/Form.html">Form</a>, <a href="../../javadoc/core/org/egothor/savrita/annotation/Input.html">Input</a> and <a href="../../javadoc/core/org/egothor/savrita/ui/Draft.html">Draft</a> for the declaration and resulting runtime handle. The generated editor is modeless. The confirmation is modal. The [direct draft](../forms.md#typed-draft) uses the same runtime validation and cancellation path.
+
+## Configuration
+
+| Declaration or factory | Required values and defaults |
+| --- | --- |
+| `@Form` | Accessible non-generic record with 1–128 components. Required nonblank title up to 128 UTF-16 units. Width defaults to 54 cells (12–256), height to 18 rows (5–256). |
+| `@Input` on String | Label defaults to the component name. Required and trim default to false. Max defaults to 128 UTF-16 units (1–128). Empty template disables pattern checking. A supplied pattern uses 1–112 printable ASCII characters. |
+| `@Memo`, `@Check`, `@Range` | Memo defaults to three rows (1–128). Boolean defaults to a checkbox. An int requires inclusive min and max with min ≤ max. Spinner is the default, with slider available. |
+| `@Choice` | Default COMBO, maximum one, empty source and inputs. A set of enum values requires LIST and a maximum within the available options (1–256). Supply string options by source or component ID. |
+| `@Page`, `@Group`, `@ReadOnly`, `@EnabledBy`, `@VisibleBy`, `@Validate` | Optional structure and checks. Unnamed components use the general page. Conditions name a component or predicate. A record validator returns field errors before confirmation. |
+| `BudgetForm.open(root, current, apply)` | Required live owner, current record and commit consumer. Overloads add a choices map and then UiOptions. The short form uses an empty map and UiOptions.DEFAULT. |
+
+Declarations are fixed at compilation. The processor rejects invalid types, limits and dependencies. A new draft initializes from the current record. The owner edits the draft at runtime. Failed validation keeps it open and only confirmation calls the consumer. See [control defaults and legal combinations](reference.md#generated-record-forms) and [draft behavior](../forms.md#typed-draft).
+
 ## Edit a report limit
 
 Save this example as `src/main/java/demo/ReportDemo.java` in the [configured application](processor.md). The nested record is named `Budget`, so the generated class is `demo.BudgetForm`.

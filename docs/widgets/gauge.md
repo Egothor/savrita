@@ -61,6 +61,17 @@ See [progress indicator](progress.md) for update and layout details.
 
 ## Stored gauge
 
+### TextChart.Kind.GAUGE
+
+Use <a href="../../javadoc/core/org/egothor/savrita/ui/TextChart.html#gaugeFormat(org.egothor.savrita.ui.GaugeFormat)">TextChart.gaugeFormat</a> for the fixed GAUGE kind. The root owns the leaf. The view takes no keyboard or pointer input. Its format changes on the owner thread.
+
+| Setting | Default | Runtime |
+| --- | --- | --- |
+| `values(int...)` | One required percentage | Replaces the reading |
+| `gaugeFormat(GaugeFormat)` | BEFORE and BLOCKS | Replaces the format |
+| `axes`, `braille`, `second` | Unavailable | IllegalStateException |
+
+
 ![Stored percentage and a bar spanning the rest of the row](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-stored }
 
 ```java
@@ -85,7 +96,23 @@ stored.gaugeFormat(new GaugeFormat(GaugeFormat.AFTER_BRACKETS, GaugeFormat.Style
 
 Construction and `values` reject an invalid sample count or percentage with `IllegalArgumentException`. A null array raises `NullPointerException`. A gauge supports one series without axes.
 
+The subscription reports target, cause and previous and current values or formats. Equal settings are silent. Delivery has no replay. Nested changes queue and failures leave other observers active. Close on the owner or let detachment retire the subscription.
+
+```java
+try (Observation.Subscription changes = stored.observeChart(event -> {
+    if (event instanceof TextChart.ValueChanged value) {
+        System.out.println(value.current());
+    }
+})) {
+    stored.values(80);
+}
+```
+
+This prints 80 once.
+
 ## Line gauge
+
+The two <a href="../../javadoc/core/org/egothor/savrita/ui/LineGauge.html">LineGauge</a> constructors require an IntSupplier. The optional fixed format replaces the default line style. Use the same leaf ownership as the stored gauge. The live gauge has no input or semantic event.
 
 ![Live percentage followed by a heavy line and a thin track](../assets/screens/parts/gauge-first.webp){ .sv-gauge-row .sv-gauge-live }
 

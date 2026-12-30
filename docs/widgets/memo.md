@@ -18,18 +18,33 @@ Use `field.textChanges().observeText(listener)` to observe text, caret and viewp
 
 ## Create the control
 
-Use the following code on the session owner thread.
+Create this control on the owner thread. Attach its leaf once and close the owning session when done.
 
 ```java
 import org.egothor.savrita.ui.*;
 
 TextField field = new TextField("Notes", TextField.Kind.MULTILINE);
+Observation.Subscription edits = field.textChanges().observeText(change -> System.out.println(change.caret()));
 field.value("First line\nSecond line\nThird line\nFourth line\nLast line");
 Node leaf = Node.leaf("entry", field).size(6, 6, 0);
 String text = field.value();
 ```
 
 The equivalent factory is `Controls.multiline("Notes")`, returning a `Controls.Field`. Use a nonblank caption up to 128 UTF-16 units. The field starts empty, enabled and editable. `value(text)` replaces the contents and puts the caret at the end. `value()` returns the original string.
+
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `TextField(label, kind)` or `Controls.multiline(label)` | Required nonblank label, 1–128 UTF-16 units. Mode fixed at construction. Multiline, LF counts as one unit. |
+| `value(String), value()` | Empty at creation. String replacement places the caret at the end. Null input fails. |
+| `maxLength(int)` | 128 UTF-16 units. Use 1–128 before binding. An invalid limit or one below the current length raises IllegalArgumentException. |
+| `placeholder(String)` | Empty by default. Supply a nonblank public hint up to 128 units. Only visible when empty and unfocused in modern presentation. |
+| `labelWidth(int)` | Zero selects automatic alignment. Use 1–4096 cells for an override. Modern presentation caps the aligned width at half the allocation. Invalid widths raise IllegalArgumentException. |
+| `enabled(boolean)`, `readOnly(boolean)` | Initially true and false. Set independently. The field’s local focusability follows enabled. |
+| `validation(String)` | Initially null. Use a nonblank caption up to 128 units. A blank or oversized caption fails. Pass null to clear. |
+
+The modern roles are `.fieldLabel`, `.fieldValue`, `.fieldPlaceholder` and `.fieldError`. Do not store secrets in this editor. Use a [password field](password.md) for confidential input.
 
 ## Edit and navigate
 
@@ -46,8 +61,9 @@ The editor reserves a bottom row and a right column for tracks when space permit
 ## Validate notes
 
 ```java
-var rules = new InputForm().field("entry", field, InputForm.required(128));
+InputForm rules = new InputForm().field("entry", field, InputForm.required(128));
 boolean valid = rules.validate(root);
+rules.close();
 ```
 
 Use the attached leaf ID. The rule rejects blank text and measures the stripped value. On failure the first invalid eligible field receives focus. Disabled fields are skipped. The editor checks its configured capacity against the original text, including line feeds.
@@ -60,9 +76,35 @@ Set `validation("Required")` with a nonblank message of at most 128 UTF-16 units
 
 [Compare settings and rendered states](states.md).
 
+## Generated form
+
+For a draft with Save, confirmation and Cancel, use the [record form processor](../annotations/forms.md). Add the imports at file scope and put the declaration inside your application class.
+
+```java
+import org.egothor.savrita.annotation.Form;
+import org.egothor.savrita.annotation.Memo;
+
+@Form(title = "Settings")
+record Settings(@Memo(label = "Notes", rows = 5) String notes) {}
+```
+
+Keep the model holder in the application. Open the draft from a command with the live `root`. Confirmation replaces the saved record. Cancel leaves it unchanged.
+
+```java
+java.util.concurrent.atomic.AtomicReference<Settings> saved =
+        new java.util.concurrent.atomic.AtomicReference<>(new Settings("First line"));
+Draft<Settings> draft = SettingsForm.open(root, saved.get(), saved::set);
+```
+
+[Defaults and declaration rules](../annotations/reference.md#record-component-controls).
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/TextField.html">TextField</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.Field.html">Controls.Field</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/InputForm.html">InputForm</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 Line breaks, caret movement, horizontal and vertical reveal update one shared editor snapshot. Enter inserts a line break when allowed. The field reports local enablement and read-only state separately from validation. Use the matching editor capability. A placeholder is passive.
+
+The first assignment reports `TextChange(source, target, previous, current, priorCaret, caret, priorTop, top, priorLeft, left, cause)`. The example prints the caret. Movement alone can notify. The confidential channel throws IllegalStateException. Text delivery precedes any resulting `Validation(target, invalid, rejected, cause)`. A refused edit reports rejection without changing the value. `Access(target, enabled, readOnly, cause)` reports local flags only. Close `edits` early with `edits.close()` or let detachment retire it.
 
 **Registration** `TextChanges.observeText`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`. See the exact signatures, event fields and Java examples in [Ordinary text, confidential edits and validation](../listeners-fields.md#ordinary-text-confidential-edits-and-validation), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

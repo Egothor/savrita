@@ -18,13 +18,15 @@ Modern lists show the group label once. `observeSelection` reports immutable add
 
 ## Create the control
 
-Use the following code on the session owner thread.
+Create this control on the owner thread. Attach its leaf once and close the owning session when done.
 
 ```java
 import org.egothor.savrita.ui.*;
 
-var options = java.util.List.of("Daily", "Weekly", "Monthly");
+java.util.List<String> options = java.util.List.of("Daily", "Weekly", "Monthly");
 Controls.Choice period = Controls.list("Reports", options, 3);
+Observation.Subscription choices = period.observeSelection(change ->
+        System.out.println(change.kind()));
 period.selected(java.util.Set.of(0, 2));
 Node leaf = Node.leaf("reports", period).size(3, 3, 0);
 ```
@@ -34,6 +36,33 @@ The equivalent constructor is `new ChoiceField("Reports", options, ChoiceField.K
 With maximum one, navigation commits immediately. With a higher maximum, navigation changes only the highlight. Press Enter or Space or click a row to toggle it. At capacity, remove a selection before adding another. For example, with maximum two and the example selection, unmark Daily before selecting Weekly.
 
 Use `period.selected(indices)` to replace the entire selection. The indices must be valid and within the limit. An empty set clears it. This operation preserves the highlight. Use `period.select(1)` to replace the selection with Weekly and move the highlight. `period.value()` returns the first selected caption in selection order or an empty string when unselected, except for a retained caption after refresh. Use `selected()` for the full set. List mode rejects `loadText`.
+
+### Single selection
+
+Use the same options and a different leaf instead of the earlier list.
+
+```java
+Controls.Choice single = Controls.list("Reports", options, 1);
+Node one = Node.leaf("one", single).size(3, 3, 0);
+```
+
+Press Down once. Weekly becomes the only committed choice. `single.committedIndex()` returns 1.
+
+![Single-selection list with Weekly selected, Modern Dark RGB](../assets/presentation/gb7-single-list.svg)
+
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `ChoiceField(label, options, Kind.LIST, maximum)` | Caption and copied, unique options are required. Blank or overlong captions, duplicates and invalid limits raise IllegalArgumentException. Null arguments fail. |
+| `index()`, `highlight()` | Zero-based position and caption. Start at the first option. `select(int)` commits one option and closes a preview. |
+| `selected()`, `committedOptions()` | Immutable sets of indices and captions. Initially empty. `selected(Set<Integer>)` accepts up to the configured maximum, otherwise throws IllegalArgumentException. |
+| `enabled(boolean)` | True by default. False removes local focus eligibility. Use the parent node for inherited availability. |
+| `refreshOn(inputs, source)`, `refresh()` | Off by default. For maximum one, rebuild only when the input snapshot differs. Set the suppliers before use. |
+| `labelWidth(int)` | Combo only. Any call here raises IllegalArgumentException. |
+| `textChanges()`, `validation(String)`, `observeValidation(listener)` | Editable combo only. These calls raise IllegalStateException here. |
+
+Use a [fixed combo](combo.md) when a popup makes better use of space. Use `.option:focus` for the highlighted row and `.option:selected` for membership.
 
 ## Navigate and inspect
 
@@ -47,9 +76,38 @@ Only a list with maximum one supports refresh. Invoking `refreshOn` with a highe
 
 Calling `committedIndex()` on a list with maximum greater than one raises `IllegalStateException`. Use `selected()` to read the full selection. The `value(text)` setter and `loadText(text)` also reject list mode with `IllegalStateException`.
 
+## Generated form
+
+For a draft with Save, confirmation and Cancel, use the [record form processor](../annotations/forms.md). Add the imports at file scope and put the declaration inside your application class.
+
+```java
+import org.egothor.savrita.annotation.Form;
+import org.egothor.savrita.annotation.Choice;
+import org.egothor.savrita.annotation.ChoiceKind;
+
+enum Report { DAILY, WEEKLY, MONTHLY }
+
+@Form(title = "Settings")
+record Settings(@Choice(label = "Reports", kind = ChoiceKind.LIST, maximum = 2) java.util.Set<Report> reports) {}
+```
+
+Keep the model holder in the application. Open the draft from a command with the live `root`. Confirmation replaces the saved record. Cancel leaves it unchanged.
+
+```java
+java.util.concurrent.atomic.AtomicReference<Settings> saved =
+        new java.util.concurrent.atomic.AtomicReference<>(new Settings(java.util.Set.of(Report.DAILY, Report.MONTHLY)));
+Draft<Settings> draft = SettingsForm.open(root, saved.get(), saved::set);
+```
+
+The record uses enum names in declaration order. The direct example uses display captions and a limit of three. [Defaults and declaration rules](../annotations/reference.md#record-component-controls).
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/ChoiceField.html">ChoiceField</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.Choice.html">Controls.Choice</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html">Controls</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 A single list commits on movement. A multiple list moves its highlight independently and toggles membership on acceptance within the limit. Use observeSelection for highlight and commitment, observeViewport for option rows and observeAccess for local enablement. Refresh uses the existing binding inputs. An unchanged option set is silent.
+
+The example reports SELECTION with Daily and Monthly in `added()`. A multi-select arrow move reports HIGHLIGHT alone. `ChoiceChange(source, target, popupSerial, kind, previous, current, added, removed, reason, cause)` carries caption IDs and immutable membership deltas. `ListViewportChange(target, before, after, cause)` follows selection changes when first row, capacity or count changes. `Access(target, enabled, readOnly, cause)` reports local enablement with readOnly false. Close `choices` on early removal or let detachment retire it.
 
 **Registration** `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`. See the exact signatures, event fields and Java examples in [Choice highlights, membership and viewports](../listeners-fields.md#choice-highlights-membership-and-viewports), [Local access and effective availability](../listeners-fields.md#local-access-and-effective-availability). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

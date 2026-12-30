@@ -239,6 +239,9 @@ public interface View extends AutoCloseable {
      * Cell coordinates are relative to the canvas unless specified otherwise.
      */
     final class Canvas {
+        // Effective leaf availability is independent of whether the theme
+        // supplies a disabled style for this particular control.
+        boolean documentEnabled = true;
         private Frame frame;
         private Canvas owner;
         private final Rect box;
@@ -351,6 +354,16 @@ public interface View extends AutoCloseable {
 
         ScrollBar.TrackInk scrollInk() {
             return ScrollBar.inks(theme, style, legacy(), disabled(), focused);
+        }
+
+        void mnemonicCell(int column, String letter, boolean enabled) {
+            if (enabled && color()) {
+                richCell(0, column, 1, letter, 1, true);
+            } else {
+                // Invert the current row even when focus already uses reverse video.
+                scrollCell(0, column, letter, new Ink(ink.foreground(), ink.background(),
+                        ink.attributes() ^ 4, ink.disabled()));
+            }
         }
 
         void richCell(int row, int column, int width, String glyph, int flags, boolean link) {

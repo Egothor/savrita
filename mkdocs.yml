@@ -50,6 +50,7 @@ nav:
       - Inline output: inline.md
       - Listen and edit a record: counter-form.md
       - Direct Java: direct.md
+      - Persistent preferences: widgets/preferences.md
       - Choose an application: applications.md
       - Processor setup: annotations/processor.md
   - Tutorials:
@@ -119,7 +120,20 @@ nav:
               - Action bar: widgets/actions.md
               - Menu: widgets/menu.md
               - Status bar: widgets/statusbar.md
+              - Status reading: widgets/status.md
               - Windows and modal dialogs: widgets/window.md
+              - Modal decisions: widgets/dialogs.md
+          - Layouts and drawing:
+              - Rows: widgets/rows.md
+              - Columns: widgets/columns.md
+              - Flow: widgets/flow.md
+              - Grid: widgets/grid.md
+              - Dock: widgets/dock.md
+              - Group: widgets/group.md
+              - Stack: widgets/stack.md
+              - Canvas layout: widgets/canvas.md
+              - Custom view: widgets/custom-view.md
+              - Surface and borders: widgets/surface.md
           - Text and form fields:
               - Single-line text field: widgets/input.md
               - Password field: widgets/password.md
@@ -147,6 +161,8 @@ nav:
               - Horizontal scrolling: widgets/horizontal.md
               - Vertical scrolling: widgets/scroll-vertical.md
               - Tabs: widgets/tabs.md
+              - SplitPane: widgets/split-pane.md
+              - Workspace layout: widgets/workspace.md
           - Charts and gauges:
               - Dual trend: widgets/chart-trend.md
               - Horizontal bar chart: widgets/chart-bars.md

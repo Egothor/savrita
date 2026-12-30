@@ -77,6 +77,10 @@ final class Delivery {
         }
     }
 
+    boolean busy() {
+        return nesting != 0 || delivering;
+    }
+
     boolean observing() {
         return delivering;
     }

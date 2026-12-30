@@ -406,7 +406,8 @@ final class Workbench {
     private final boolean modern;
 
     private Node heading(String id, Controls.Group group) {
-        Controls.Menu menu = Controls.menu(group.label(), List.of(group));
+        String caption = modern && (id.equals("browse") || id.equals("query")) ? "~" + group.label() : group.label();
+        Controls.Menu menu = Controls.menu(caption, List.of(group));
         if (id.equals("display")) {
             themeMenu(menu);
         }

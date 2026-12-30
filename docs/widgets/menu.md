@@ -4,19 +4,19 @@ A menu presents commands in a dropdown or a context popup. Each level can contai
 
 === "File menu"
 
-    ![A framed menu with Open highlighted, Edit disabled, Export leading to a submenu and Exit below a separator](../assets/screens/parts/menu-open.webp)
+    ![Modern Dark File menu with Open highlighted, Edit disabled, Export leading to a submenu and Exit below a separator](../assets/screens/parts/menu-open.webp)
 
 === "Export submenu"
 
-    ![The Export submenu highlights CSV and the help line describes the export before activation](../assets/screens/parts/menu-export.webp)
+    ![Modern Dark Export submenu with CSV highlighted and its help line visible](../assets/screens/parts/menu-export.webp)
 
 === "Retro"
 
-    ![The submenu overlaps the parent menu with a dark shadow along the right and bottom edges](../assets/screens/parts/menu-retro.webp)
+    ![Retro Export submenu overlapping the parent menu with a dark shadow](../assets/screens/parts/menu-retro.webp)
 
 ## Create the menu
 
-The example uses plain labels, a border and three shortcut hints. The shared commands supply the actions. Replace the sample callbacks with application logic.
+The example uses plain labels, a border and three shortcut hints. Continue with the same imports and variables in the examples below. The shared commands supply the actions. Replace the sample callbacks with application logic.
 
 ```java
 import org.egothor.savrita.ui.*;
@@ -27,7 +27,7 @@ Command open = new Command("open", "Open", () -> true, () -> {});
 Command edit = new Command("edit", "Edit", () -> true, () -> {});
 Command export = new Command("export", "Export", () -> true, () -> {});
 Command exit = new Command("exit", "Exit", () -> true, () -> {});
-var files = new Controls.Group("File", List.of(open, edit, export, exit));
+Controls.Group files = new Controls.Group("File", List.of(open, edit, export, exit));
 Controls.Menu menu = Controls.menu("File", List.of(files))
         .belowHeading().showGroups(false).bordered(true)
         .separatorBefore("exit")
@@ -41,7 +41,55 @@ Controls.Menu formats = menu.submenu("export",
 Node heading = Node.leaf("file", menu).size(1, 1, 0);
 ```
 
-Use nonblank captions of at most 128 UTF-16 units. Each group copies 1–64 commands. Each level accepts 1–16 groups and up to 64 commands with unique IDs. The tree allows four levels and 256 items including separators. Call `formats.submenu(id, groups)` to nest another level.
+Use nonblank captions of at most 128 UTF-16 units. Each group copies 1–64 commands. Each level accepts 1–16 groups and up to 64 commands with unique IDs. The tree allows four levels and 256 items including separators. Call `formats.submenu(id, groups)` to nest another level. The captured File menu uses Ctrl-A for Edit. The example uses a different display hint to demonstrate ASCII conversion.
+
+## Main heading shortcuts
+
+![Modern Dark Workbench at 100 × 28 cells with Browse open and Table highlighted](../assets/presentation/gb1-browse.webp)
+
+In the modern Workbench, Alt+B opens Browse and Alt+Q opens Query. The first entry is highlighted. Press Down to preview the next command, Enter to invoke it, or Ctrl+G to return to the previous focus. A click on a heading opens the same menu. Use the [keyboard walkthrough](../operator.md#use-workbench-commands) when the terminal intercepts Alt.
+
+| Configuration | Contract |
+| --- | --- |
+| `Controls.menu("~Browse", groups)` | Prefix one ASCII letter with `~` in the main caption. The base leaf ID identifies the menu. Alt+B opens it at the first entry. |
+| `Controls.Menu.heading(char)` | Optional alternative for an unmarked caption, once before attachment. The first matching letter is highlighted. |
+| `ActionSet.Group(id, label, order, parent, context, mnemonic)` | Mark a letter in the group label. The optional sixth argument defaults to zero and must agree with the marker if supplied. Use an empty parent and `false` for context. The group ID resolves the first command in placement order. |
+| `@MenuGroup.mnemonic` | Source-retained `char`, default zero. The generated factory resolves a marked label from `resource` or the declared fallback. |
+
+Use a unique lowercase ASCII letter from `b e f g j k l n o p q t u v`. The other letters are reserved for function-key aliases, Alt+Y and Alt+Z. The root also rejects collisions with direct mnemonic bindings, including on replacement. Invalid letters, duplicate assignments in a layout, or use in a child, context or status menu fail during configuration. Reassigning an attached or already configured heading raises `IllegalStateException`.
+
+The marker occupies no cell. The highlighted letter uses the shortcut key style in color and reverses the surrounding row’s video in monochrome. The command shortcut remains aligned on the right. In a combined menu the first row of each group highlights the letter in its group caption. A repeated group and command caption appears once. Clipping can hide the letter. Use Ctrl+G and the arrows as a fallback.
+
+Use `~~` for a literal tilde in a marked caption. A trailing marker, multiple markers, a marked combining sequence or a conflicting explicit letter raises `IllegalArgumentException`. Application titles and ordinary command labels are literal.
+
+A hidden or disabled heading is ineligible. With a modeless window active, a main shortcut activates the base for the menu command. Escape restores the original window if still live. An open popup, window operation or modal retains priority.
+
+The [Counter starter](../getting-started.md#declare-the-desktop) supplies the shared setup. The direct example uses the same translated caption and command ID. Put the annotation on the Counter class.
+
+```java
+Messages captions = Messages.load(Counter.class, "demo.messages", java.util.Locale.ENGLISH);
+ActionSet.Group count = new ActionSet.Group("count", captions.text("counter.menu"), 0, "", false);
+```
+
+```java
+@MenuGroup(id = "count", label = "Cou~nt", resource = "counter.menu", order = 0)
+```
+
+The generated `CounterActions.create(owner, options)` resolves the label at startup. The desktop installs the menu. Opening emits `OPENED` with the first command ID and keyboard cause. The ordinary [menu listener](../listeners-commands.md#menu-interaction-and-sampled-items) observes dismissal and activation. A disabled first item can be highlighted but cannot run.
+
+A [runtime transaction](../commands.md#change-bindings-in-a-running-application) can move a marked main group letter to another supported standalone letter in the same resolved caption. Zero removes the route and its highlight. Close the menu first. The open and selection listeners remain attached. A standalone `Controls.Menu.heading(char)` remains a detached configuration operation.
+
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `Controls.menu(label, groups)` | Required caption and 1–16 groups. Each group copies 1–64 commands. Each level holds at most 64 commands with unique IDs. Blank or overlong captions, duplicates and invalid counts raise IllegalArgumentException. |
+| `submenu(id, groups)`, `separatorBefore(id)` | No children or separators initially. Use at most four levels and 256 total items including rules. Configure while closed. Separators require fixed order and a noninitial command. |
+| `open()`, `opened()`, `highlighted()` | Initially closed, no highlight. Use root.openMenu(id) for focus routing. Read the optional highlighted command while open. |
+| `enabled(id, boolean)` | No local exclusions initially. Unknown IDs fail. A disabled item retains its mark and can still be highlighted. |
+| `shortcuts(Map<String, String>)` | Initially empty. Supply hints up to 128 units for local IDs. Invalid captions or unknown IDs fail. Hints do not bind keys. |
+
+Use the [action bar](actions.md) when every command should remain visible. For a generated menu, [declare groups and placements](../annotations/actions.md) once and share the resulting command instances.
 
 ## Availability and appearance
 
@@ -50,10 +98,13 @@ Use `menu.enabled("edit", true)` to enable Edit in this menu. Call it with `fals
 | Method | Effect |
 | --- | --- |
 | `bordered(true)` | Draw a one-cell frame around the open menu. Use `bordered(false)` for an explicitly frameless menu. A viewport too small for a frame and an item uses the frameless layout. |
+| `dialog(id)` | Mark a leaf as opening a dialog. The marker is visual only. Unknown IDs and submenu IDs raise IllegalArgumentException. |
 | `showGroups(false)` | Show the label alone. By default the group name precedes it. |
 | `submenu("export", groups)` | Return the child menu. The parent supplies its label and availability. Its action is bypassed. |
 | `separatorBefore("exit")` | Insert a rule before a noninitial entry in fixed order. |
 | `check("edit", checked)` | Draw a check marker using a boolean supplier. |
+| `checkState(id, supplier)` | Use a non-null CheckState instead of a boolean. The application owns the value. |
+| `checkStyle(style)`, `radioStyle(style)` | Initial styles BALLOT and CIRCLES. Change the Unicode presentation at this level and for future children. |
 | `radioGroup(ids, selectedId)` | Mark the ID supplied by a string supplier. Null or an unmatched ID leaves all clear. |
 | `rotate(true)` | Keep the current entry at the top and retain selection across openings. Fixed order starts at the first entry. |
 | `belowHeading()` | Place the dropdown beneath the heading. |
@@ -108,8 +159,13 @@ Command wordWrap = new Command("wrap", "Word wrap", () -> true,
         () -> wrap[0] = !wrap[0]);
 Command lineNumbers = new Command("numbers", "Line numbers", () -> true,
         () -> numbers[0] = !numbers[0]);
+Command all = new Command("all", "All options", () -> true, () -> {
+    boolean enable = !(wrap[0] && numbers[0]);
+    wrap[0] = enable;
+    numbers[0] = enable;
+});
 Controls.Menu editor = Controls.menu("Editor options", List.of(
-        new Controls.Group("Editor", List.of(wordWrap, lineNumbers))))
+        new Controls.Group("Editor", List.of(wordWrap, lineNumbers, all))))
         .check("wrap", () -> wrap[0])
         .check("numbers", () -> numbers[0]);
 ```
@@ -120,15 +176,9 @@ The checked box includes U+FE0E (Text Presentation Selector) to request a text g
 
 ### Optional partial selection
 
-Use `checkState` for an item that represents several settings. Here the command enables both options when either is off and disables both when both are on. Add this command to the Editor group and register its mark before opening the menu.
+Use `checkState` for an item that represents several settings. Here the command enables both options when either is off and disables both when both are on. The preceding example includes the All options command. Register its mark before opening the menu.
 
 ```java
-Command all = new Command("all", "All options", () -> true, () -> {
-    boolean enable = !(wrap[0] && numbers[0]);
-    wrap[0] = enable;
-    numbers[0] = enable;
-});
-// Include all in the group alongside wordWrap and lineNumbers.
 editor.checkState("all", () -> {
     if (wrap[0] != numbers[0]) {
         return Controls.Menu.CheckState.MIXED;
@@ -138,6 +188,8 @@ editor.checkState("all", () -> {
 ```
 
 With only Line numbers enabled, All options shows `⊟` or `[-]` in ASCII. The supplier determines the mark on each paint. The command determines what happens on activation. Individual `check` entries still have two states.
+
+![Editor options with a mixed All options mark, Modern Dark RGB](../assets/presentation/gb7-mixed-menu.svg)
 
 Choose a Unicode set with `editor.checkStyle(Controls.Menu.CheckStyle.SHADED)`. The setting applies to this level and is inherited by new submenus. ASCII always uses the last row.
 
@@ -177,7 +229,7 @@ To place either group inside another menu, use `parent.submenu(id, groups)` in p
 Register observers on the top menu to follow the entire tree. The example uses a status line to describe the highlighted command before the user activates it. One listener handles opening and closing. The other follows the highlighted item.
 
 ```java
-var hints = Map.of("open", "Open a report.", "edit", "Edit this report.",
+Map<String, String> hints = Map.of("open", "Open a report.", "edit", "Edit this report.",
         "export", "Choose an export format.", "exit", "Close the application.",
         "csv", "Export rows as CSV.", "text", "Export a plain text report.");
 String[] help = {""};
@@ -196,12 +248,16 @@ java.util.function.Consumer<Controls.Menu.Event> items = event -> {
 };
 menu.addMenuListener(levels);
 menu.addItemListener(items);
+Observation.Subscription interactions = menu.observeInteractions(change ->
+        System.out.println(change.kind() + " " + change.level()));
+Observation.Subscription samples = menu.observeItems(change ->
+        System.out.println(change.commandId() + " " + change.current().enabled()));
 Node panel = Node.rows("panel", heading,
         Node.leaf("body", Controls.text(() -> "")),
         Node.leaf("hint", Controls.text(() -> help[0])).size(1, 1, 0));
 ```
 
-`event.menu()` identifies the level, `event.command()` identifies the item and `event.enabled()` reports its availability. IDs are local to each level. If levels reuse IDs, use the menu or command instance to disambiguate them. Callbacks run synchronously on the UI owner thread.
+`event.menu()` identifies the level, `event.command()` identifies the item and `event.enabled()` reports its availability. IDs are local to each level. If levels reuse IDs, use the menu or command instance to disambiguate them. Callbacks run synchronously on the UI owner thread. Use the generated [Counter](../getting-started.md#declare-the-desktop) for the application-wide command listener or [typed listeners](../annotations/listeners.md#channel-matrix) for the two menu channels.
 
 | Register | Events | Unregister |
 | --- | --- | --- |
@@ -240,6 +296,23 @@ Pressing the mouse button on a row highlights it immediately. Releasing over the
 
 Use `menu.opened()` to inspect visibility. `root.openMenu("file")` focuses an eligible menu and remembers previous focus. For context actions, register a fresh menu with `root.context("table", menu)`. Call `root.popup()` to open the nearest association on the focused region or its ancestors. Dismissal restores focus.
 
+### Context popup
+
+Use the earlier commands and a fresh menu. Register once on the current tree. The owner rejects an unknown node, a duplicate association, an attached menu or a main heading shortcut.
+
+```java
+Root root = new Root(Node.leaf("report", Controls.input("Report")), "report", 20, 4,
+        Theme.modernDark());
+root.glyphs(GlyphSet.MODERN);
+Controls.Menu context = Controls.menu("Report", List.of(new Controls.Group("File", List.of(open, edit))));
+root.context("report", context);
+root.popup();
+```
+
+Import `org.egothor.savrita.style.Theme` and `org.egothor.savrita.render.GlyphSet`. In a running session use the existing root and call `popup()` from the command that requests context actions. Escape returns focus to Report.
+
+![Report context popup with Open highlighted, Modern Dark RGB](../assets/presentation/gb7-context-popup.svg)
+
 ## Command contract
 
 A command takes an ID, a caption, an availability predicate and an action. Both strings must be nonblank and fit within 128 UTF-16 units. Use `id()` and `label()` to retrieve them. Keep `enabled()` predicates fast and free of side effects. `invoke()` checks availability again and returns true only when the action ran. Share one command instance across presentations. Invalidate the root when availability changes outside a normal input turn.
@@ -253,18 +326,23 @@ When the application enables [system clipboard export](../document-clipboard.md#
 Place the system menu first in the existing menu bar. Supply an ordered list of ordinary commands. Omit entries freely or add application commands. The factory uses the current root supplied at invocation time, so the heading can be built before the root. Menu limits and unique IDs apply.
 
 ```java
-SystemMenu system = new SystemMenu(() -> application.root());
+import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.layout.Rect;
+
+SystemMenu system = new SystemMenu(application::root);
+Command about = system.about("Reports", "Version 1", new Rect(2, 2, 34, 6));
 Command appearance = new Command("appearance", "Appearance", () -> true, () -> {});
-Controls.Menu heading = system.menu(List.of(about, appearance, system.next(), system.previous(),
-        system.maximize(), system.restore(), system.close(application::requestClose), exit));
-heading.dialog(about.id());
-heading.submenu("appearance", List.of(new Controls.Group("Appearance", List.of(
+Controls.Menu systemHeading = system.menu(List.of(about, appearance, system.next(), system.previous(),
+        system.maximize(), system.restore(), system.close(Root.Window::close), exit));
+systemHeading.dialog(about.id());
+systemHeading.submenu("appearance", List.of(new Controls.Group("Appearance", List.of(
         system.appearance("dark", "Dark", Theme::modernDark, GlyphSet.MODERN),
-        system.appearance("light", "Light", Theme::modernLight, GlyphSet.MODERN))));
-Node leading = Node.leaf("system", heading).size(3, 3, 0);
+        system.appearance("light", "Light", Theme::modernLight, GlyphSet.MODERN)))));
+Node leading = Node.leaf("system", systemHeading).size(3, 3, 0);
 ```
 
-The example assumes application-supplied About and Exit commands. Alternatively use `system.about(identity, metadata, bounds)`. Close delegates to the supplied policy, which can ask for confirmation or decline. Exit can call `root.requestExit()` after the application has completed its checks. Session exits through normal cleanup. No shortcut is reserved. Bind an application command calling `root.openSystemMenu("system")` with the usual shortcut facilities. The default workbench binds Alt+Y. The workbench uses separate theme and glyph commands. The factory method `system.appearance` above applies a combined preset.
+Use the earlier Exit command and your live `Application application`. The built-in About command combines two public captions. The resulting message including the prefix must fit 128 UTF-16 units. Close delegates to the supplied policy, which can ask for confirmation or decline. Exit can call `root.requestExit()` after the application has completed its checks. Session exits through normal cleanup. No shortcut is reserved. Bind an application command calling `root.openSystemMenu("system")` with the usual shortcut facilities. The default workbench binds Alt+Y. The workbench uses separate theme and glyph commands. The factory method `system.appearance` above applies a combined preset.
 
 The workbench centers ❖ in a three-cell heading with a clickable space on each side. The entire heading highlights while open. ASCII, Basic and Legacy use `*`. Enter or a click opens it. Arrows navigate and Enter or a pointer release selects an enabled item. Escape returns to the preceding focus. The same heading remains available above modeless windows where exposed. A modal blocks it. Next and Previous follow creation order including the base. Maximize and Restore follow the window's zoom capability. The app supplies the close policy and exit action.
 
@@ -272,9 +350,13 @@ The workbench centers ❖ in a three-cell heading with a clickable space on each
 
 `observeInteractions` reports level, previous and current IDs, opening, preview, closing reason and successful activation. `observeItems` reports changed availability, check and radio state from existing item samples. A first sample establishes the baseline. An explicitly disabled sampled item changes immediately. An enabled item still requires its command predicate at the next normal sample. Neither observer invokes a command or polls suppliers. Explicit `dialog(id)` adds an ellipsis in modern mode. Legacy menu, item and aggregate observers retain their existing delivery order and exceptions.
 
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.Menu.html">Controls.Menu</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html">Controls</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/SystemMenu.html">SystemMenu</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/ActionSet.html">ActionSet</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 The system heading is an ordinary menu. Each level has its own open state and highlight. Check, radio and availability are sampled item state. Keyboard and pointer previews can highlight an unavailable item without running it. Menu style, frame, shortcut hints and indicators have no event of their own.
+
+Opening the File menu reports OPENED. `MenuChange(target, level, menuId, kind, previous, current, dismissal, cause)` identifies a level and its transition. `ItemChange(target, menuId, commandId, previous, current, cause)` compares sampled enabled, check and radio state. The first sample is silent. Close `interactions` and `samples` early or let detachment retire them. Remove synchronous listeners with their matching remove methods. Compatibility callback failures can propagate.
 
 **Registration** `Controls.Menu.observeInteractions`, `Controls.Menu.observeItems`, `Controls.Menu.addListener`, `Controls.Menu.addMenuListener`, `Controls.Menu.addItemListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Menu interaction and sampled items](../listeners-commands.md#menu-interaction-and-sampled-items), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

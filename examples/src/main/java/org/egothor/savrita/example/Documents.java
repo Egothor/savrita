@@ -61,6 +61,7 @@ import org.egothor.savrita.ui.RichText;
 import org.egothor.savrita.ui.RichTextViewer;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.StatusBar;
+import org.egothor.savrita.ui.SyntaxHighlighter;
 import org.egothor.savrita.ui.TextClipboard;
 
 /**
@@ -90,6 +91,8 @@ final class Documents {
         this.root = root;
         this.clipboardStatus = clipboardStatus;
         log = new DocumentViewer(resources, directory, directory.resolve("service.log"));
+        editor.highlight(Documents::setting);
+        log.highlight(Documents::timestamp);
         files = new DocumentFiles(root, resources, editor, directory);
         editor.load("service = reports\nretries = 3\noutput = daily.csv\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         files.observe(change -> {
@@ -102,6 +105,21 @@ final class Documents {
             root.invalidate();
         });
         editor.observeEdits(change -> title());
+    }
+
+    private static List<SyntaxHighlighter.Span> setting(String line) {
+        int separator = line.indexOf(" = ");
+        if (separator <= 0 || !line.substring(0, separator).matches("[a-z]+")) {
+            return List.of();
+        }
+        return List.of(new SyntaxHighlighter.Span(0, separator, SyntaxHighlighter.Kind.KEYWORD));
+    }
+
+    private static List<SyntaxHighlighter.Span> timestamp(String line) {
+        if (line.length() < 7 || !line.substring(0, 7).matches("[0-9]{2}:[0-9]{2}  ")) {
+            return List.of();
+        }
+        return List.of(new SyntaxHighlighter.Span(0, 5, SyntaxHighlighter.Kind.NUMBER));
     }
 
     static Path fixture() throws IOException {
@@ -186,7 +204,7 @@ final class Documents {
             case UNKNOWN -> " - Unknown";
             default -> "";
         };
-        String next = "Documents" + (editor.dirty() ? " *" : "") + phase;
+        String next = "Documents" + (editor.dirty() ? " *" : "") + phase + " | service.log (read-only)";
         if (!next.equals(caption)) {
             window.title(next);
             caption = next;

@@ -78,7 +78,8 @@ public final class Application implements AutoCloseable {
     private Workspace workspace;
     private Delivery.Signal<WorkspaceChange> workspaceChanges;
 
-    private final ActionSet actions;
+    private ActionSet actions;
+    private StatusBar.Layout normalStatus;
     private Controls.Menu menu;
     private StatusBar status;
 
@@ -105,10 +106,76 @@ public final class Application implements AutoCloseable {
     /**
      * Returns the same commands used by the application's presentations.
      *
-     * @return the supplied action set, or an empty set for direct factories without one
+     * @return the current action set, initially the supplied set, or an empty set
+     *         for direct factories without one
      */
     public ActionSet actions() {
         return actions;
+    }
+
+    /**
+     * Reads the current assignments on the root owner thread.
+     *
+     * @return an immutable snapshot, including unbound commands and configurable headings
+     * @throws IllegalStateException for a closed root, a different thread or a startup change to F2
+     * @throws IllegalArgumentException if the application exceeds the snapshot limits
+     */
+    public ActionSet.Bindings bindings() {
+        root.activeScope();
+        return actions.bindings();
+    }
+
+    /**
+     * Reads the declared assignments before startup overrides, using this session's captions.
+     *
+     * @return immutable defaults suitable for resetting the application
+     * @throws IllegalStateException for a closed root or a different thread
+     * @throws IllegalArgumentException if the application exceeds the snapshot limits
+     */
+    public ActionSet.Bindings defaults() {
+        root.activeScope();
+        return actions.defaults();
+    }
+
+    /**
+     * Atomically replaces application shortcuts and marked main group letters on the
+     * root owner thread. Supply both complete maps. An equal snapshot has no effect.
+     * The current action set changes, retaining commands, controls and registrations.
+     * Status observations follow normal layout sampling. Window-local bindings keep priority.
+     *
+     * @param proposed complete assignments, or {@link #defaults()} to reset
+     * @throws IllegalArgumentException for missing or unknown IDs, invalid letters,
+     *         conflicts, reserved keys or removal of a status-only command's last shortcut
+     * @throws IllegalStateException for a closed root, a different thread, a busy
+     *         session, a changed shell or missing presentation for a configurable heading
+     * @throws NullPointerException for a null snapshot
+     */
+    public void rebind(ActionSet.Bindings proposed) {
+        if (bindings().equals(Objects.requireNonNull(proposed))) {
+            return;
+        }
+        root.checkBindings(menu, status);
+        ActionSet next = actions.resolve(proposed);
+        if (status != null && !status.uses(normalStatus)
+                || menu == null && !proposed.headings().isEmpty()
+                || menu != null && status == null && !next.statusItems().isEmpty()) {
+            throw new IllegalStateException("Bindings require the original application menu and status line");
+        }
+        Map<Character, Controls.Menu.Heading> headings = next.headings();
+        StatusBar.Layout line = null;
+        if (status != null) {
+            List<StatusBar.Item> right = new ArrayList<>(next.statusItems());
+            if (normalStatus.right().contains(new StatusBar.Action(FunctionKey.F2, exitCommand))) {
+                right.add(new StatusBar.Action(FunctionKey.F2, exitCommand));
+            }
+            line = new StatusBar.Layout(normalStatus.left(), right);
+        }
+        root.rebind(next, menu, headings);
+        if (status != null) {
+            normalStatus = line;
+            status.rebind(line);
+        }
+        actions = next;
     }
 
     /**
@@ -187,7 +254,7 @@ public final class Application implements AutoCloseable {
      */
     public static Application events(Node content, String focus, List<Controls.Group> groups) {
         Application app = new Application(ActionSet.empty());
-        app.menu = Controls.menu(app.messages.text("system.menuTitle"), groups);
+        app.menu = Controls.literalMenu(app.messages.text("system.menuTitle"), groups);
         return app.installEvents(content, focus, List.of());
     }
 
@@ -237,7 +304,7 @@ public final class Application implements AutoCloseable {
                                      Class<?> anchor, ThemeCatalogue catalogue) {
         Application app = new Application(ActionSet.empty());
         Identity identity = identity(anchor);
-        app.menu = Controls.menu(identity.name(), groups);
+        app.menu = Controls.literalMenu(identity.name(), groups);
         return app.installSystemEvents(content, focus, identity.name(), identity.details(), catalogue, List.of());
     }
 
@@ -411,7 +478,7 @@ public final class Application implements AutoCloseable {
     public static Application desktop(String name, String version, List<Controls.Group> groups,
                                       ThemeCatalogue catalogue) {
         Application app = new Application(ActionSet.empty());
-        app.menu = Controls.menu(name, groups.isEmpty() ? app.defaults() : groups);
+        app.menu = Controls.literalMenu(name, groups.isEmpty() ? app.defaultGroups() : groups);
         return app.installDesktop(name, version, catalogue, List.of());
     }
 
@@ -431,7 +498,7 @@ public final class Application implements AutoCloseable {
     public static Application desktop(String name, String version, ActionSet actions,
                                       ThemeCatalogue catalogue, List<StatusBar.Text> text) {
         Application app = new Application(actions);
-        app.menu = actions.hasMenus() ? actions.menu(name) : Controls.menu(name, app.defaults());
+        app.menu = actions.hasMenus() ? actions.menu(name) : Controls.literalMenu(name, app.defaultGroups());
         return app.installDesktop(name, version, catalogue, text);
     }
 
@@ -454,7 +521,8 @@ public final class Application implements AutoCloseable {
             right.add(new StatusBar.Action(FunctionKey.F2, exitCommand));
         }
         left.addAll(text);
-        status = new StatusBar(new StatusBar.Layout(left, right));
+        normalStatus = new StatusBar.Layout(left, right);
+        status = new StatusBar(normalStatus);
         return Node.leaf("status", status).size(1, 1, 0);
     }
 
@@ -499,7 +567,7 @@ public final class Application implements AutoCloseable {
         root.bind(Screen.Key.ESCAPE, heading("menu", messages.text("system.menuTitle"), () -> root.openMenu("menu")));
     }
 
-    private List<Controls.Group> defaults() {
+    private List<Controls.Group> defaultGroups() {
         Command create = heading("new", messages.text("system.new"), () -> root.open(Node.leaf("text", Controls.input(messages.text("system.text"))),
                 "text", new Rect(4, 3, 38, 6), false).title(messages.text("system.text")));
         return List.of(new Controls.Group(messages.text("system.application"), List.of(create, exitCommand)));
@@ -639,6 +707,44 @@ public final class Application implements AutoCloseable {
         selectedTheme = next;
         themeId = id;
         themeName = themeCaption(entry);
+    }
+
+    String preferenceTheme() {
+        if (root.theme() != selectedTheme) {
+            throw new IllegalStateException("Unregistered theme");
+        }
+        return themeId;
+    }
+
+    String preferenceGlyph() {
+        String selection = glyphSelection();
+        if (selection == null) {
+            throw new IllegalStateException("Unregistered glyphs");
+        }
+        return selection.substring("glyph-".length());
+    }
+
+    // Prepare all fallible choices before committing the guarded binding transaction.
+    // Workspace notification comes last, after the preference snapshot is installed.
+    void adopt(Preferences.Snapshot value, ActionSet.Bindings bindings, Runnable installed) {
+        root.checkBindings(menu, status);
+        workspace();
+        ThemeCatalogue.Entry entry = catalogue.entry(value.theme());
+        GlyphSet symbols = glyphs.get(value.glyph());
+        Theme next = entry.id().equals(preferenceTheme()) ? selectedTheme : entry.create();
+        String caption = themeCaption(entry);
+        rebind(bindings);
+        if (next != selectedTheme) {
+            root.theme(next);
+            selectedTheme = next;
+            themeId = entry.id();
+            themeName = caption;
+        }
+        if (symbols != root.glyphs()) {
+            root.glyphs(symbols);
+        }
+        installed.run();
+        workspace(value.workspace());
     }
 
     private String themeLabel() {

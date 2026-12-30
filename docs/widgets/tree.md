@@ -46,25 +46,43 @@ The example expands Reports before presentation. Press Right once to select Dail
 
 Use `reports.range()` for the total visible rows, page size and first visible index. `reports.position(index)` changes the viewport without selecting a new branch. The separate track uses these operations.
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `Tree(List<Item>)` | Required, nonempty roots. Duplicate IDs, more than 256 items or more than 16 levels raise IllegalArgumentException. Null items fail. |
+| `Item(id, label, children)` | Required ID and label, each 1–128 units and nonblank. No CR or LF in captions. Children are copied. |
+| `selected()`, `expand(boolean)` | First root selected initially. All branches start closed. Expansion returns false for a leaf or repeated state. |
+| `scrollModel()`, `range()`, `position(int)` | Read the shared vertical range or change the first visible position. A linked track uses the same range. |
+
+Manage the outline directly. Selection changes do not modify the application’s immutable item list.
+
 ## Observe the outline
 
 ```java
-reports.observe(change -> {
+Observation.Subscription selection = reports.observe(change -> {
     if (change.kind() == Tree.Kind.SELECTED) {
         System.out.println(change.after().id());
     }
 });
 ScrollBar.ObservableModel model = reports.scrollModel();
-model.observeRange(change -> System.out.println(change.after().position()));
+Observation.Subscription range = model.observeRange(
+        change -> System.out.println(change.after().position()));
 ```
 
 `state()` reports the selected ID, expansion and range. Selection and active node move together. Expanding or collapsing a branch reports the affected ID and the visible row count before and after the change. The tree delivers the selection or expansion milestone first, then any resulting viewport change. The shared model delivers one range change to each observer, even with multiple linked bars. It also reports changes from layout and clamping. The existing `ScrollBar.Model` interface remains available.
 
 Subscriptions run on the UI owner thread, without replay or duplicate registration. Close the returned subscription to stop delivery. Detachment retires it. Changes carry the attachment when available and distinguish keyboard, pointer, application and layout causes. Nested changes follow the current notification in FIFO order. Repeated requests that leave state unchanged and repainting produce no events.
 
+Place the direct control in a generated region with [`@Part` and the region companion](table.md#generated-region). The control retains the same ownership and listeners.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/Tree.html">Tree</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/ScrollBar.ObservableModel.html">ScrollBar.ObservableModel</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 The active node is the selected node. Opening a branch changes the visible outline. A linked scroll bar observes the same range model. Changes contain stable IDs, not branches or labels.
+
+`Change(source, target, kind, before, after, cause)` carries both snapshots of `State(id, expanded, range)`. `RangeChange(before, after, cause, target)` follows viewport movement. Close `selection` or `range` early to stop that channel. Right from the expanded Reports branch prints `daily`.
 
 **Registration** `Tree.observe`, `ScrollBar.ObservableModel.observeRange`. See the exact signatures, event fields and Java examples in [Local tree](../listeners-collections.md#local-tree), [Scroll bars and linked models](../listeners-displays.md#scroll-bars-and-linked-models). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

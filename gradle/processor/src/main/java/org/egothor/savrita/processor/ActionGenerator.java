@@ -122,7 +122,8 @@ final class ActionGenerator {
             return;
         }
         try {
-            groups.add(new ActionSet.Group(group.id(), group.label(), group.order(), group.parent(), group.context()));
+            groups.add(new ActionSet.Group(group.id(), group.label(), group.order(), group.parent(), group.context(),
+                    group.mnemonic()));
         } catch (IllegalArgumentException invalid) {
             error(owner, invalid.getMessage());
             return;
@@ -130,7 +131,8 @@ final class ActionGenerator {
         String label = group.resource().isEmpty() ? literal(group.label())
                 : "ui.text(" + literal(group.resource()) + ", " + literal(group.label()) + ")";
         headings.add("new ActionSet.Group(" + literal(group.id()) + ", " + label + ", " + group.order()
-                + ", " + literal(group.parent()) + ", " + group.context() + ")");
+                + ", " + literal(group.parent()) + ", " + group.context()
+                + (group.mnemonic() == 0 ? "" : ", '" + group.mnemonic() + "'") + ")");
     }
 
     private void placement(ExecutableElement method, Action action, Place place) {
@@ -187,8 +189,8 @@ final class ActionGenerator {
         String enabled = condition.isEmpty() ? "() -> true" : "owner::" + condition;
         String label = DeclarationsGenerator.caption(method, action.label(), Label::value);
         entries.add("new ActionSet.Entry(new Command(" + literal(action.id()) + ", " + label + ", "
-                + enabled + ", owner::" + method.getSimpleName() + "), ui.shortcut(" + literal(action.id())
-                + ", FunctionKey." + key + "), " + action.cancel() + ")");
+                + enabled + ", owner::" + method.getSimpleName() + "), FunctionKey." + key
+                + ", " + action.cancel() + ")");
     }
 
     private static String list(List<String> values) {
@@ -232,6 +234,6 @@ final class ActionGenerator {
                 .collect(java.util.stream.Collectors.joining(", ")) + ").containsAll(ui.shortcuts().keySet())) {\n"
                 + "            throw new IllegalArgumentException(\"Unknown shortcut command\");\n        }\n"
                 + "        return new ActionSet(" + list(entries) + ",\n"
-                + "            new ActionSet.Layout(" + list(headings) + ", " + list(items) + "), ui.messages());\n    }\n";
+                + "            new ActionSet.Layout(" + list(headings) + ", " + list(items) + "), ui.messages()).withOverrides(ui);\n    }\n";
     }
 }

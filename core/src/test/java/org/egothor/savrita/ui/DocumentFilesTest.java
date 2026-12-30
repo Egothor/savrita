@@ -55,6 +55,7 @@ import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
@@ -150,6 +151,7 @@ class DocumentFilesTest {
     @Test void selectionIsIndependentAndRoundTripPreservesEncodingAndLaterEdits() throws IOException {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
+            editor.highlight(SyntaxHighlighter.javaLines());
             Path source = temp.resolve("sample.txt");
             byte[] data = "\ufeffe\u0301\t界  \r\n\r\n".getBytes(StandardCharsets.UTF_8);
             Files.write(source, data);
@@ -169,6 +171,14 @@ class DocumentFilesTest {
             assertThrows(IllegalArgumentException.class, () -> files.open(chosen.get().orElseThrow()));
             assertTrue(editor.insert("first"));
             byte[] captured = editor.snapshot();
+            DocumentFiles.State before = files.state();
+            editor.highlight(null);
+            editor.highlight(SyntaxHighlighter.javaLines());
+            root.theme(Theme.modernLight());
+            render();
+            assertEquals(before, files.state());
+            assertArrayEquals(data, Files.readAllBytes(source));
+            assertArrayEquals(captured, editor.snapshot());
             files.save();
             assertTrue(editor.insert("later"));
             phase(Phase.COMMITTED);

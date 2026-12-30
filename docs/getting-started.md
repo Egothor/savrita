@@ -1,18 +1,47 @@
 # Getting Started with Savrita
 
-Choose the kind of terminal output you need.
+Start with the [annotated Counter](#first-launch) for a desktop, or use [direct Java](direct.md) without a processor. For a CLI that keeps its scrollback, use [inline progress](#path-a-inline-progress-for-an-existing-cli).
 
 - [Path A · Add inline progress to a CLI](#path-a-inline-progress-for-an-existing-cli) keeps ordinary terminal history and returns control to your program after the last update.
 - [Path B · Build an interactive Counter](#path-b-an-interactive-terminal-application) runs a desktop with keyboard input, commands, a typed form and a listener. For hand-written Java, start with [Direct Java](direct.md).
 
 ## Before you start
 
-Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use the **unreleased 0.9.3** candidate. Obtain its local Maven repository from the candidate builder. Set `REPO` to the absolute directory containing `org/egothor`. Maven Central supplies other dependencies. For the published 0.9.2 release, see [Handover](handover.md). For a source checkout, see [development builds](development-build.md).
+Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use **Savrita 0.9.4**. When the artifacts are available on Maven Central, use `mavenCentral()` in Gradle or Maven’s default Central repository. Remove the `exclusiveContent` block from the Gradle build or the `<repositories>` block from the Maven POM. Omit the local repository arguments below.
+
+For a local candidate, keep the supplied repository configuration and set `REPO` to the absolute directory containing `org/egothor`. Maven Central supplies other dependencies. For a source checkout, see [development builds](development-build.md).
 
 ```sh
 REPO=/absolute/path/to/repository
 export ORG_GRADLE_PROJECT_savritaRepo="$REPO"
 ```
+
+## First launch
+
+Copy the standalone `examples/starter` folder from the 0.9.4 source distribution into an empty working directory. The starter builds independently of the framework checkout. Use a UTF-8 Linux terminal with `TERM=xterm-256color`, true color and at least 65 columns by 16 rows. An SSH session with an allocated PTY works when it supplies these capabilities. Use `ssh -t` for a remote command.
+
+```sh
+cp -R /absolute/path/to/starter counter
+cd counter
+```
+
+Choose one tool. The first launch needs no file paths or saved settings.
+
+=== "Gradle"
+
+    ```sh
+    gradle -PsavritaRepo="$REPO" installDist
+    ./build/install/counter/bin/counter
+    ```
+
+=== "Maven"
+
+    ```sh
+    mvn -Dsavrita.repo="file://$REPO" package
+    java -cp 'target/counter-1.0.jar:target/lib/*' demo.Counter
+    ```
+
+Press F8 once, then Alt+N and Enter. Both routes use the same Add command. The status shows A 2 / Added 2. F2 exits. [Build the desktop from its declarations](#path-b-an-interactive-terminal-application) to see the form, test and distribution steps.
 
 ## Path A · Inline progress for an existing CLI
 
@@ -59,7 +88,7 @@ Save the canonical example as `src/main/java/InlineProgress.java`. Its package d
 
 ### Build with Gradle or Maven
 
-Choose one build tool. Both configurations use the same local candidate repository as Counter. Launch Java directly so the program owns the terminal.
+Choose one build tool. Use the same repository choice as for Counter. Launch Java directly so the program owns the terminal.
 
 === "Gradle"
 
@@ -86,8 +115,8 @@ Choose one build tool. Both configurations use the same local candidate reposito
     }
 
     dependencies {
-        implementation 'org.egothor:savrita-core:0.9.3'
-        implementation 'org.egothor:savrita-terminal:0.9.3'
+        implementation 'org.egothor:savrita-core:0.9.4'
+        implementation 'org.egothor:savrita-terminal:0.9.4'
     }
 
     application {
@@ -126,12 +155,12 @@ Choose one build tool. Both configurations use the same local candidate reposito
         <dependency>
           <groupId>org.egothor</groupId>
           <artifactId>savrita-core</artifactId>
-          <version>0.9.3</version>
+          <version>0.9.4</version>
         </dependency>
         <dependency>
           <groupId>org.egothor</groupId>
           <artifactId>savrita-terminal</artifactId>
-          <version>0.9.3</version>
+          <version>0.9.4</version>
         </dependency>
       </dependencies>
       <build>
@@ -161,9 +190,9 @@ Check `check.log` for the start line, the plain summary and the final line. The 
 
 ## Path B · An interactive terminal application
 
-Counter shares one Add action between a button, the Count menu and the status line. F8 adds an entry, F9 edits its name and F2 exits. The application owns the terminal while the session runs. Try the [direct Java alternative](direct.md) if you prefer to compose the controls yourself.
+Counter shares one Add action between a button, the Count menu and the status line. F8 adds an entry, F9 edits its name and F2 exits. Alt+N opens Count and Alt+E opens Reset. Press Enter to confirm a highlighted command. The application owns the terminal while the session runs. Try the [direct Java alternative](direct.md) if you prefer to compose the controls yourself.
 
-![Counter with its Count menu open and the total at two](assets/screens/annotations/counter-dark.webp)
+![Annotated Counter with Count open and two completed additions, Modern Dark RGB 80 × 24](assets/presentation/gb7-counter.svg)
 
 ### Prepare a separate project
 
@@ -204,6 +233,20 @@ Save `src/main/java/demo/Counter.java`. The processor generates CounterApplicati
 --8<-- "examples/starter/src/main/java/demo/Counter.java"
 ```
 
+Add the [three application bundles](translations.md) under `src/main/resources/demo/` for the localized launch and tests. Save the optional extension sources below alongside Counter. The compiler needs these files even when you launch without arguments.
+
+#### src/main/java/demo/WorkspaceTools.java
+
+```java
+--8<-- "examples/starter/src/main/java/demo/WorkspaceTools.java"
+```
+
+#### src/main/java/demo/Guide.java
+
+```java
+--8<-- "examples/starter/src/main/java/demo/Guide.java"
+```
+
 ### Run Counter
 
 Choose one build tool. The exported Gradle property also supplies the repository for later tutorials. Run the application in an attached terminal.
@@ -220,9 +263,15 @@ java -cp 'target/counter-1.0.jar:target/lib/*' demo.Counter
 
 Press Enter on the button. The status shows A 1 / Added 1. Press F9, Home, Delete and F8. The required name stays focused. Type Books, press F8 and confirm with Enter. Open the form again and press Ctrl+G to discard changes. Exit with F2.
 
+![Counter settings with the name field focused, Modern Dark RGB 80 × 24](assets/presentation/gb7-settings.svg)
+
+### Change the action and form
+
+In `Counter.java`, change the Add action label to `Tally` and the Name input maximum from 16 to 12. Change `counter.add` to `Tally` in the English `messages.properties` too. A localized launch resolves the resource before falling back to the declaration. Rebuild and check the same command on the button, menu, status and F8. Test the new limit in F9. Keep the stable ID `add` for existing bindings and listeners.
+
 ### Run your first Counter test
 
-Save `src/test/java/demo/CounterTest.java`. If you copied the tutorial files, add the [three application bundles](translations.md) under `src/main/resources/demo/` before running the tests. The localization test checks French, Czech and English fallback. The test uses the real input path in memory. It checks the count and the independent activation observer after one button press.
+Save `src/test/java/demo/CounterTest.java`. The localization test checks French, Czech and English fallback. The test uses the real input path in memory. It checks the count and the independent activation observer after one button press.
 
 ```java
 --8<-- "examples/starter/src/test/java/demo/CounterTest.java"
@@ -236,6 +285,24 @@ mvn -Dsavrita.repo="file://$REPO" package
 Distribute the whole `build/install/counter` directory or the Maven JAR and `target/lib` together. The processor runs during compilation only.
 
 For a reproducible report, include the version, RGB profile, 80 × 24 starting size, resize to 70 × 20, Enter on the button and expected count 1. With synthetic data only, save `ui.screenshot()` as UTF-8 SVG before exit. Review the image before sharing. Omit secrets, clipboard contents and raw input logs.
+
+## What the processor supplies
+
+| Responsibility | Annotated Counter | Direct Counter |
+| --- | --- | --- |
+| Desktop | `@SavritaApplication` provides CounterApplication and calls ready | Construct Application.desktop, register and open the button window |
+| Commands | `@Action`, `@MenuGroup`, `@Place`, `@StatusText` generate CounterActions and status text | Construct three commands, three entries, two groups, four placements and a status supplier |
+| Observations | `@Listen` generates CounterListeners and scoped registration | Register activated with observeCommands and transfer the subscription to the root |
+| Form | `@Form` and `@Input` generate OptionsForm for the Options record | Initialize the field and create InputForm, Draft.Part and Draft with the record reader and commit callback |
+| Guide | `@Region`, `@Window`, `@Part` generate GuideRegion and GuideWindow | Construct a fresh viewer, leaf and window with the same geometry |
+
+Both clients own the count, the completed-command check, the reset predicate, preference authorization and accepted record. The framework handles focus, event routing, window lifetime and terminal restoration. The button takes the same command as the menu and F8. See the [declaration defaults](annotations/reference.md) and [listener contract](listeners-generated.md).
+
+## Add a document and saved settings
+
+Pass `--report` to either launch command to open a second modeless window. The processor builds `GuideRegion` and `GuideWindow` from the guide declaration. The [viewer](document-viewer.md) owns navigation and selection. Use F4 to cycle windows and F7 to close the active window. For a persistent layout use the [workspace recipe](widgets/workspace.md).
+
+For [preferences](widgets/preferences.md), pass `--preferences /absolute/trusted/directory/counter.settings` instead. F9 opens the settings dialog. Choose Czech for the next launch, save and restart with the same path. The parent must already exist. Keep the file dedicated to this application. If a load fails, check the reported status and path, preserve the original file and retry with a new authorized path.
 
 ## Diagnose startup failures
 

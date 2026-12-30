@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.ui;
 
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -67,7 +68,7 @@ public final class Shortcuts {
         HashSet<String> ids = new HashSet<>();
         commands.forEach((key, command) -> {
             if (key == FunctionKey.NONE || "mrx".indexOf(key.mnemonic()) >= 0 || !ids.add(command.id())) {
-                throw new IllegalArgumentException("Reserved key or duplicate command ID");
+                throw new IllegalArgumentException("Reserved key or duplicate command ID: " + key + " / " + command.id());
             }
             bindings.put(key, command);
         });
@@ -108,6 +109,10 @@ public final class Shortcuts {
             throw new IllegalArgumentException("Unbound command");
         }
         return label;
+    }
+
+    Map<FunctionKey, Command> assignments() {
+        return Collections.unmodifiableMap(bindings);
     }
 
     String hint(Command command) {

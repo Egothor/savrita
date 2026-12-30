@@ -68,6 +68,14 @@ Press **Ctrl+G** at the base screen. Use **Up** and **Down** to browse the menu,
 
 Use **Alt+Z** to toggle zoom on a window that permits it. Restore the window before moving or resizing it. A modal dialog restricts access to the underlying commands. Press **Alt+Y** or click the leading system heading to open the system menu. Choose a theme in **Appearance** or **Display → Theme**. Use **Appearance → Glyph set** to change symbols independently. **Legacy preset** applies Dark and Legacy together. Explore controls under **Display → Widget gallery**.
 
+### Navigate with the keyboard
+
+1. In the modern Workbench press **Alt+B**, then **Down** and **Enter** to move from Table to Cursor list. Press **Alt+Q** to preview All. Press **Ctrl+G** to return to the list.
+2. Press **F3** to open Inspector. Press **F4** to return to the list, then **F4** again to bring the same inspector forward. Press **F7** to close it. A modal dialog keeps control until dismissed.
+3. If Alt is unavailable, press **Ctrl+G** on the base screen and use **Home**, **Down** and **Enter**. Browse starts at the first row. Query follows Browse. On a narrow display the main menu still contains every group. Use **Tab** and **Shift+Tab** to reach visible headings and **Enter** to open one.
+
+![Modern Dark Workbench at 100 × 28 cells with Query open and All highlighted](assets/presentation/gb1-query.webp)
+
 ## Locate and inspect a record
 
 1. Choose **Browse → Table jump**. Enter `9999993`, press **Tab** to focus Jump and press **Enter**. The offset is zero-based. Under **Query → All**, the last seven rows run through `R9999999`.

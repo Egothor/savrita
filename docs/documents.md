@@ -22,6 +22,72 @@ Use a separate `DocumentEditor` for ordinary, non-confidential text. A new edito
 
 `insert(String)` replaces the selection. `search(String,boolean)` searches literally, with true for backwards. `replaceNext(String,String)` starts at the lower selection endpoint. `replaceAll(String,String)` replaces nonoverlapping matches in one undo transaction. The editor accepts queries of 1–256 units, including LF. Search stops at the boundary, with no automatic wraparound. A failed operation preserves the selection and text.
 
+### Editor configuration and events
+
+| API | Initial value and changes |
+| --- | --- |
+| `DocumentEditor()`, `DocumentEditor(Limits)` | Empty text and clean baseline. The optional positive ceilings are fixed at construction. |
+| `wrap`, `numbers`, `extend` | Initially false, true and false. Change on the owner thread. |
+| `presentation()`, `presentation(Presentation)` | Margin 80, ruler off, no stops, status on. See [presentation](#presentation). |
+| `state()`, `dirty()`, `revision()` | Read current metadata without editing. See [admission](#admission) for history and storage. |
+
+```java
+import org.egothor.savrita.ui.*;
+
+DocumentEditor editor = new DocumentEditor();
+try (Observation.Subscription changes = editor.observeEdits(event ->
+        System.out.println(event.operation() + " " + event.after().dirty()))) {
+    editor.insert("Notes");
+    editor.undo();
+}
+Node text = Node.leaf("editor", editor);
+```
+
+The example reports a dirty insert and a clean undo. The root owns the attached editor. Use the direct constructor for the editable buffer, including in generated windows. Edit carries source, target, cause, operation, acceptance, start, removed and inserted counts and before and after state. Navigation and presentation changes can precede the edit. Rejected edits preserve text. Unchanged replacements and unavailable replay are silent. Delivery is owner-thread, without replay, with queued nested changes and isolated observer failures. Close registrations or let detachment retire them. See <a href="../javadoc/core/org/egothor/savrita/ui/DocumentEditor.html#observeEdits(java.util.function.Consumer)">DocumentEditor.observeEdits</a> and [document listeners](listeners-documents.md#edits-and-baseline).
+
+```mermaid
+stateDiagram-v2
+    Clean --> Dirty : insert
+    Dirty --> Clean : undo to baseline
+    Clean --> Dirty : redo
+    Dirty --> Dirty : rejected edit
+    Dirty --> Clean : adopt saved image
+```
+
+### Selection and presentation listeners
+
+The editor inherits both channels. Register on the UI owner. Each returns an `Observation.Subscription`. The two records carry the surface, attachment target (null before attachment), cause and before/after snapshots.
+
+| Registration | Payload and delivery |
+| --- | --- |
+| `DocumentSurface.observe(Consumer<DocumentSurface.Change>)` | `DocumentSurface.Change(DocumentSurface source, Observation.Target target, Observation.Cause cause, String kind, String result, long generation, long progress, State before, State after)` reports changed navigation and operation dispositions. `State` contains anchor, caret, first, last, segment, left, width, height, wrap and numbers. Positions use zero-based lines and UTF-16 offsets. Extending a selection can report a mode change with unchanged endpoints. |
+| `DocumentSurface.observePresentation(Consumer<DocumentSurface.PresentationChange>)` | `DocumentSurface.PresentationChange(DocumentSurface source, Observation.Target target, Observation.Cause cause, Display before, Display after)` reports a changed `Display(settings, line, cell, gutter, ruler, status, left, ascii)`. The line and display cell are one-based when present. Settings, caret movement, resizing and profile changes can affect this snapshot. |
+
+The generation tracks the editor revision. A search or reflow disposition can be reported even when the selection stays put. Edit history and dirty state belong to observeEdits. A changed display is queued before the corresponding navigation change. Repeated equal settings, unchanged navigation and paint alone are silent. There is no replay. Closing a subscription stops future notifications. Detach or close retires it. Nested events queue behind the current delivery and one failing observer leaves the others active. See [navigation](listeners-documents.md#navigation) and [presentation](listeners-documents.md#presentation-and-reflow).
+
+Continue with the editor above. Insert a line first because the previous example undoes its edit.
+
+```java
+editor.insert("Notes");
+try (Observation.Subscription navigation = editor.observe(change ->
+        System.out.println(change.kind() + " " + change.after().caret().column()));
+     Observation.Subscription presentation = editor.observePresentation(change ->
+        System.out.println("margin " + change.after().settings().margin()))) {
+    editor.select(0, 0, 0, 2);
+    editor.margin(72);
+}
+```
+
+The caret move first reports `margin 80` because the display cell changes while the margin stays at its default. The navigation event prints `navigation 2`. Changing the margin prints `margin 72` before the subscriptions close. Use application-owned state in a live terminal instead of printing into the display.
+
+## Highlighting
+
+Use `editor.highlight(SyntaxHighlighter.javaLines())` on the owner thread. The default is plain and `editor.highlight(null)` restores it. A new strategy requests repaint only. It leaves the selection, edit history, revision, dirty flag and file state intact. It emits no edit, navigation or presentation event. The [compiled example and callback contract](widgets/syntax.md#editor-and-viewer-source-lines) cover UTF-16 spans, invalid results and the custom strategy.
+
+![The selected search match crosses the soft wrap in the editor](assets/presentation/gb5-selection-RGB.svg)
+
+The search hit uses selection ink over the comment. The focused caret inverts the cell after the match. The viewer on the right shows the same source without the selection.
+
 ## Presentation
 
 The editor and viewer share presentation settings. Choose **View → Presentation** from the Documents menu. Set a margin, enter tab stops such as `L5 C12 R24` across the Tabs and More fields, and toggle the ruler and status line. Apply commits the entire configuration. Cancel leaves it intact. Use Tab to move between controls and Space to toggle a checkbox. Invalid stops leave the dialog open.
@@ -74,15 +140,15 @@ import org.egothor.savrita.ui.*;
 
 public class EditNotes {
     public static void main(String[] args) throws Exception {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         String[] message = {"Alt+O Open   Alt+S Save   Alt+N New   Ctrl+Q Exit"};
         Node body = Node.rows("notes", Node.leaf("text", editor),
                 Node.leaf("status", Controls.text(() -> message[0], true)).size(1, 1, 0));
-        try (var resources = new Resources("notes");
-             var app = Application.canvas(body, "text")) {
+        try (Resources resources = new Resources("notes");
+             Application app = Application.canvas(body, "text")) {
             Root root = app.root();
             Path directory = Path.of(args[0]).toAbsolutePath().normalize();
-            var files = new DocumentFiles(app, resources, editor, directory, ".txt");
+            DocumentFiles files = new DocumentFiles(app, resources, editor, directory, ".txt");
             app.onExit(files::exit);
             files.observe(change -> {
                 message[0] = change.after().phase().name();

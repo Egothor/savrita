@@ -32,6 +32,19 @@ The constructor copies 1–16 nonblank headers and 1–256 rows. Each row has on
 - **Selection.** Space anchors a rectangle at the current cell. Move the cursor to extend the rectangle and press Space again to clear it. A pointer drag across data cells also creates a rectangle. `selection()` returns immutable copies of the committed cells in the rectangle, or an empty list without an anchor.
 - **Data.** `values()` returns an immutable snapshot of all committed cells. `firstValue()` reads the top-left data cell directly. `insert(index, cells)` accepts indices from zero through the current row count and retains the current record and anchor. A full grid rejects insertion. An invalid position raises `IndexOutOfBoundsException`. A malformed row raises `IllegalArgumentException`.
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `TextTable(headers, rows)` | Required rectangular copy. Starts at row and column zero, with no draft or selection. Null members fail. Invalid dimensions or cell contents raise IllegalArgumentException. |
+| `widths(int...)` | Automatic initially. Supply 3–128 cells per column or zero arguments to reset. Invalid sizes or counts fail. |
+| `readOnly(int, boolean)` | Initially false per column. Invalid zero-based indices raise IndexOutOfBoundsException. |
+| `columns(Columns)` | One entry per column. Default rules true, left alignment, empty caption overrides and Direction.NONE. Set heading, alignment and direction with header, right and sort. Each returns a new Columns. |
+| `insert(int, List<String>)` | Insert a copied row at 0 through the current count. Full or malformed tables reject insertion. |
+| `values()`, `selection()` | Copy the data or rectangular selection. Use firstValue and firstSelected for single-cell summaries. |
+
+Use a [virtual table](virtual-table.md) for a paged read-only source. The direct grid keeps its edited copy until the application reads it.
+
 ## Check the viewport
 
 The edit caret inverts the current grapheme or a blank at the end. The header uses `columnHeader` and data cells use `record`. The focused cell uses `.record:focus`. The current cell when focus leaves the grid and the marked cells use `.record:selected`. Legacy uses a leading `>` for the current cell and `*` for other marked cells. Modern grids use a separate header band and vertical rules. Amber marks the focused cursor, green marks the rectangle and the editor shows a distinct input field and caret. The focus marker, selection tick and inverted edit cell distinguish these states in monochrome. A locked column has `=` in its header. Fixed widths include the marker and separator, so a width of 16 leaves 14 cells for text.
@@ -54,7 +67,7 @@ The following two frames use the two original rows before insertion. Changing th
 
 ```java
 queues.columns(new Columns(2).right(1, true));
-queues.observe(change -> {
+Observation.Subscription edits = queues.observe(change -> {
     if (change.kind() == TextTable.Kind.EDIT_COMMITTED) {
         System.out.println(change.after().active().rowId());
     }
@@ -71,9 +84,51 @@ Register on the UI owner thread. Registration is idempotent and has no replay. C
 
 For a summary, use `state().selection()` for the endpoints and `firstSelected()` for the upper-left committed value. Both avoid copying the rectangle. Use `selection()` only when the application explicitly needs every marked value.
 
+## Generated region
+
+Use the direct [grid](#display-and-observation) with [region composition](../annotations/composition.md) when a controller already owns the table. The declaration takes the fresh `queues` from the direct example. In this alternative, omit the direct `Node.leaf` call and manual subscription.
+
+```java
+import org.egothor.savrita.annotation.Listen;
+import org.egothor.savrita.annotation.Part;
+import org.egothor.savrita.annotation.Region;
+
+@Region(id = "panel")
+public final class Reports {
+    @Part(order = 0, id = "queues", cells = 4)
+    final TextTable grid;
+
+    Reports(TextTable grid) {
+        this.grid = grid;
+    }
+
+    @Listen(source = "grid", channel = "observe")
+    void changed(TextTable.Change event) {
+        if (event.kind() == TextTable.Kind.EDIT_COMMITTED) {
+            System.out.println(event.after().active().rowId());
+        }
+    }
+}
+```
+
+In the same package, build the tree and register the handler after attachment.
+
+```java
+Reports owner = new Reports(queues);
+Root root = new Root(ReportsRegion.build(owner), "queues", 20, 4,
+        org.egothor.savrita.style.Theme.modernDark());
+root.own(ReportsListeners.bind(owner, root));
+```
+
+Use the same pattern for a different single-focus control by changing the field type and the matching [channel and payload](../annotations/listeners.md#channel-matrix). The session closes the root and its bindings. For a changing set of views, construct the tree directly.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/TextTable.html">TextTable</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Columns.html">Columns</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 Active cell and rectangle selection are distinct. Read-only columns reject editing. Enter accepts the cell draft, Escape cancels it, and insertion retains stable row identity. Column changes include width, lock and sort descriptors. Sort indicators describe application order. The grid does not send cell text.
+
+`Change(source, target, kind, before, after, inserted, cause)` includes an inserted cell only for INSERTED. The state contains active cell, selection, editing, rows, top, left, height, width, columns, widths and locked indices. Close `edits` early, or let detachment retire it.
 
 **Registration** `TextTable.observe`. See the exact signatures, event fields and Java examples in [Local grid](../listeners-collections.md#local-grid). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

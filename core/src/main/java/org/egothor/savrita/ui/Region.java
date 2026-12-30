@@ -41,6 +41,7 @@ import org.egothor.savrita.layout.Layout;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen.Key;
@@ -215,6 +216,10 @@ final class Region {
         return new Theme.Style(resolved.foreground(), resolved.background(), resolved.fill(), attributes,
                 resolved.padding(), resolved.separation(), resolved.gap(), border, resolved.borderColor(),
                 resolved.shadow(), resolved.disabled(), resolved.textBackground());
+    }
+
+    boolean clipped() {
+        return content.width() < inner.width() || content.height() < inner.height();
     }
 
     boolean visible() {
@@ -448,10 +453,9 @@ final class Region {
         if (node.kind == Node.Kind.DIVIDER && selected.size() == 2) {
             int length = node.horizontal ? body.width() : body.height();
             int available = Math.max(0, length - 1);
-            int position = Math.clamp(divider < 0 ? available / 2 : divider,
-                    available >= 2 ? 1 : 0, available >= 2 ? available - 1 : available);
+            int position = allocation(divider, available);
             if (allocatedDivider >= 0 && position != allocatedDivider && dividers != null && dividers.active()) {
-                var axis = node.horizontal ? ScrollBar.Axis.HORIZONTAL : ScrollBar.Axis.VERTICAL;
+                ScrollBar.Axis axis = node.horizontal ? ScrollBar.Axis.HORIZONTAL : ScrollBar.Axis.VERTICAL;
                 dividers.emit(new Observation.DividerChange(identity, axis, allocatedDivider, position,
                         dividerCause == null ? delivery.cause() : dividerCause));
             }
@@ -721,14 +725,43 @@ final class Region {
         return inset() + (int) ((long) offset * (length() - 2 * inset() - thumbSize()) / maximum);
     }
 
+    private static int allocation(int request, int available) {
+        return Math.clamp(request < 0 ? available / 2 : request,
+                available >= 2 ? 1 : 0, available >= 2 ? available - 1 : available);
+    }
+
+    int preferredDivider() {
+        return divider;
+    }
+
+    int effectiveDivider() {
+        return allocatedDivider;
+    }
+
+    void preferDivider(int position) {
+        if (position < -1 || position > 65535) {
+            throw new IllegalArgumentException("Invalid divider position");
+        }
+        if (divider != position) {
+            dividerCause = delivery.cause();
+            divider = position;
+        }
+    }
+
+    private void adjustDivider(int position) {
+        Rect body = inner.below(heading());
+        int available = Math.max(0, (node.horizontal ? body.width() : body.height()) - 1);
+        int next = allocation(Math.max(0, position), available);
+        if (allocatedDivider >= 0 && next != allocatedDivider) {
+            preferDivider(next);
+        }
+    }
+
     void divide(int x, int y) {
-        dividerCause = delivery.cause();
-        divider = node.horizontal ? x - content.x() : y - content.y();
-        divider = Math.max(0, divider);
+        adjustDivider(allocatedDivider + trackPosition(x, y));
     }
 
     boolean divide(Key key) {
-        int position = node.horizontal ? track.x() - content.x() : track.y() - content.y();
         int delta = switch (key) {
             case LEFT, UP -> -1;
             case RIGHT, DOWN -> 1;
@@ -737,8 +770,7 @@ final class Region {
         if (delta == 0) {
             return false;
         }
-        dividerCause = delivery.cause();
-        divider = Math.max(0, position + delta);
+        adjustDivider(allocatedDivider + delta);
         return true;
     }
 
@@ -898,8 +930,8 @@ final class Region {
         Rect label = area.split(2)[1].split(cells)[0];
         frame.fill(label, Surface.ink(tab));
         frame.text(label, 0, caption, Surface.ink(tab));
-        org.egothor.savrita.render.Ink edge = angled
-                ? new org.egothor.savrita.render.Ink(tab.fill(), style.fill(), 0, true) : Surface.ink(tab);
+        Ink edge = angled
+                ? new Ink(tab.fill(), style.fill(), 0, true) : Surface.ink(tab);
         frame.text(area, 1, angled ? "◢" : "/", edge);
         frame.text(area, cells + 2, angled ? "◣" : "\\", edge);
     }
@@ -916,7 +948,7 @@ final class Region {
         if (selected && mono) {
             attributes |= node.tabStyle == Node.TabStyle.UNDERLINE && !disabled ? 2 : 4;
         }
-        var ink = new org.egothor.savrita.render.Ink(tab.foreground(), tab.fill(), attributes);
+        Ink ink = new Ink(tab.foreground(), tab.fill(), attributes);
         frame.fill(area, ink);
         boolean boxed = node.tabStyle == Node.TabStyle.BOXED;
         String marker = disabled ? "-" : focused ? ">" : selected ? "*" : " ";
@@ -946,7 +978,7 @@ final class Region {
         if (modern) {
             inks = ScrollBar.inks(theme, style, false, !enabled(), focus == this);
         } else {
-            var surface = Surface.ink(style);
+            Ink surface = Surface.ink(style);
             inks = new ScrollBar.TrackInk(surface, surface);
         }
         for (int i = 0; i < count; i++) {
@@ -1019,6 +1051,9 @@ final class Region {
             int clippedLeft = content.x() - (inner.x() + shiftX);
             View.Canvas canvas = new View.Canvas(frame, content, theme, current, focus == this,
                     defaultButton, clippedLeft);
+            if (node.view instanceof DocumentSurface) {
+                canvas.documentEnabled = enabled();
+            }
             try {
                 node.view.paint(canvas);
             } catch (RuntimeException | Error failure) {

@@ -21,6 +21,15 @@ This is a noninteractive view. It takes no keyboard focus and consumes no pointe
 
 A supplier is evaluated when the visible row is painted. Return a bounded, non-null value promptly on the owner thread. A change to the value alone does not schedule a repaint. Use `root.invalidate()` after changing local state outside an input turn, or [subscribe to updates](../data/live.md).
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `busy(String)` | Required fixed caption. Always busy. |
+| `busy(String, BooleanSupplier, String)` | Fixed captions and required live activity predicate. No polling clock. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html#busy(java.lang.String)">Controls.busy</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 The fixed or supplier-backed display is passive. Observe the application model to track a job. Use a spinner when the display needs animation.

@@ -213,7 +213,6 @@ public class Button implements View, Profiled {
         this.ascii = ascii;
     }
 
-
     /**
      * Creates an independently focusable command button.
      *
@@ -285,17 +284,17 @@ public class Button implements View, Profiled {
         }
     }
 
-    /**
-     * Checks whether the shared command is currently available.
-     *
-     * @return true when the command is enabled
-     */
     private boolean available = true;
 
     boolean available() {
         return available;
     }
 
+    /**
+     * Checks whether the shared command is currently available.
+     *
+     * @return true when the command is enabled
+     */
     @Override public boolean focusable() {
         available = command.enabled();
         return available;
@@ -369,7 +368,7 @@ public class Button implements View, Profiled {
         face.text(0, width - 1, right);
     }
 
-    private boolean inside(int row, int column) {
+    boolean inside(int row, int column) {
         int face = width == 0 ? faceWidth(command, primary, sideCells, ascii) : width;
         return row == 0 && column >= inset && column < inset + face;
     }

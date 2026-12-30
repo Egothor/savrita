@@ -1,5 +1,7 @@
 # Commands, menus and status
 
+For a bounded test, see [scoped input](automation.md#send-scoped-input) and the [Counter scenario](automation.md#reproduce-a-counter-failure).
+
 [Event catalogue](listeners.md#event-catalogue) · [Delivery and lifetime](listeners.md#delivery-and-lifetime) · [Component matrix](listeners-matrix.md)
 
 ## Commands and action bars

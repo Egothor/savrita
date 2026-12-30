@@ -17,6 +17,15 @@ A logo accepts 1–64 ASCII letters, digits, spaces and hyphens, with at least o
 
 Use the leaf foreground for the block color. The logo does not take focus. Use a different leaf or replace the node to change the caption.
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `Logo(String)` | Required caption, solid blocks. |
+| `Logo(String, boolean)` | Set light shading at construction. Both forms use the same fitting rule. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Logo.html">Logo</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Use `new Logo("Savrita", true)` for a lighter shaded wordmark on detailed modern profiles. The original constructor keeps solid blocks. The wordmark remains passive.

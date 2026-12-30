@@ -8,7 +8,7 @@ The same form shows Save as the default action, Reset as unavailable and Cancel 
 
 === "Horizontal"
 
-    ![Report form with three equal-width buttons below the fields](../assets/screens/parts/actions.webp)
+    ![Modern Dark report form with three equal-width buttons below the fields](../assets/screens/parts/actions.webp)
 
     ```java
     View bar = Controls.bar(commands);
@@ -18,7 +18,7 @@ The same form shows Save as the default action, Reset as unavailable and Cancel 
 
 === "Vertical"
 
-    ![Report form with three equal-width buttons to the right of the fields](../assets/screens/parts/actions-vertical.webp)
+    ![Modern Dark report form with three equal-width buttons to the right of the fields](../assets/screens/parts/actions-vertical.webp)
 
     ```java
     View bar = Controls.bar(commands, Controls.Orientation.VERTICAL);
@@ -26,11 +26,11 @@ The same form shows Save as the default action, Reset as unavailable and Cancel 
             Node.leaf("actions", bar).size(1, 14, 0));
     ```
 
-Here `form` is the content node and `commands` is a list of commands. The vertical example reserves a preferred width of 14 cells for the three illustrated actions. For an annotated window, set `barOrientation = Controls.Orientation.VERTICAL` on `@Window` to place the bar on the right automatically.
+These are alternative layouts. Use the imports and commands below, with `java.util.List<Command> commands = java.util.List.of(increment, reset)` and `Node form = Node.leaf("report", Controls.input("Report"))`. The vertical example reserves a preferred width of 14 cells for the three illustrated actions. For an annotated window, set `barOrientation = Controls.Orientation.VERTICAL` on `@Window` to place the bar on the right automatically.
 
 ## Create the control
 
-Use the following code on the session owner thread.
+Create this control on the owner thread. Attach its leaf once and close the owning session when done.
 
 ```java
 import org.egothor.savrita.ui.*;
@@ -44,9 +44,20 @@ Node leaf = Node.leaf("actions", bar).size(2, 2, 0);
 
 Supply 1–64 commands in display order with distinct IDs. The bar copies the list. It accepts focus when at least one command is enabled. The first enabled entry is initially selected. Disabled entries remain visible.
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `Controls.bar(commands)`, `Controls.actionBar(commands)` | 1–64 unique commands. One horizontal row, three cells per side. The first returns View and the second exposes ActionBar. |
+| `bar(commands, int)` or `bar(commands, Orientation)` | Override side padding or choose VERTICAL. The other setting retains its default. |
+| `bar(commands, Orientation, int)`, `actionBar(commands, Orientation, int)` | HORIZONTAL or VERTICAL and 2–128 cells per side. Fixed at construction. Invalid count, duplicate IDs and invalid widths raise IllegalArgumentException. Null commands or orientation fail. |
+| `selected()` | First enabled command on first lookup, or empty. Read the current Optional even when unfocused. |
+
+Use `.actionSelection:selected` for the selected face. The `@Window` bar orientation defaults to horizontal. See [generated actions](../annotations/actions.md) and [direct window construction](window.md). The window example declares button, menu and status placements with `@Place` and opens them through `WindowCounterWindow.open(root, owner)`.
+
 ## Contextual help
 
-Use `Controls.actionBar` when you need to observe the selection. Show the effect of the selected command before the operator runs it. The example uses the Count and Reset commands above.
+Use `Controls.actionBar` instead of the earlier `Controls.bar` when you need to observe the selection. Show the effect of the selected command before the operator runs it. The example uses the Count and Reset commands above.
 
 After one press of Space on Count, both commands are available. Press Right to select Reset. The help changes immediately and the counter stays at 1.
 
@@ -60,13 +71,15 @@ After one press of Space on Count, both commands are available. Press Right to s
 
 ```java
 Controls.ActionBar actions = Controls.actionBar(java.util.List.of(increment, reset));
-var descriptions = java.util.Map.of(
+java.util.Map<Command, String> descriptions = java.util.Map.of(
         increment, "Count adds one click.",
         reset, "Reset clears the counter.");
 String[] help = {actions.selected().map(descriptions::get).orElse("No action available.")};
 java.util.function.Consumer<Controls.SelectionChange> listener = change ->
         help[0] = change.current().map(descriptions::get).orElse("No action available.");
 actions.addSelectionListener(listener);
+Observation.Subscription attempts = actions.observeActivation(event ->
+        System.out.println(event.commandId() + " " + event.result()));
 Node panel = Node.rows("panel",
         Node.leaf("count", Controls.value("Clicks", () -> Integer.toString(count[0]))).size(1, 1, 0),
         Node.leaf("help", Controls.text(() -> help[0])).size(1, 1, 0),
@@ -141,17 +154,25 @@ List<Command> entries = counter.group("counter");
 
 The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(id)` returns an immutable list, empty for an absent group. `menu(label)` creates a fresh menu hierarchy. `buttons()` and `statusItems()` return ordered presentations. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
 
+The application owns the [effective binding snapshot](../commands.md#change-bindings-in-a-running-application). Use `app.rebind(app.defaults())` to restore declared assignments. Read `app.actions().shortcuts()` for current custom help after an update. A previously obtained action set retains its original assignments. For typed startup overrides, call `actions.withOverrides(options)` after resolving the captions.
+
+For [main headings](menu.md#main-heading-shortcuts), prefix the desired letter with `~` in the group caption. The five-argument constructor reads the marker. The optional sixth `char` can select an existing letter in an unmarked caption. The group ID selects its placement list and the first command supplies the initial highlight. `menu(label)` creates the presentation. `shortcuts().bind(root)` installs command shortcuts. A heading opens through the root and emits a menu interaction before any command attempt.
+
 Use `counter.open(root, tree, options)` with a fresh `Node` and resolved `WindowOptions`. An [annotated window](../annotations/actions.md) supplies these arguments through its generated companion. The form uses a vertical split. A button placement adds a bar and a gap below the form by default, or to its right with `Controls.Orientation.VERTICAL`. Context groups produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.
 
 ## Observe action results
 
-Use `bar.observeActivation(event -> ...)` on built-in bars. The event identifies the command and actual completion, denial, failure or cancelled capture. A highlighted command can be unavailable. Selection remains independent of invocation. An external implementation of the original ActionBar interface can continue using its existing methods. Its default observation method reports unsupported operation until implemented.
+Use `actions.observeActivation` on a built-in ActionBar. Space on Count prints `increment COMPLETED`. Close `attempts` early or let detachment retire it. The event identifies the command and actual completion, denial, failure or cancelled capture. A highlighted command can be unavailable. Selection remains independent of invocation. An external implementation of the original ActionBar interface can continue using its existing methods. Its default observation method reports unsupported operation until implemented.
 
 `root.observeCommands` observes the same routed invocation once across command surfaces. A normal return means the action ran, including an action that started asynchronous work. It does not certify persistence. Direct calls to `Command.invoke()` outside a routed surface retain the original independent behavior.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.ActionBar.html">Controls.ActionBar</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html">Controls</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/ActionSet.html">ActionSet</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
 
 ## States, listeners and transitions
 
 The four bar overloads return View. The two actionBar overloads expose the selection and activation channels of the same implementation. Navigation can select a different command without invoking it. Availability is sampled during normal routing and update. A bar may have no enabled command. Use Root for a shared command across surfaces. Shortcuts and ActionSet do not own independent command listeners.
+
+`Activation(target, surface, commandId, result, cause)` arrives at Root first and the bar second. A cancelled capture has only the local outcome. The synchronous `SelectionChange(previous, current)` reports optional commands. Remove the selection listener explicitly. Its exceptions can propagate.
 
 **Registration** `Root.observeCommands`, `Controls.ActionBar.observeActivation`, `Controls.ActionBar.addSelectionListener`. See the exact signatures, event fields and Java examples in [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

@@ -33,6 +33,27 @@ Modern tracks use thin rules and a heavy thumb. When at least four cells are ava
 
 ## States, listeners and transitions
 
+| Configuration | Contract |
+| --- | --- |
+| `Node.scroll(String id, boolean horizontal, Node... children)` | Unique ID, required `false` for rows, 1–256 fresh children. Null child raises `NullPointerException`. |
+| `wheelStep(int cells)` | Default 0, range 0–256. Invalid values raise `IllegalArgumentException`. A transferred node rejects changes with `IllegalStateException`. |
+| `root.offset(String id)`, `root.viewport(String id)` | Initial offset zero. Read the active scope's current cell range. |
+| `root.scroll(String id, int position)` | Set a clamped position after allocation. Missing IDs and other node kinds raise `IllegalArgumentException`. |
+
+Use [layout setup](../layout.md#run-a-layout-example) with `pane` and fallback `rows`. After an overflowing layout, observe the first movement. The repeated offset produces no second event.
+
+```java
+try (Observation.Subscription moves = root.observeScroll("rows", event ->
+        System.out.println(event.after().offset()))) {
+    root.scroll("rows", 3);
+    root.scroll("rows", 3);
+}
+```
+
+`ScrollChange(target, axis, kind, before, after, cause)` includes `Viewport(extent, page, offset, maximum)` before and after the change. There is no replay. Close the subscription on its owner. Reentrant events queue behind the current event. Observer failures remain isolated.
+
+For [generation](../annotations/composition.md), choose `@Region(layout = Compose.Layout.SCROLL, id = "rows", horizontal = false)`. Apply `wheelStep` to the companion's result before transfer. See <a href="../../javadoc/core/org/egothor/savrita/ui/Node.html#scroll(java.lang.String,boolean,org.egothor.savrita.ui.Node...)">Node.scroll</a> and <a href="../../javadoc/core/org/egothor/savrita/ui/Root.html#observeScroll(java.lang.String,java.util.function.Consumer)">Root.observeScroll</a>.
+
 The vertical region exposes an offset, measured extent, visible span and maximum. Keyboard, wheel, track presses, thumb drag, programmatic scroll and allocation share the same range. Observe the region by ID. Its children retain their own selection and value channels.
 
 **Registration** `Root.observeScroll`. See the exact signatures, event fields and Java examples in [Tabs, stacks, dividers and scroll regions](../listeners-layout.md#tabs-stacks-dividers-and-scroll-regions). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.

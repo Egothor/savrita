@@ -1,5 +1,7 @@
 # Button
 
+For a bounded test, see [scoped input](../automation.md#send-scoped-input) and the [Counter scenario](../automation.md#reproduce-a-counter-failure).
+
 Use a button to run a command. The gallery's Count button increments a counter. In the modern gallery it uses the primary appearance.
 
 ## Dark and Retro
@@ -38,6 +40,20 @@ Node leaf = Node.leaf("count", button).size(2, 2, 0);
 ```
 
 `new Button(increment)` defaults to three cells per side. Use 2 through 128 cells. The factory `Controls.button(increment, 2)` returns a `Button`. The original `Controls.button(increment)` returns it as a `View`. Use `button.command()` to retrieve the shared command.
+
+![Focused Count button after successful keyboard activation, Modern Dark RGB](../assets/presentation/gb7-count-button.svg)
+
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `Button(Command)`, `Controls.button(Command)` | A shared command is required. The constructor returns Button. The factory exposes View. Default padding is three cells per side. |
+| `Button(Command, int)`, `Controls.button(Command, int)` | Both return Button. Padding is fixed at 2–128 cells per side. Invalid padding raises IllegalArgumentException. Null commands fail. |
+| `command()` | Returns the original command. The enabled predicate governs activation and traversal. |
+| `appearance(Variant, Chrome)` | SECONDARY and BRACKET initially. Change emphasis or decoration at runtime. Both parameters must be non-null. |
+| `window.defaultButton(Command)` | No default until configured. A matching command adds a two-cell suffix. Pass null to clear. |
+
+Use `.button` with `.primary`, `.secondary`, `.tertiary` or `.destructive`. Use a [bar](actions.md) for a set of peer actions.
 
 ## Edges and shadow
 
@@ -116,9 +132,13 @@ A command takes an ID, a caption, an availability predicate and an action. Both 
 
 Use `button.appearance(Button.Variant.PRIMARY, Button.Chrome.FLAT)` for a primary action. Secondary with brackets is the default in Modern Dark and Modern Light. Retro requests shadows for regular buttons and action bars. Explicit flat faces stay flat. The modern palettes use amber for primary and default actions. Tertiary and destructive are also available. Bracket and shadow preserve fixed padding and the same hit area. When shadow cannot fit, use the bracketed fallback. The default Enter command is still chosen by the window, independently of emphasis. Legacy faces retain their original presentation.
 
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/Button.html">Button</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Controls.html">Controls</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Command.html">Command</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 Both factories create a button. The single-argument overload exposes View. Use the overload returning Button for gesture registration. Press is distinct from invocation. Moving outside can cancel release. A disabled initial press starts no gesture. Observe routed outcomes on Root and effective availability through node reconciliation.
+
+Use `root.observeCommands` for the routed result `Activation(target, surface, commandId, result, cause)`. It runs after the command attempt. A direct command call has no routed event. See the [generated Counter](../getting-started.md#declare-the-desktop) for the shared command and application listener. For the button itself, use a direct `Button` around that command.
 
 **Registration** `Button.addListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Button gestures](../listeners-commands.md#button-gestures), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

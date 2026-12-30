@@ -266,13 +266,31 @@ public final class Session {
         }
 
         // Session.loop reads the last phase if a callback fails.
-            boolean turn(Screen.Input input) throws IOException {
+        boolean turn(Screen.Input input) throws IOException {
+            advance();
+            return dispatch(input);
+        }
+
+        Automation.Status guarded(Screen.Input input, java.util.function.Supplier<Automation.Status> guard) throws IOException {
+            advance();
+            Automation.Status status = guard.get();
+            if (status == Automation.Status.SENT) {
+                dispatch(input);
+            }
+            return status;
+        }
+
+        private void advance() {
             phase = "advance resources";
             long before = resources == null ? 0 : resources.revision();
             dirty = resources != null && resources.advance();
             if (dirty && view instanceof Root root && before != resources.revision()) {
+                root.advancePreferences(resources);
                 root.invalidate();
             }
+        }
+
+        private boolean dispatch(Screen.Input input) throws IOException {
             if (input == null) {
                 return true;
             }
@@ -307,7 +325,7 @@ public final class Session {
         }
 
         // The failure log identifies the exact stage that interrupted presentation.
-            Frame present() throws IOException {
+        Frame present() throws IOException {
             phase = "check invalidation";
             if (view instanceof Root root) {
                 root.animate(System.nanoTime(), dirty || root.invalidated());

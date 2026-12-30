@@ -2,6 +2,8 @@
 
 A `DocumentFiles` controller connects one ordinary `DocumentEditor` to its application and the same session's `Resources`. Supply a trusted absolute local directory. With a suffix such as `.txt`, the chooser accepts names ending in that exact case-sensitive suffix. It never adds an extension.
 
+Import `org.egothor.savrita.ui.*`, `org.egothor.savrita.data.Resources` and `java.nio.file.Path`. Use the session's `Resources resources` and the authorized `Path directory`. The [standalone editor](documents.md#standalone-editor) shows the enclosing resource and application lifetime.
+
 ```java
 DocumentEditor editor = new DocumentEditor();
 Application app = Application.canvas(Node.leaf("text", editor), "text");
@@ -16,7 +18,29 @@ files.observe(change -> {
 
 Use `Application.run(Screen.Timed, Resources)` with the same resources. A standalone root can use `new DocumentFiles(root, resources, editor, directory)` and the application's own exit policy. The attached editor calls `files.update()` during layout. Standalone callers advance resources and call `update()` on the owner thread. Closing the editor retires the controller. On a window, route user dismissal through `window.onDismiss(() -> files.closeDocument(window::close))`.
 
+![Modern Dark Open chooser with directory and filename](assets/screens/documents/dark-open.webp)
+
+See <a href="../javadoc/core/org/egothor/savrita/ui/DocumentFiles.html#choose(org.egothor.savrita.ui.DocumentFiles.Mode,java.util.function.Consumer)">DocumentFiles.choose</a> and the [standalone editor](documents.md#standalone-editor). The chooser uses the current application theme and the picker glyph fallback. It is an owned dialog reached through the controller. Use direct Java for the file grant and callbacks.
+
+## Dialog configuration
+
+| API | Required inputs, defaults and changes |
+| --- | --- |
+| `DocumentFiles(application, resources, editor, directory)` or `DocumentFiles(root, resources, editor, directory)` | One ordinary editor, live owner, session resources and a normalized absolute default-filesystem directory up to 4,096 UTF-16 units. The grant is fixed. The root overload requires caller-managed exit and resource advancement. |
+| `DocumentFiles(application, resources, editor, directory, extension)` | Empty suffix by default. A nonempty suffix starts with a dot and must be a valid filename component. Match is case-sensitive. Invalid grants or suffixes raise IllegalArgumentException. A second controller on the editor raises IllegalStateException. |
+| `admit(Predicate<byte[]>)` | Optional startup check, absent by default. Install once before the first operation. Inspect borrowed bytes without retaining or modifying them. Rejection preserves the editor and binding. |
+| `listingOptions(FilePicker.Options)` | Defaults to the JVM temporary root, 256 resident records, 16 MiB RAM, 1 GiB disk and the session read deadline. Configure between chooser requests. Resident records range from 1 to 256. An explicit deadline must be positive and at most one hour. |
+| `choose(Mode, Consumer<Optional<Target>>)` | Required OPEN or SAVE_AS and callback. No default. Cancellation returns an empty result. Use an accepted target with the issuing controller before another request. |
+| `open()`, `save()`, `saveAs()` | Initially untitled. Open and Save As request a target. Save uses the existing binding if present. An existing replacement target requires consent. |
+| `state()`, `path()`, `busy()`, `cancel()` | Inspect the live operation, optional binding and work in flight. Cancel a pending read or dialog, or request cancellation before publication. A committed write retains its outcome. See [observations](#observations) and [write recovery](#document-decisions). |
+
+The chooser inherits the current theme and glyph profile. The [picker storage policy](widgets/file.md#storage-policy) gives the finite budget and deadline details. Use the same owner thread for configuration, actions and subscription removal.
+
 ## Choosing a target
+
+![Modern Dark Save As with the filename field](assets/screens/documents/dark-save-as.webp)
+
+![Modern Dark overwrite confirmation](assets/screens/documents/dark-overwrite.webp)
 
 Call `open()`, `save()` or `saveAs()`. Save uses the bound destination or asks for one when untitled. Save As always asks. The chooser displays the directory relative to the grant, labeled Documents. Tab moves between the list, filename and actions. Enter on a directory or a click opens it. Select `..` or press Backspace in the list to go up. Enter on a file or a click selects it. Type a filename in the field and press Enter or use the action bar. Escape dismisses the active modal. A conflicting, invalid or inaccessible name leaves the field available for correction. A higher modal blocks programmatic cancellation or closure until dismissed. If the grant expires under a higher modal, access ends immediately and retirement waits for the barrier to clear. Declining overwrite returns to the chooser.
 
@@ -84,6 +108,8 @@ stateDiagram-v2
 ```
 
 ## Document decisions
+
+![Modern Dark dirty document decision with Save, Discard and Cancel](assets/screens/documents/dark-dirty.webp)
 
 New, Open, Close and Exit prompt for Save, Discard or Cancel while dirty. Discard authorizes the pending request. It leaves the original content intact until an actual replacement or close. Cancel aborts the request. With Save, failure, cancellation, uncertainty or a newer dirty edit aborts the destructive continuation. An ordinary save keeps undo and redo. A successful New or Open resets history and installs the new baseline. A failed or stale read preserves the prior document and target.
 

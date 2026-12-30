@@ -17,7 +17,27 @@ A **command** names an action, tests availability and runs a handler. The handle
 
 For a conventional shell, [generate the application and listener bindings](annotations/applications.md). The same factories also accept explicitly assembled commands and status items.
 
+## Shell configuration
+
+| Factory | Required inputs | Initial behavior |
+| --- | --- | --- |
+| `canvas(content, focus)` | Fresh Node and focus ID | No chrome, empty action set |
+| `canvas(content, focus, actions)` | Same tree with ActionSet | Shared shortcuts, no automatic menu |
+| `events(content, focus, groups)` | Content, focus ID and command groups | Application heading only |
+| `events(content, focus, actions, text)` | ActionSet and status text list | Adds a status line for text or placed shortcuts |
+| `events(content, focus, groups, anchor, catalogue)` | Local metadata anchor and ThemeCatalogue | Adds system heading and exit |
+| `events(content, focus, name, version, actions, catalogue, text)` | Explicit metadata, action set, theme catalogue and text | Both headings and optional status |
+| `desktop()`, `desktop(anchor)` | None or local metadata anchor | Default system and application commands |
+| `desktop(name, version, groups, catalogue)` | Metadata, groups and catalogue | Empty groups select the default menu |
+| `desktop(name, version, actions, catalogue, text)` | Metadata, ActionSet, catalogue and status text | Explicit placements and dynamic text |
+
+Build each shell once. Supply distinct node IDs, including reserved shell IDs. Invalid trees or conflicting commands fail during construction. The root owns the tree and windows. Use [window controls](widgets/window.md) for sizing and modal barriers. Use [themes](themes.md) for glyph and palette choices. A narrow terminal clips content. The [desktop workspace](workspace.md) falls back to solid on restricted profiles.
+
+The shell has no general paint listener. Use `root.observeCommands` for target, surface, command ID, result and cause, and `root.observeFocus` for effective focus. See [delivery](listeners.md#delivery-and-lifetime) and [command events](listeners-commands.md#commands-and-action-bars). Register on the UI owner without replay. Close the subscription or transfer it to the root. Nested changes queue and observer failure leaves other subscriptions active. See <a href="../javadoc/core/org/egothor/savrita/ui/Application.html">Application</a>.
+
 ## Event-driven menu
+
+![Modern Dark menu over the work area with an enabled command highlighted](assets/presentation/gb1-browse.webp)
 
 Choose this when operators need commands above their own content. Ctrl+G sends the logical Escape event. It opens the menu when the focused control leaves it unhandled. Enter runs the highlighted action. The Count action updates the model. The observer invalidates the display after completion. The menu and the content share one root. The five-argument factory adds the standard system heading and F2 Exit without a desktop. The three-argument factory gives just the application menu.
 
@@ -76,6 +96,8 @@ public final class DialogApp {
 
 ## Standard desktop
 
+![Desktop workspace with the system menu open, Modern Dark RGB](assets/screens/annotations/workspace-menu.webp)
+
 Choose this for an application with floating windows. The default shell provides a Savrita system heading, an application menu, a workspace and a status line. This launcher uses monochrome, so the workspace appears solid. Use the [RGB launcher in Counter](getting-started.md#declare-the-desktop) to see the texture. Ctrl+G opens the application menu. Select New window to open an editor. Use Alt+Y for the system menu, or F2 for Exit. About reads Implementation-Title, Implementation-Version and Implementation-Vendor from the local JAR containing the explicit anchor. A directory or missing metadata uses development defaults. The library JAR is excluded. Supply the application's own public name and version to the longer factory. Empty groups retain the default menu.
 
 ```java
@@ -96,6 +118,8 @@ public final class DesktopApp {
 Use the [progressive file picker](widgets/file.md#progressive-listings) for a directory service that may block. The worker streams entries through the session resources. A user can select a displayed entry while the spinner runs. In the [document chooser](document-files.md#choosing-a-target), type a filename and press Enter to check the target on a worker during discovery or after quota exhaustion. The check uses the current directory and does not restart discovery.
 
 ## Custom canvas
+
+Use the [custom view](widgets/custom-view.md#count-explicit-input) for a production ASCII MONO frame and the drawing API. The canvas below draws a plus at the center of the allocated cells. Resize moves the mark. Enter exits. The application supplies its own pointer behavior if needed.
 
 Choose this when you own the complete screen. The content can be a single drawing surface or a composed tree. This one draws a crosshair and handles Enter through a command. There is no menu, status line or desktop.
 

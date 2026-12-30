@@ -1,6 +1,6 @@
 # Annotation reference
 
-All declarations are in `org.egothor.savrita.annotation`. The processor reads the declarations during compilation. `@Region`, `@Part`, `@Window`, `@Label`, `@Action`, `@MenuGroup` and `@Place` use source retention. The unit for text limits is a UTF-16 code unit. Geometry uses terminal cells, with zero-based screen coordinates.
+All declarations are in `org.egothor.savrita.annotation`. The processor reads the declarations during compilation. `@Region`, `@Part`, `@Window`, `@Label`, `@Action`, `@MenuGroup` and `@Place` use source retention. The Counter starter also uses source retention for `@SavritaApplication`, `@StatusText` and `@Listen`. Its `@Form` and `@Input` declarations have runtime retention. The starter still uses generated code for construction and validation. The unit for text limits is a UTF-16 code unit. Geometry uses terminal cells, with zero-based screen coordinates.
 
 ## Generated entry points
 
@@ -135,6 +135,8 @@ For a generated record form, annotate at most one accessible instance method wit
 
 ## Commands and windows
 
+The generated application resolves group resources and declared keys before applying startup overrides. Use [application bindings](../commands.md#change-bindings-in-a-running-application) to change placed commands and marked main group letters between input turns. Local window assignments retain priority.
+
 ### `@Action` on a method
 
 The method must be accessible, non-static, parameterless, return `void` and declare no exceptions. Commands are local to the owner.
@@ -148,7 +150,9 @@ The method must be accessible, non-static, parameterless, return `void` and decl
 | `enabledBy` | `""` | Name of an accessible no-argument boolean method with no declared exceptions. Empty means always enabled. |
 | `cancel` | `false` | Invoke the window command on Escape. At most one per owner. |
 
-### `@MenuGroup` on an action owner
+### MenuGroup on an action owner
+
+A menu group declares a heading shared by the action placements. Use its stable ID in each `@Place`.
 
 Repeat the annotation for each menu group. Each level contains 1–16 groups and up to 64 commands. The tree has up to four levels and 256 items including separators.
 
@@ -157,6 +161,7 @@ Repeat the annotation for each menu group. Each level contains 1–16 groups and
 | `id`, `label` | Required | Stable group ID and visible heading of at most 128 units each. Group IDs are unique. |
 | `order` | Required | Unique nonnegative position among the groups at this level. |
 | `resource` | `""` | Translation key for the heading in `UiOptions.labels`. |
+| `mnemonic` | `'\0'` | Optional lowercase ASCII Alt letter for a main group. Zero uses the letter after `~` in the resolved label, if present. See [reserved letters and conflicts](../widgets/menu.md#main-heading-shortcuts). |
 | `parent` | `""` | Parent command ID for a submenu. The parent must have exactly one menu placement. |
 | `context` | `false` | Include this root group and its descendants in a window context menu. |
 

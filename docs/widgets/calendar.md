@@ -18,7 +18,7 @@ Modern navigation changes `highlight()` and `visibleMonth()`. Press Space or Ent
 
 ## Create the control
 
-Use the following code on the session owner thread.
+Create this control on the owner thread. Attach its leaf once and close the owning session when done.
 
 ```java
 import java.time.LocalDate;
@@ -26,14 +26,28 @@ import java.util.Set;
 import org.egothor.savrita.ui.*;
 
 DatePicker picker = new DatePicker(LocalDate.of(2026, 12, 28));
+Observation.Subscription changes = picker.observeDate(change ->
+        System.out.println(change.marks().size()));
 picker.marked(Set.of(LocalDate.of(2026, 12, 31)));
 Node leaf = Node.leaf("calendar", picker).size(8, 8, 0);
 LocalDate selected = picker.value();
 ```
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `DatePicker(LocalDate)` | Required initial selection and highlight. Years 1–9999. A null date fails. |
+| `value()`, `value(LocalDate)` | Read or set the committed day. Setting it resets highlight and visible month. |
+| `highlight()`, `visibleMonth()` | Read the navigation date and its YearMonth. No separate setter. |
+| `marked()`, `marked(Set<LocalDate>)` | Initially empty. Replace with up to 366 dates in range. Invalid dates or counts raise IllegalArgumentException. |
+| `today(LocalDate)`, `locale(Locale)` | Defaults to LocalDate.now() and Locale.ROOT. Non-null display settings. Modern weekday labels use two cells. The .today role marks the reference day. |
+
+Use the direct picker for date arithmetic. For a generated form with textual dates, validate the date in the record. The control has no date-specific record annotation.
+
 ## Select a day
 
-Allow 22 columns and eight rows. The header displays the selected year and month. The week starts on Monday. Each day occupies three cells. Click a date or use the arrows at the ends of the header to change months.
+Allow 22 columns and eight rows. The header displays the highlighted year and month. The week starts on Monday. Each day occupies three cells. Click a date or use the arrows at the ends of the header to change months.
 
 | Key | Movement |
 | --- | --- |
@@ -50,9 +64,15 @@ The initial marked set is empty. Replace it with `marked(days)` using up to 366 
 
 In Legacy the selected day carries `>`, marked days carry `*` and a selected marked day carries `+`. In the example, select December 31 to see the combined marker. Style ordinary and marked dates with `.day` and `.markedDay`. The current date selection uses `:focus` when the picker has focus and `:selected` otherwise.
 
+Place the direct control in a generated region with [`@Part` and the region companion](table.md#generated-region). The control retains the same ownership and listeners.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/DatePicker.html">DatePicker</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
 ## States, listeners and transitions
 
 The highlight determines the month. Selection and marked days remain independent. A reference day and locale affect display. A setter can change both highlight and selection in one snapshot.
+
+The example prints `1` when the mark is added. `DateChange(source, target, priorHighlight, highlight, previous, current, priorMarks, marks, cause)` distinguishes navigation from commitment. Switching to Legacy resets a different preview to the selected date. Close `changes` early or let detachment retire it.
 
 **Registration** `DatePicker.observeDate`. See the exact signatures, event fields and Java examples in [Calendar](../listeners-fields.md#calendar). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

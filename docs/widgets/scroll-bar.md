@@ -19,6 +19,15 @@ Node outline = Node.columns("outline",
 
 ## Scroll model
 
+| Setting | Contract |
+| --- | --- |
+| `ScrollBar(Axis axis, Model model)` | Required non-null axis and live model. Null raises `NullPointerException`. |
+| `Range(int total, int page, int position)` | Nonnegative counts and a position no greater than `maximum()`. Invalid values raise `IllegalArgumentException`. |
+| `range()`, `Model.position(int position)` | Read model snapshot or set a valid item index. The model owns invalidation. |
+| `presentation(Style style, boolean conceal)` | Modern default LINE and true. Choose LINE, BLOCK or LEGACY. A change cancels an active drag and invalidates the track. |
+
+Use the [layout setup](../layout.md#run-a-layout-example) with `outline`, fallback `tree` and height two. For a horizontal track use `Axis.HORIZONTAL` and `Node.rows` with the same one-cell size for the final row. Use direct construction for the linked model. An [annotated region](../annotations/composition.md) can retain the result as a part.
+
 `new ScrollBar(axis, model)` accepts `Axis.VERTICAL` or `Axis.HORIZONTAL`. Reserve one column for a vertical track or one row for a horizontal track. The model supplies `range()` and accepts `position(int)`. A `ScrollBar.Range(total, page, position)` uses nonnegative counts and a zero-based first visible item. The maximum is zero for an empty viewport and otherwise `max(0, total - page)`. A page can exceed the content length.
 
 A bar receives focus only when the range permits movement. Up and Left step back. Down and Right step forward. Home and End select the bounds. Page Up and Page Down move by the page count. Clicking outside the thumb seeks along the track. Pressing the thumb preserves the grab point during dragging. Scrolling the bar changes the viewport independently of the tree's selected item.
@@ -52,6 +61,19 @@ Observe a shared model once with `reports.scrollModel().observeRange(listener)`.
 Subscriptions have no initial replay. Read `track.range()` for an initial snapshot. Close registrations on the UI thread when finished. Widget detachment retires its observers. Observers receive immutable snapshots in registration order. Reentrant changes queue behind the current event. Exceptions are isolated and reported by class. No transition consumes input.
 
 ## States, listeners and transitions
+
+After allocation, observe the linked model and move to its end. The first movement prints the new position. A repeated End at the limit is silent.
+
+```java
+try (Observation.Subscription changes = reports.scrollModel().observeRange(event ->
+        System.out.println(event.after().position()))) {
+    root.focus("treeTrack");
+    root.handle(new org.egothor.savrita.terminal.Screen.Input(
+            org.egothor.savrita.terminal.Screen.Key.END));
+}
+```
+
+`ScrollBar.RangeChange(before, after, cause, target)` carries model snapshots. `ScrollBar.Change(target, axis, kind, before, after, cause)` carries the bar gesture or confirmed plain-model movement. See <a href="../../javadoc/core/org/egothor/savrita/ui/ScrollBar.html#observe(java.util.function.Consumer)">ScrollBar.observe</a> and <a href="../../javadoc/core/org/egothor/savrita/ui/ScrollBar.ObservableModel.html#observeRange(java.util.function.Consumer)">ObservableModel.observeRange</a>.
 
 The model owns position. The bar owns capture and reads the confirmed range. Movement through a plain model and changes on an observable model have different notification paths. Track style and concealment are presentation choices.
 

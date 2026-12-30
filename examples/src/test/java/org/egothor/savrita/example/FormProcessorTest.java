@@ -263,6 +263,16 @@ class FormProcessorTest {
                     @Action(id = "a", label = "A", place = @Place(group = "root", order = 0)) void a() {}
                     @Action(id = "b", label = "B", place = @Place(group = "root", order = 0)) void b() {}
                 }
+                @MenuGroup(id = "one", label = "~Browse", order = 0)
+                @MenuGroup(id = "two", label = "~Books", order = 1)
+                class RepeatedHeading {
+                    @Action(id = "a", label = "A", place = @Place(group = "one", order = 0)) void a() {}
+                    @Action(id = "b", label = "B", place = @Place(group = "two", order = 0)) void b() {}
+                }
+                @MenuGroup(id = "root", label = "S~ystem", order = 0)
+                class SystemHeading {
+                    @Action(id = "a", label = "A", place = @Place(group = "root", order = 0)) void a() {}
+                }
                 class Missing {
                     @Action(id = "a", label = "A", place = @Place(group = "unknown", order = 0)) void a() {}
                 }
@@ -273,6 +283,7 @@ class FormProcessorTest {
                 """);
         List<String> errors = diagnostics(temp, source);
         for (String expected : List.of("signature: exit", "signature: other", "signature: bad", "Cyclic submenu",
+                "Duplicate heading mnemonic: b", "Invalid or reserved heading mnemonic: 121",
                 "Duplicate placement or order", "Unknown menu group", "status shortcut", "requires at least one menu group")) {
             assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
         }

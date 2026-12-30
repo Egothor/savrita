@@ -69,6 +69,273 @@ public final class Automation implements AutoCloseable {
         EXTERNAL
     }
 
+    /**
+     * Outcome of a scoped inspection or input request. Only READY permits
+     * an input attempt. SENT reports delivery, subject to normal application
+     * validation and command authorization.
+     */
+    public enum Status {
+        /**
+         * An exposed, enabled node participates in focus traversal.
+         */
+        READY,
+        /**
+         * The input reached ordinary dispatch. Check the application outcome separately.
+         */
+        SENT,
+        /**
+         * The ID was absent at selection.
+         */
+        MISSING,
+        /**
+         * The selected window or attachment has gone away.
+         */
+        RETIRED,
+        /**
+         * The same local ID now identifies a different attachment.
+         */
+        REPLACED,
+        /**
+         * Another modeless scope owns input.
+         */
+        WRONG_SCOPE,
+        /**
+         * A modal, popup, window operation, pending exit or pointer gesture blocks the request.
+         */
+        BLOCKED,
+        /**
+         * Presentation is pending or the original input route changed.
+         */
+        STALE,
+        /**
+         * There is no projected content in the viewport.
+         */
+        HIDDEN,
+        /**
+         * Other layers cover the entire projected content.
+         */
+        COVERED,
+        /**
+         * The node or an ancestor is unavailable.
+         */
+        DISABLED,
+        /**
+         * The node is outside supported leaf traversal.
+         */
+        NONINTERACTIVE,
+        /**
+         * The requested keyboard anchor does not own focus.
+         */
+        NOT_FOCUSED,
+        /**
+         * The control or profile lacks the requested input route.
+         */
+        UNSUPPORTED,
+        /**
+         * No safe exposed button cell accepts the press.
+         */
+        NO_HIT
+    }
+
+    /**
+     * Safe snapshot of one current attachment. Unresolved or blocked scopes
+     * expose no node flags. Partial means some content is clipped or covered.
+     *
+     * @param status current eligibility or rejection
+     * @param exists whether the selected generation is attached in the permitted scope
+     * @param visible whether any projected content is exposed
+     * @param partial whether only part of the content is exposed
+     * @param enabled effective availability from the last presentation
+     * @param focused whether this node owns input focus
+     */
+    public record State(Status status, boolean exists, boolean visible, boolean partial,
+                        boolean enabled, boolean focused) {
+        /**
+         * Checks basic eligibility before applying the chosen input route.
+         *
+         * @return true for an exposed, enabled, focusable node
+         */
+        public boolean eligible() {
+            return status == Status.READY;
+        }
+    }
+
+    /**
+     * Opaque, session-local selection. Retains the original attachment identity
+     * across resize. Obtain a fresh selection after replacement or retirement.
+     */
+    public final class Selector {
+        private final Observation.ScopeId scope;
+        private final String id;
+        private final Observation.Target target;
+
+        private Selector(Root.Window window, String id) {
+            this.id = Controls.caption(Objects.requireNonNull(id));
+            Root root = root();
+            scope = root.selectionScope(window);
+            target = root.attachment(scope, id);
+        }
+
+        private boolean belongsTo(Automation driver) {
+            return Automation.this == driver;
+        }
+    }
+
+    private Root root() {
+        live();
+        if (!(view instanceof Root root) || root.delivery().busy()) {
+            throw new IllegalStateException("Expected a Root outside callbacks");
+        }
+        return root;
+    }
+
+    /**
+     * Pins the current tree and its local node generation. A missing ID
+     * stays missing for this selector.
+     *
+     * @param id local node ID of 1–128 UTF-16 units, excluding blank strings
+     * @return opaque selection for this driver
+     * @throws IllegalArgumentException for an invalid ID
+     * @throws NullPointerException for a null ID
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public Selector selectCurrent(String id) {
+        return new Selector(null, id);
+    }
+
+    /**
+     * Pins a local node in the specified window without raising it.
+     *
+     * @param window live handle owned by this root
+     * @param id local nonblank ID of 1–128 UTF-16 units
+     * @return opaque selection for this driver
+     * @throws IllegalArgumentException for an invalid ID or foreign or retired window
+     * @throws NullPointerException for a null argument
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public Selector select(Root.Window window, String id) {
+        return new Selector(Objects.requireNonNull(window), id);
+    }
+
+    /**
+     * Reads current presentation flags without advancing resources or changing focus.
+     *
+     * @param selector selection from this driver
+     * @return safe snapshot, including STALE when a presentation is pending
+     * @throws IllegalArgumentException for a foreign selector
+     * @throws NullPointerException for a null selector
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public State inspect(Selector selector) {
+        Root root = root();
+        if (!selector.belongsTo(this)) {
+            throw new IllegalArgumentException("Foreign selector");
+        }
+        return root.inspect(selector.scope, selector.id, selector.target);
+    }
+
+    /**
+     * Sends one ordinary NEXT event from the selected focused node.
+     * The application determines the resulting focus.
+     *
+     * @param selector current focus anchor
+     * @return SENT or a refusal status
+     * @throws IllegalArgumentException for a foreign selector
+     * @throws NullPointerException for a null selector
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public Status next(Selector selector) {
+        return keyboard(selector, new Screen.Input(Screen.Key.NEXT));
+    }
+
+    /**
+     * Sends Space to a focused button, preserving normal command checks.
+     *
+     * @param selector focused button
+     * @return SENT or a refusal status
+     * @throws IllegalArgumentException for a foreign selector
+     * @throws NullPointerException for a null selector
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public Status activate(Selector selector) {
+        return keyboard(selector, new Screen.Input(Screen.Key.TEXT, " "));
+    }
+
+    private Status keyboard(Selector selector, Screen.Input input) {
+        State state = inspect(selector);
+        if (!state.eligible()) {
+            return state.status();
+        }
+        if (pressed || !state.focused()) {
+            return pressed ? Status.BLOCKED : Status.NOT_FOCUSED;
+        }
+        if (input.space() && !root().button(selector.target)) {
+            return Status.UNSUPPORTED;
+        }
+        return guarded(selector, input);
+    }
+
+    /**
+     * Sends a primary press and release on an exposed button face in at most
+     * two turns. A changed route cancels the gesture without retry.
+     *
+     * @param selector button in the current scope
+     * @return SENT or a refusal status, including UNSUPPORTED without mouse support
+     * @throws IllegalArgumentException for a foreign selector
+     * @throws NullPointerException for a null selector
+     * @throws IllegalStateException outside a live owner-thread Root scenario
+     */
+    public Status click(Selector selector) {
+        State state = inspect(selector);
+        if (!state.eligible()) {
+            return state.status();
+        }
+        if (pressed) {
+            return Status.BLOCKED;
+        }
+        Root root = root();
+        if (!screen.profile.mouse() || !root.button(selector.target)) {
+            return Status.UNSUPPORTED;
+        }
+        Screen.Input press = root.buttonPress(selector.target);
+        if (press == null) {
+            return Status.NO_HIT;
+        }
+        Status result = guarded(selector, press);
+        if (result != Status.SENT) {
+            return result;
+        }
+        return guarded(selector, new Screen.Input(Screen.Key.RELEASE, press.x(), press.y()));
+    }
+
+    // The pump advances posts before consulting this guard. Never retry an
+    // input against a new attachment or a different pointer location.
+    private Status guarded(Selector selector, Screen.Input input) {
+        try {
+            Status result = pump.guarded(input, () -> {
+                State state = inspect(selector);
+                if (!state.eligible()) {
+                    return state.status();
+                }
+                if (input.x() < 0) {
+                    return state.focused() ? Status.SENT : Status.NOT_FOCUSED;
+                }
+                return root().buttonRoute(selector.target, input) ? Status.SENT : Status.STALE;
+            });
+            if (result != Status.SENT && input.key() == Screen.Key.RELEASE) {
+                root().abandonPress(selector.target);
+            }
+            pump.present();
+            return result;
+        } catch (IOException failure) {
+            abort(failure);
+            throw new UncheckedIOException(failure);
+        } catch (RuntimeException | Error failure) {
+            abort(failure);
+            throw failure;
+        }
+    }
+
     private final Thread owner = Thread.currentThread();
     private final Capture permission;
     private final Session.View view;

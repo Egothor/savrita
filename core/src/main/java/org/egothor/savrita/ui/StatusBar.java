@@ -126,13 +126,17 @@ public final class StatusBar implements View, Profiled {
     public record Popup(String id, FunctionKey key, Controls.Menu menu, BooleanSupplier enabled) implements Item {
         /**
          * Checks the identifier and shortcut and retains the menu and predicate. Availability is evaluated
-         * when the popup is used.
+         * when the popup is used. The menu becomes a status popup and cannot
+         * subsequently be assigned a main heading shortcut.
+         *
+         * @throws IllegalArgumentException for an invalid ID, reserved key or main heading shortcut
+         * @throws NullPointerException for a null argument
          */
         public Popup {
             Controls.caption(id);
             checkKey(key);
-            Objects.requireNonNull(menu);
             Objects.requireNonNull(enabled);
+            menu.statusPopup();
         }
     }
 
@@ -295,6 +299,17 @@ public final class StatusBar implements View, Profiled {
         detachMenus(normal, layout);
         normal = layout;
         invalidate.run();
+    }
+
+    boolean uses(Layout expected) {
+        return normal == expected && context == null;
+    }
+
+    void rebind(Layout replacement) {
+        normal = replacement;
+        // A key can arrive before layout samples the new line. Let the root
+        // dispatch it rather than activating a slot from the previous layout.
+        slots = List.of();
     }
 
     // A window can close between input turns, before the next layout samples its slots.

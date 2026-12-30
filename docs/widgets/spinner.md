@@ -26,11 +26,30 @@ The view is noninteractive. In a test, advance the phase on the owner thread and
 
     ![Spinner and wave text advancing on the session clock](../assets/screens/activity.png)
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `Spinner(String, BooleanSupplier, String)` | Required captions and predicate. Defaults to BRAILLE. |
+| `Spinner(String, BooleanSupplier, String, List<String>)` | Fixed custom sequence. |
+| `styled(String, BooleanSupplier, String, Style)` | Fixed frame family. The active predicate remains live. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/Spinner.html">Spinner</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Use `Spinner.styled("Indexing", job::active, "Ready", Spinner.Style.QUARTERS)`. BRAILLE, CIRCLE, QUARTERS, BLOCKS and LINE select the frame family. Compare all five at the end of the modern gallery. Modern and Extended display each sequence in any theme. Basic and ASCII use printable line frames. The original Legacy presentation retains its dotted spinner and line substitutes. `observeActivity` reports changes to pause and interval settings. Observe job activity upstream.
 
 ## States, listeners and transitions
+
+```java
+try (Observation.Subscription changes = activity.observeActivity(event ->
+        System.out.println(event.current().paused()))) {
+    activity.pause();
+}
+```
+
+This prints true once. ActivityStateChanged carries the target, cause and previous and current pause and interval settings. Equal settings are silent. Delivery runs on the owner without replay. Close the subscription to stop future events. Detach retires it. Nested events queue and observer failures leave other subscriptions active.
 
 Built-in and custom frame families use the same scheduler. The active supplier chooses loading or ready. Observe the model for work starting or stopping. Only pause, resume and interval changes have widget events.
 

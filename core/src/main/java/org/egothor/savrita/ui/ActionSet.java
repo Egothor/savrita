@@ -75,24 +75,51 @@ public final class ActionSet {
      * A group at a single menu level.
      *
      * @param id stable ID independent of the heading
-     * @param label visible heading
+     * @param label heading with an optional {@code ~} before the shortcut letter,
+     *        or {@code ~~} for a literal tilde
      * @param order nonnegative sibling position
      * @param parent command opening the submenu, or an empty string at the root
      * @param context whether to include this root group in a window context menu
+     * @param mnemonic lowercase ASCII Alt letter for a main group, or zero for no shortcut
      */
-    public record Group(String id, String label, int order, String parent, boolean context) {
+    public record Group(String id, String label, int order, String parent, boolean context, char mnemonic) {
         /**
-         * Validates captions, ordering and context membership.
+         * Creates a group with an optional shortcut marked in the caption.
          *
-         * @throws IllegalArgumentException for invalid captions or order, or a contextual child group
+         * @param id stable group ID
+         * @param label caption with an optional {@code ~} marker
+         * @param order nonnegative sibling position
+         * @param parent parent command ID or empty at the root
+         * @param context inclusion in a window context menu
+         * @throws IllegalArgumentException for invalid group metadata
+         * @throws NullPointerException for a null property
+         */
+        public Group(String id, String label, int order, String parent, boolean context) {
+            this(id, label, order, parent, context, '\0');
+        }
+
+        /**
+         * Validates captions, ordering, context membership and the optional main shortcut.
+         *
+         * @throws IllegalArgumentException for invalid captions, order or mnemonic,
+         *         a contextual child group or a shortcut outside the main menu
          * @throws NullPointerException for a null property
          */
         public Group {
             Controls.caption(id);
-            Controls.caption(label);
+            mnemonic = Controls.Menu.Caption.parse(Controls.caption(label), mnemonic).key();
+            if (mnemonic != 0) {
+                if (context || !parent.isEmpty()) {
+                    throw new IllegalArgumentException("Expected a main menu group: " + id);
+                }
+            }
             if (order < 0 || context && !parent.isEmpty()) {
                 throw new IllegalArgumentException("Invalid menu group: " + id);
             }
+        }
+
+        Controls.Menu.Caption caption() {
+            return Controls.Menu.Caption.parse(label, mnemonic);
         }
     }
 
@@ -158,11 +185,15 @@ public final class ActionSet {
          * @param groups menu groups at all levels
          * @param placements command references across all surfaces
          * @throws IllegalArgumentException for ambiguous positions, missing groups or parents,
-         *         duplicate items, cycles, invalid separators or exceeded menu limits
+         *         duplicate items or shortcuts, cycles, invalid separators or exceeded menu limits
          * @throws NullPointerException for null lists or entries
          */
         public Layout(List<Group> groups, List<Placement> placements) {
+            Set<Character> headings = new HashSet<>();
             for (Group group : groups.stream().sorted(Comparator.comparingInt(Group::order)).toList()) {
+                if (group.mnemonic() != 0 && !headings.add(group.mnemonic())) {
+                    throw new IllegalArgumentException("Duplicate heading mnemonic: " + group.mnemonic());
+                }
                 List<Group> siblings = levels.computeIfAbsent(group.parent(), key -> new ArrayList<>());
                 if (menus.putIfAbsent(group.id(), new ArrayList<>()) != null || siblings.size() == 16
                         || !siblings.isEmpty() && siblings.getLast().order() == group.order()) {
@@ -240,6 +271,9 @@ public final class ActionSet {
     private final Layout layout;
     private final Messages messages;
     private final Shortcuts shortcuts;
+    private final Map<String, FunctionKey> assignments;
+    private final Map<String, Character> letters;
+    private final ActionSet original;
     private final List<Command> buttons = new ArrayList<>();
     private final List<StatusBar.Action> status = new ArrayList<>();
     private Command primary;
@@ -292,16 +326,21 @@ public final class ActionSet {
      * @throws NullPointerException for null arguments
      */
     public ActionSet(List<Entry> entries, Layout layout, Messages messages) {
+        this(entries, layout, messages, null, null);
+    }
+
+    private ActionSet(List<Entry> entries, Layout layout, Messages messages, ActionSet original,
+                      Map<String, Character> headings) {
         this.messages = Objects.requireNonNull(messages);
         this.layout = Objects.requireNonNull(layout);
-        Map<String, FunctionKey> assignments = new LinkedHashMap<>();
+        Map<String, FunctionKey> resolved = new LinkedHashMap<>();
         for (Entry entry : entries) {
             Command command = entry.command();
             if (commands.putIfAbsent(command.id(), command) != null
                     || entry.key() != FunctionKey.NONE && keys.putIfAbsent(entry.key(), command) != null) {
-                throw new IllegalArgumentException("Duplicate action or shortcut: " + command.id());
+                throw new IllegalArgumentException("Duplicate action or shortcut " + entry.key() + ": " + command.id());
             }
-            assignments.put(command.id(), entry.key());
+            resolved.put(command.id(), entry.key());
             if (entry.cancel()) {
                 if (cancel != null) {
                     throw new IllegalArgumentException("Duplicate cancel action");
@@ -310,6 +349,15 @@ public final class ActionSet {
             }
         }
         shortcuts = new Shortcuts(keys, true);
+        Map<String, Character> marked = new LinkedHashMap<>();
+        for (Group group : roots(false)) {
+            if (group.mnemonic() != 0) {
+                marked.put(group.id(), headings == null ? group.mnemonic() : headings.get(group.id()));
+            }
+        }
+        assignments = Map.copyOf(resolved);
+        letters = Map.copyOf(marked);
+        this.original = original == null ? this : original;
         layout.menus.values().forEach(items -> items.forEach(item -> command(item.command())));
         for (Placement item : layout.buttons) {
             Command command = command(item.command());
@@ -355,11 +403,107 @@ public final class ActionSet {
             }
             resolved.add(new Entry(action, key, action == cancel));
         }
-        return new ActionSet(resolved, layout, messages);
+        return new ActionSet(resolved, layout, messages, original, letters);
+    }
+
+    /**
+     * Applies typed startup overrides while preserving the original assignments for reset.
+     * Captions and messages must already have been resolved when constructing this set.
+     *
+     * @param options startup settings, including NONE for an unbound command
+     * @return a set sharing the commands and placements, or this set for empty overrides
+     * @throws IllegalArgumentException for unknown IDs, duplicate keys or reserved shortcuts
+     * @throws NullPointerException for null options
+     */
+    public ActionSet withOverrides(UiOptions options) {
+        if (options.shortcuts().isEmpty()) {
+            return this;
+        }
+        options.shortcuts().keySet().forEach(this::command);
+        List<Entry> resolved = new ArrayList<>();
+        for (Command action : commands.values()) {
+            FunctionKey key = options.shortcut(action.id(), assignments.get(action.id()));
+            resolved.add(new Entry(action, key, action == cancel));
+        }
+        return new ActionSet(resolved, layout, messages, original, letters);
+    }
+
+    /**
+     * Complete immutable application assignments. The two ID spaces are independent.
+     * Validation against the installed scope occurs on application.
+     *
+     * @param commands every command ID, including unbound commands with {@link FunctionKey#NONE}
+     * @param headings every explicitly marked main group ID, with a lowercase ASCII letter
+     *        in the resolved caption or zero for no shortcut
+     */
+    public record Bindings(Map<String, FunctionKey> commands, Map<String, Character> headings) {
+        /**
+         * Copies both maps. IDs must be nonblank and at most 128 UTF-16 units.
+         *
+         * @throws IllegalArgumentException for invalid IDs, more than 128 commands or 16 headings
+         * @throws NullPointerException for null maps, keys or values
+         */
+        public Bindings {
+            if (commands.size() > 128 || headings.size() > 16) {
+                throw new IllegalArgumentException("Expected at most 128 commands and 16 headings");
+            }
+            commands = Map.copyOf(commands);
+            headings = Map.copyOf(headings);
+            commands.keySet().forEach(Controls::caption);
+            headings.keySet().forEach(Controls::caption);
+        }
+    }
+
+    Bindings bindings() {
+        if (keys.get(FunctionKey.F2) != original.keys.get(FunctionKey.F2)) {
+            throw new IllegalStateException("Runtime bindings require a fixed F2 assignment");
+        }
+        return new Bindings(assignments, letters);
+    }
+
+    Bindings defaults() {
+        return original.bindings();
+    }
+
+    ActionSet resolve(Bindings proposed) {
+        requireIds("command", assignments, proposed.commands());
+        requireIds("heading", letters, proposed.headings());
+        List<Entry> entries = new ArrayList<>();
+        for (Command command : commands.values()) {
+            FunctionKey key = proposed.commands().get(command.id());
+            if (key != assignments.get(command.id())
+                    && (key == FunctionKey.F2 || assignments.get(command.id()) == FunctionKey.F2)) {
+                throw new IllegalArgumentException("Reserved F2: " + command.id());
+            }
+            if (key == FunctionKey.NONE && status.stream().anyMatch(item -> item.command() == command)
+                    && !hasOtherPlacement(command)) {
+                throw new IllegalArgumentException("Cannot remove the last status shortcut: " + command.id());
+            }
+            entries.add(new Entry(command, key, false));
+        }
+        return new ActionSet(entries, layout, messages, original, proposed.headings());
+    }
+
+    private static void requireIds(String kind, Map<String, ?> current, Map<String, ?> proposed) {
+        for (String id : proposed.keySet()) {
+            if (!current.containsKey(id)) {
+                throw new IllegalArgumentException("Unknown " + kind + ": " + id);
+            }
+        }
+        for (String id : current.keySet()) {
+            if (!proposed.containsKey(id)) {
+                throw new IllegalArgumentException("Missing " + kind + ": " + id);
+            }
+        }
     }
 
     Messages messages() {
         return messages;
+    }
+
+    private boolean hasOtherPlacement(Command action) {
+        return buttons.contains(action) || layout.menus.values().stream().anyMatch(items ->
+                items.stream().anyMatch(item -> item.command().equals(action.id())));
     }
 
     List<Command> discoverable() {
@@ -367,9 +511,7 @@ public final class ActionSet {
         for (Command action : commands.values()) {
             String id = action.id();
             if (action != cancel && !layout.levels.containsKey(id)
-                    && (buttons.contains(action) || status.stream().anyMatch(item -> item.command() == action)
-                    || layout.menus.values().stream().anyMatch(items ->
-                            items.stream().anyMatch(item -> item.command().equals(id))))) {
+                    && (hasOtherPlacement(action) || status.stream().anyMatch(item -> item.command() == action))) {
                 if (result.size() == 128) {
                     throw new IllegalArgumentException("Palette limit is 128 commands");
                 }
@@ -487,7 +629,7 @@ public final class ActionSet {
      * Builds a fresh menu hierarchy that shares the registry's commands.
      *
      * @param label menu heading
-     * @return detached menu with nested groups, shortcuts and separators
+     * @return detached menu with nested groups, heading mnemonics, shortcuts and separators
      * @throws IllegalArgumentException if the heading is invalid or no groups are declared
      */
     public Controls.Menu menu(String label) {
@@ -501,13 +643,34 @@ public final class ActionSet {
 
     private Controls.Menu menu(String label, boolean context) {
         List<Group> groups = roots(context);
-        Controls.Menu menu = Controls.menu(label, menuGroups(groups));
+        Controls.Menu menu = Controls.literalMenu(label, menuGroups(groups));
+        if (!context) {
+            menu.installHeadings(headings());
+        }
         configure(menu, groups);
         return menu;
     }
 
+    Map<Character, Controls.Menu.Heading> headings() {
+        Map<Character, Controls.Menu.Heading> result = new LinkedHashMap<>();
+        for (Group group : roots(false)) {
+            char letter = letters.getOrDefault(group.id(), '\0');
+            if (letter != 0) {
+                Controls.Menu.Caption caption = group.caption();
+                if (letter != caption.key()) {
+                    caption = Controls.Menu.Caption.parse(caption.text().replace("~", "~~"), letter);
+                }
+                Command first = command(layout.menus.get(group.id()).getFirst().command());
+                if (result.putIfAbsent(letter, new Controls.Menu.Heading(first, caption.index())) != null) {
+                    throw new IllegalArgumentException("Duplicate heading mnemonic: " + letter + " / " + group.id());
+                }
+            }
+        }
+        return result;
+    }
+
     private List<Controls.Group> menuGroups(List<Group> groups) {
-        return groups.stream().map(group -> new Controls.Group(group.label(), group(group.id()))).toList();
+        return groups.stream().map(group -> new Controls.Group(group.caption().text(), group(group.id()))).toList();
     }
 
     private void configure(Controls.Menu menu, List<Group> groups) {

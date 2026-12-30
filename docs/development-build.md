@@ -1,6 +1,6 @@
 # Test a development checkout
 
-Use this contributor workflow to try local Savrita changes before publication. The [starter](getting-started.md) uses a candidate repository. Keep your test project outside the checkout. Use JDK 25 and Gradle 9.
+Use this contributor workflow to try local Savrita changes before publication. The [starter](getting-started.md) supports a local candidate repository and Maven Central. Keep your test project outside the checkout. Use JDK 25 and Gradle 9.
 
 ## Build the local artifacts
 

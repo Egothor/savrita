@@ -1,6 +1,6 @@
 # Virtual tree
 
-![Virtual tree in the widget gallery](../assets/screens/parts/virtualTree.webp)
+![Virtual tree in the Modern Dark widget gallery](../assets/screens/parts/virtualTree.webp)
 
 Use `Virtual.Mode.TREE` to display the first cell of each sibling at the current depth. Create the view on the owner thread and use the same controller in the timed session. The source runs on a worker thread.
 
@@ -48,6 +48,19 @@ Reserve one header row. The first allocation with room for data starts demand. A
 
 Modern layouts use amber for the highlighted row, green for the committed key, a focus marker and a minus sign for disabled rows. A check identifies the committed key even in mono. The header uses `tableHeader` and the track uses `scrollTrack` and `scrollThumb`. A short result that fits the viewport hides the modern track. Cursor tracks show movement within the current page. Legacy retains its `>`, `*`, `columnHeader`, `track` and `thumb` appearance. The `~` marks retained stale rows in every mode.
 
+## Configuration
+
+| Setting | Initial value and contract |
+| --- | --- |
+| `Virtual(data, source, query, selected, Mode.TREE)` | All arguments required. Omit widths. Nonempty widths fail. A different selection controller raises IllegalArgumentException. |
+| `PageSource.capabilities()` | Declare indexed or cursor access, known total, previous, filter, sort and consistency support. The example uses indexed access with a consistent known total. |
+| `query(String)`, `refresh()`, `retry()` | The initial query has no default. Replace with 0–128 UTF-16 units. Refresh active pages or retry a focused failure. |
+| `Virtual.Selection(data)`, `key()`, `clear()` | Shared key initially null. Clear it explicitly. Closing the view releases only its own leases. |
+| `position()`, `selected()`, `canTarget()` | Read-only metadata, resolved entry and freshness. A visible stale entry may still be selected. Require a fresh target before writing. |
+| `columns(Columns)` | Table only. Calling it here raises IllegalStateException. |
+
+Use a direct view in a timed session. The source owns data and ordering. The view handles navigation and bounded caching. At most eight descents. Cursor navigation retains at most 16 history entries.
+
 ## Page contract
 
 The view requests pages of 16 entries. Each entry has a stable key of 1–128 UTF-16 units and 1–8 cells of at most 256 units each. A page may be empty. Keys must be unique within it. An indexed source with a known total must fill each page until the final partial page. A cursor source may return a short page even with a known total. Use null continuation tokens for indexed sources. Cursor sources return opaque continuation tokens and use offset zero. See [page sources](../data/collections.md) for capability settings and validation.
@@ -88,9 +101,28 @@ See [observing navigation and commitments](../data/collections.md#observing-navi
 
 Pass the root and the same controller to the driver or timed session. The [indexed table exercise](../data/collections.md#inspect-the-last-seven-rows) shows the complete setup and cleanup.
 
+Place the direct control in a generated region with [`@Part` and the region companion](table.md#generated-region). The control retains the same ownership and listeners.
+
+**Java API** · <a href="../../javadoc/core/org/egothor/savrita/ui/Virtual.html">Virtual</a> · <a href="../../javadoc/core/org/egothor/savrita/ui/Virtual.Selection.html">Virtual.Selection</a> · [Theme and glyph choices](../themes.md) · [Owner and layout setup](index.md#build-a-view-tree)
+
+## Observe the view and selection
+
+Register before the first session turn. The first page adoption reports PAGE. Enter on a fresh row changes the shared key before the view reports SELECTION. Repeating the same selection is silent.
+
+```java
+Observation.Subscription changes = view.observe(change ->
+        System.out.println(change.kind()));
+Observation.Subscription keys = selected.observe(change ->
+        System.out.println(change.retired() ? "Retired" : "Selection changed"));
+```
+
+Close `keys` explicitly when the shared model is no longer needed. Close `changes` to stop early or let the owner retire it when detaching the view.
+
 ## States, listeners and transitions
 
 The tree drills into one parent at a time. Descent and ascent replace the visible level and preserve the bounded navigation path. There is no local expansion of an entire subtree. Observe active entry, viewport, shared selection, page, query, refresh, retry and scope separately. Staleness is a flag on a page. An unavailable or stale result cannot authorize a write. The view reports thumb capture only when a track is available.
+
+`Virtual.Change(source, target, kind, before, after, oldPage, newPage, cause)` carries position and page metadata. An explicit action precedes changes to viewport, active entry and selection, then page and seek outcome. DESCENDED and ASCENDED identify successful level changes. `Virtual.Selection.Change(source, before, after, scope, retired, cause)` reports the shared key once. Scope retirement redacts old identities. Neither channel initiates reads.
 
 **Registration** `Virtual.observe`, `Virtual.Selection.observe`. See the exact signatures, event fields and Java examples in [Virtual collections and shared keys](../listeners-collections.md#virtual-collections-and-shared-keys). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 

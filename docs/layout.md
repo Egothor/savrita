@@ -2,6 +2,50 @@
 
 A `Node` describes a leaf or container. A `Root` owns the tree and keeps the focus, window scopes and current projection. Build and configure nodes before transferring them. After transfer, change visibility, selection and other live properties through the root or the control itself.
 
+## Run a layout example
+
+Use the following imports and method in a Java 25 class. Paste one example declaring `tree` and `focus` into a method and call `show(tree, focus, 24, 5)`. For an annotated variant, put its declaration in a separate file in the same package and compile both files with the [processor](annotations/processor.md). The root owns the tree until closure. Read the resulting rows from the production frame. Use a fresh tree for each run.
+
+```java
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.*;
+
+static void show(Node tree, String focus, int width, int height) {
+    try (Root root = new Root(tree, focus, 1, 1, new Theme("split { separation: none }"))) {
+        Rect box = new Rect(0, 0, width, height);
+        root.update(box, Palette.MONO);
+        Frame frame = new Frame(new Screen.Profile(width, height, true));
+        root.paint(frame, box);
+        for (int row = 0; row < height; row++) {
+            System.out.println(frame.row(row));
+        }
+    }
+}
+```
+
+For examples with live operations, insert them after the first `root.update` and repeat that call before painting. To run interactively, transfer the fresh root to [Session.run](sessions.md). Attach observers on the owner thread. Close the returned `Observation.Subscription` there or let removal retire a node-local registration. No initial replay occurs. Callbacks run in registration order. Reentrant changes queue behind the current event and exceptions are isolated by class. See [delivery](listeners.md#delivery-and-lifetime).
+
+## Node settings
+
+| Construction or setting | Default and limits |
+| --- | --- |
+| `id()` | Required unique ID per tree. Use 1–128 UTF-16 units, beginning with an ASCII letter, then letters, digits, underscores or hyphens. |
+| `size(int minimum, int preferred, int weight)` | Measured minimum as both sizes, weight 1. Override in 0–65,536 cells, preferred at least minimum. Padding and borders add to the allocation. |
+| `style(String type, String name)` | `split` for containers, `surface` for leaves. The default class is the ID, or `actions` for buttons and action bars. Supply valid [theme selectors](widgets/styling.md). |
+| `adaptiveBoundary()` | Off. Request a one-cell window frame when the mapped background cannot distinguish the surface from the workspace. Explicit borders still apply. |
+| `tabOrder(int order)` | Leaf or tab strip only. Default `Integer.MAX_VALUE`. Lower nonnegative ranks come first. Ties follow depth-first declaration order. |
+| `tabCaption(String caption)` | Page ID by default. Override with a nonblank single line of up to 128 UTF-16 units. |
+| `onInput(Predicate<Screen.Input> handler)` | Default declines all input. A prompt predicate returning true consumes an unhandled event before the next ancestor or a root binding. |
+| `variants(Node.Variant... choices)` | No alternatives by default. Supply 1–4 split alternatives with distinct child indices, minima up to 65,536 and up to 64 required actions per alternative. |
+
+Settings apply before transfer. Invalid arguments raise `IllegalArgumentException`, null required references raise `NullPointerException` and reconfiguration after transfer raises `IllegalStateException` for these settings. The owner can change visibility and availability at runtime. A hidden branch relinquishes ordinary allocation. A disabled branch remains visible but cannot receive input. A modal blocks lower scopes.
+
+[Rows](widgets/rows.md) · [Columns](widgets/columns.md) · [Flow](widgets/flow.md) · [Grid](widgets/grid.md) · [Dock](widgets/dock.md) · [Group](widgets/group.md) · [Stack](widgets/stack.md) · [Canvas](widgets/canvas.md) · [Custom view](widgets/custom-view.md) · [Surface](widgets/surface.md)
+
 ## Compose a responsive view
 
 Use the following fragment with a `TextField` called `query` and an independent results view. Give the input a fixed allocation and allow the result pane to use the remaining rows.
@@ -90,7 +134,7 @@ Input dispatch schedules presentation. For a state change outside input handling
 
 ## States, listeners and transitions
 
-Rows, columns, group, flow, grid, dock and canvas allocate children. Their geometry and style have no independent event. Observe effective focus, availability and exposure on Root. A stack changes its active page without a tab strip. A split pane reports the effective first-pane length after allocation. Tabs and scroll regions have their own channels. Changing a responsive variant can change exposure without changing the model.
+Rows, columns, group, flow, grid and dock allocate children. Their geometry and style have no independent event. Observe effective focus, availability and exposure on Root. A stack changes its active page without a tab strip. A split pane reports the effective first-pane length after allocation. Tabs and scroll regions, including canvases, have their own channels. Changing a responsive variant can change exposure without changing the model.
 
 **Registration** `Root.observeFocus`, `Root.observeScope`, `Root.observeNodes`, `Root.observeTabs`, `Root.observeScroll`, `Root.observeStack`, `Root.observeDivider`. See the exact signatures, event fields and Java examples in [Root focus, exposure and windows](listeners-layout.md#root-focus-exposure-and-windows), [Tabs, stacks, dividers and scroll regions](listeners-layout.md#tabs-stacks-dividers-and-scroll-regions). [Delivery and removal](listeners.md#delivery-and-lifetime) apply to these channels.
 

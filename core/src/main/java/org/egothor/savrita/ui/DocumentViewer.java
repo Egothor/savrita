@@ -254,6 +254,20 @@ public final class DocumentViewer extends DocumentSurface {
     }
 
     /**
+     * Sets the optional line-local presentation strategy. The default is plain.
+     * A change of identity requests repaint without changing navigation,
+     * source data or observer state. Closed views ignore the request.
+     *
+     * @param highlighter prompt, pure UI callback for complete visible logical
+     *        lines before wrapping and tab expansion, or null for plain text.
+     *        Invalid results and runtime failures leave the line plain.
+     * @throws IllegalStateException for a call outside the owner thread
+     */
+    public void highlight(SyntaxHighlighter highlighter) {
+        setHighlighter(highlighter);
+    }
+
+    /**
      * Creates a synchronous indexed viewer. The supplier must return one immutable
      * logical line per index, without line delimiters, and must never block.
      * Each supplied line is limited to 16,384 UTF-16 units.

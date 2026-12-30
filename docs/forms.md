@@ -1,5 +1,7 @@
 # Forms and dialogs
 
+For a bounded test, see [scoped input](automation.md#send-scoped-input) and the [Counter scenario](automation.md#reproduce-a-counter-failure).
+
 Choose the smallest interface that preserves the user's state. A single input and action can use `Form`. A custom editor uses a `Root`, reusable controls and an `InputForm` for validation. For a record with dependent fields, [generate a record form](annotations/forms.md) or [add one to Counter](counter-form.md).
 
 ## Start with one field
@@ -12,12 +14,17 @@ package demo;
 import java.io.IOException;
 import org.egothor.savrita.terminal.adapter.JLineBackend;
 import org.egothor.savrita.ui.Form;
+import org.egothor.savrita.ui.Observation;
 import org.egothor.savrita.ui.Session;
 
 public final class Greeting {
     public static void main(String[] args) throws IOException {
         Form form = new Form("Name", "Greet", name -> "Hello, " + name);
-        Session.run(new JLineBackend(true).open(), form);
+        Form.Focus[] last = {Form.Focus.FIELD};
+        try (Observation.Subscription focus = form.observeFocus(change -> last[0] = change.current())) {
+            Session.run(new JLineBackend(true).open(), form);
+        }
+        System.out.println(last[0]);
     }
 }
 ```
@@ -32,6 +39,16 @@ gradle installDist
 Type `Alex` and press **Enter** to move focus to Greet. Press **Enter** again to show **Hello, Alex**. You can also use **Tab** to move focus before submitting. Press **Ctrl+Q** to exit.
 
 The field label accepts 1–6 printable ASCII characters and the button label 1–16. The action runs on the UI thread with the original input and returns a non-null status of at most 4,096 UTF-16 units. Input is limited to 128 units. Below 20 × 4 usable cells, the form displays resize guidance. For an operation that can block, use a `Root` with a timed screen and a [worker source](data/sources.md) in the three-argument session overload.
+
+![Compact greeting form with the field focused, RGB](assets/presentation/gb7-greeting.svg)
+
+| Form API | Initial setting and changes |
+| --- | --- |
+| `Form(label, button, action)` | Required captions and synchronous callback. Initial focus FIELD. |
+| `Form(label, button, action, messages)` | Explicit startup messages instead of the default bundle. |
+| `observeFocus`, `observeForm`, `observeValidation`, `textChanges().observeText` | Owner subscriptions with no replay. Close the returned handle when the standalone session ends. |
+
+The focus observer records BUTTON on the first Enter. The program prints the last focus after restoring the terminal. The field marker moves to the button. The compact form uses keyboard input only. Arrow traversal and Tab switch focus. There is no independent modal or disabled state. The form draws the focused row in reverse video and retains the marker in restricted profiles. FocusChange carries previous, current and cause. FormChange carries source, kind, dirty, errors and cause. This form submits with false dirty and an empty error list. Validation reports target, invalid, rejected and cause. The [text channel](listeners-fields.md#ordinary-text-confidential-edits-and-validation) reports ordinary text and caret changes. Repeated focus is silent. The owner queues nested notifications and isolates observer failures. A failing action reports FAILED and propagates the exception. See <a href="../javadoc/core/org/egothor/savrita/ui/Form.html#observeFocus(java.util.function.Consumer)">Form.observeFocus</a>.
 
 ## Validate a custom form
 
@@ -48,6 +65,39 @@ InputForm rules = new InputForm()
 The corresponding leaves must use `name` and `code`. Required validation checks the stripped length. It does not modify the field. The template checks the entered value exactly. `A` matches an ASCII letter, `#` a digit, and `?` either. Other printable characters match literally. For example, `AB-0123` passes. `AB-12` fails. The optional wrapper accepts an empty value.
 
 Reserve a second row under each input for feedback. For a password, use a password field and a generic message. Use [confidential operations](widgets/password.md) for mutable storage and explicit copying. Ordinary String access throws on a password. Close standalone validation forms to erase their baselines.
+
+### Typed draft
+
+Use a [generated record form](annotations/forms.md) for a typed candidate. The [direct Counter](direct.md) supplies the same fields, rules, read, validate and apply callbacks itself.
+
+![Report limit draft with a rejected zero, Modern Dark](assets/screens/budget-validation.webp)
+
+| API | Required inputs and defaults |
+| --- | --- |
+| `Draft(root, title, width, height, parts, rules, read, validate, apply)` | Owner root, nonblank title up to 128 units, cell dimensions, ordered parts, local rules, candidate supplier, diagnostic function and commit callback |
+| `Draft(..., options)` | Defaults to UiOptions.DEFAULT. Save uses F8 unless overridden. |
+| `Draft(..., options, pageLabels, groupLabels, dynamic)` | Empty caption maps and choice list by default. Supply stable identifiers and dependency order. |
+| `Draft.Part(node, page, group, enabled, visible)` | Fresh node. Empty page and group for an ungrouped field. Null predicates leave the corresponding condition unrestricted. |
+| `window()`, `control(id, capability)`, `dirty()` | Inspect the live draft window, access a compatible control and check changes from the baseline. |
+| `save()`, `cancel()` | Validate and request confirmation or discard the draft. |
+
+Invalid dimensions or tree structure fail at construction. The draft is modeless. The confirmation blocks underlying input. Tab traverses eligible fields. Use F8 or the Save button, then Enter to confirm. Cancel the confirmation to return to the draft. Ctrl+G closes the draft. A resized window can constrain the visible fields. Use the [window](widgets/window.md) and [field](widgets/input.md) settings for geometry and colors. Validation uses a textual diagnostic as well as error styling.
+
+```java
+import java.util.List;
+import org.egothor.savrita.ui.*;
+
+Controls.Field name = Controls.input("Name");
+InputForm rules = new InputForm().field("name", name, InputForm.required(16));
+Draft.Part part = new Draft.Part(Node.leaf("name", name).size(2, 2, 0), "", "", null, null);
+String[] saved = {""};
+Draft<String> draft = new Draft<>(root, "Name", 42, 10, List.of(part), rules,
+        () -> name.value().strip(), candidate -> List.of(), accepted -> saved[0] = accepted);
+Observation.FormKind[] last = {null};
+draft.window().own(draft.observeForm(event -> last[0] = event.kind()));
+```
+
+With a live root, an empty submission reports rejection and keeps the editor open. A confirmed name updates the saved value once. FormChange reports source, kind, dirty, diagnostic IDs and cause. The window retires the subscription. There is no replay. Nested events queue and observer failure leaves other subscriptions active. See <a href="../javadoc/core/org/egothor/savrita/ui/Draft.html#observeForm(java.util.function.Consumer)">Draft.observeForm</a> and [transitions](#states-listeners-and-transitions).
 
 ## Confirm a change
 

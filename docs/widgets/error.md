@@ -26,11 +26,30 @@ Press Enter while the report has focus. The details replace the summary. Press E
 
 ![Expanded report displaying the cause of the failed import](../assets/screens/parts/error-details.webp)
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `ErrorDisplay(String, String)` | Required fixed summary and details. Initially collapsed. |
+| `expanded(boolean)`, `expanded()` | Toggle or inspect disclosure on the owner thread. |
+| `range()`, `position(int)` | Current body viewport, initially at zero. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/ErrorDisplay.html">ErrorDisplay</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 Modern reports reserve a status and disclosure row when at least two rows fit. Enter switches between summary and details and resets the body offset. Use `observeDetails` for disclosure transitions and `observableModel()` for the shared body range. Neither event includes the diagnostic text.
 
 ## States, listeners and transitions
+
+```java
+try (Observation.Subscription changes = report.observeDetails(event ->
+        System.out.println(event.expanded()))) {
+    report.expanded(true);
+}
+```
+
+This prints true once. DetailsChanged carries target, cause and expanded. An observable range change can precede disclosure. Equal settings are silent. Delivery runs on the owner without replay. Close the subscription to stop future events. Detach retires it. Nested events queue and observer failures leave other subscriptions active.
 
 Disclosure and scroll position belong to the display. The immutable report body never enters event payloads. A dialog that hosts the display has a separate root disposition. Opening details resets the body position.
 

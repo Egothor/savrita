@@ -27,11 +27,29 @@ The view is noninteractive. In a test, advance the phase on the owner thread and
 
     ![Spinner and wave text advancing on the session clock](../assets/screens/activity.png)
 
+## Configuration
+
+| API | Startup and runtime |
+| --- | --- |
+| `WaveText(String, BooleanSupplier)` | Required fixed caption and live activity predicate. |
+| `intervalMillis(int)`, `pause()`, `resume()`, `paused()` | Initially running at 100 ms. Set the interval on the owner thread. |
+
+Use the direct factory in a [leaf](index.md#build-a-view-tree). The root owns the attached view. See <a href="../../javadoc/core/org/egothor/savrita/ui/WaveText.html">WaveText</a> and [styling](styling.md).
+
 ## Presentation and observation
 
 `observeActivity` reports pause, resume and interval changes. Frame advances invalidate the affected caption region. The activity supplier remains passive.
 
 ## States, listeners and transitions
+
+```java
+try (Observation.Subscription changes = activity.observeActivity(event ->
+        System.out.println(event.current().intervalMillis()))) {
+    activity.intervalMillis(200);
+}
+```
+
+This prints 200 once. ActivityStateChanged carries target, cause and previous and current pause and interval settings. Equal settings are silent. Delivery runs on the owner without replay. Close the subscription to stop future events. Detach retires it. Nested events queue and observer failures leave other subscriptions active.
 
 The moving highlight uses the same scheduler as Spinner. The application supplies activity. Observe the model for work starting or stopping. Only pause, resume and interval changes have widget events.
 
