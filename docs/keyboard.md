@@ -21,7 +21,9 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 | Home, End, Page Up, Page Down | `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN` |
 | Ctrl+G | `ESCAPE` |
 | Alt+ASCII letter | `MNEMONIC` with one lowercase letter |
-| Ctrl+Q, Ctrl+C, Ctrl+D, end of input | Session `QUIT` |
+| Ctrl+C, Ctrl+V | `COPY`, `PASTE` in the session clipboard |
+| Ctrl+Alt+C or configured Ctrl+Alt+Y | `HOST_COPY` or `HOST_COPY_ALT` for [explicit export](document-clipboard.md#copy-to-system-clipboard) |
+| Ctrl+Q, Ctrl+D, end of input | Session `QUIT` |
 | Terminal resize signal | Session `RESIZE` |
 
 F1 through F10 generate the same mnemonic events as Alt plus the letters below. Applications receive the letter and cannot distinguish the two physical shortcuts.
@@ -48,7 +50,11 @@ For a window with `window.defaultButton(save)`, the root calls the focused view'
 
 ## Escape and paste
 
+The [clipboard guide](document-clipboard.md#why-the-clipboards-are-separate) explains terminal selection, emulator paste and logical copy. The xterm adapter accepts Escape followed by ETX for Ctrl+Alt+C, or Escape followed by byte 25 for Ctrl+Alt+Y. It also recognizes the matching CSI-u and modifyOtherKeys sequences. If the emulator intercepts a chord, use the system menu or select the alternative.
+
 A literal Escape byte starts a sequence. Use **Ctrl+G** for standalone dismissal. Pressing Escape followed by a letter can produce a mnemonic even after a pause.
+
+Use the emulator's paste shortcut with an ordinary editor in focus. GNOME Terminal normally uses **Ctrl+Shift+V** for paste and **Ctrl+Shift+C** for copying a terminal selection. Check the actual emulator and its key bindings. If a copy shortcut sends Ctrl+C (ETX, byte 3) to Savrita, it requests an in-app copy. For example, an emulator may send ETX when no terminal text is selected. With mouse reporting enabled, the emulator may require a modifier to select screen text. See the [session clipboard](document-clipboard.md) for in-app commands.
 
 Bracketed paste delivers one `TEXT` event. ISO control characters become question marks, including tabs and newlines. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT` instead of partial text. The editor can impose a smaller limit. Test with 513 copies of `é` to exceed the byte limit despite the short character count. Without bracketed paste, pasted characters can arrive as individual keys.
 

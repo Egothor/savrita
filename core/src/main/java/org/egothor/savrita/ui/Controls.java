@@ -37,9 +37,12 @@ package org.egothor.savrita.ui;
 import java.util.LinkedHashMap;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -468,7 +471,7 @@ public final class Controls {
      * @return non-traversable status line
      * @throws NullPointerException for a null collection or item
      */
-    public static View statusBar(java.util.Map<Command, String> commands) {
+    public static View statusBar(Map<Command, String> commands) {
         LinkedHashMap<Command, String> items = new LinkedHashMap<>(commands);
         if (items.isEmpty() || items.size() > 64) {
             throw new IllegalArgumentException("Expected 1–64 status commands");
@@ -1058,7 +1061,7 @@ public final class Controls {
          * @param enabled current availability
          */
         public void enabled(boolean enabled) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 boolean changed = this.enabled != enabled;
                 this.enabled = enabled;
@@ -1077,7 +1080,7 @@ public final class Controls {
          * @param checked new value
          */
         public void checked(boolean checked) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 boolean previous = this.checked;
                 this.checked = checked;
@@ -1145,7 +1148,7 @@ public final class Controls {
         }
 
         @Override public boolean hit(int row, int column) {
-            var prior = events.begin(Observation.Cause.POINTER);
+            Observation.Cause prior = events.begin(Observation.Cause.POINTER);
             try {
                 return handle(new Input(Key.ENTER));
             } finally {
@@ -1154,7 +1157,7 @@ public final class Controls {
         }
 
         private boolean toggle(Observation.Cause cause) {
-            var prior = events.begin(cause);
+            Observation.Cause prior = events.begin(cause);
             try {
                 checked(!checked());
                 return true;
@@ -1411,7 +1414,7 @@ public final class Controls {
             if (this.enabled == enabled && this.readOnly == readOnly) {
                 return;
             }
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 this.enabled = enabled;
                 this.readOnly = readOnly;
@@ -1432,7 +1435,7 @@ public final class Controls {
         public void validation(String message) {
             String next = message == null ? null : masked ? "Invalid input" : caption(message);
             if (!Objects.equals(next, validation)) {
-                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
                 try {
                     validation = next;
                     invalidate.run();
@@ -1467,6 +1470,28 @@ public final class Controls {
          */
         public final boolean masked() {
             return masked;
+        }
+
+        Editor clipboardEditor() {
+            return enabled && !masked ? editor : null;
+        }
+
+        boolean clipboardWritable() {
+            return !masked && enabled && !readOnly;
+        }
+
+        boolean clipboardEdit(String text) {
+            if (clipboardEditor() == null || text != null && !clipboardWritable()) {
+                return false;
+            }
+            return edit(events.cause(), () -> {
+                long previous = editor.revision();
+                boolean accepted = editor.clipboardEdit(text);
+                clearDiagnostic(previous);
+                reveal = true;
+                invalidate.run();
+                return accepted;
+            });
         }
 
         private void confidential() {
@@ -1576,9 +1601,9 @@ public final class Controls {
             if (masked) {
                 throw new IllegalStateException("Use setSecret");
             }
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
-                var before = edits.before(top, left);
+                EditEvents.Before before = edits.before(top, left);
                 String previous = editor.value;
                 boolean warned = editor.warning != null;
                 editor.set(value);
@@ -1587,6 +1612,7 @@ public final class Controls {
                 reveal = false;
                 invalidate.run();
                 edits.after(before, !previous.equals(editor.value), top, left);
+                events.clipboardChanged();
                 if (warned) {
                     edits.validate(validation != null, false);
                 }
@@ -1605,9 +1631,9 @@ public final class Controls {
             if (!scrollbars && (!modern || masked)) {
                 return;
             }
-            var prior = events.begin(Observation.Cause.LAYOUT);
+            Observation.Cause prior = events.begin(Observation.Cause.LAYOUT);
             try {
-                var before = edits.before(top, left);
+                EditEvents.Before before = edits.before(top, left);
                 if (scrollbars) {
                     updateMemo(box);
                 } else {
@@ -1701,6 +1727,7 @@ public final class Controls {
                 String line = masked && !hint ? lines[row].replace("*", canvas.glyph(Role.PASSWORD)) : lines[row];
                 if (canvas.legacy()) {
                     canvas.text(row, labelWidth, line);
+                    editor.paintSelection(canvas, row, labelWidth, row);
                     if (canvas.focused() && editor.caretRow(row)) {
                         canvas.caret(row, labelWidth + editor.caretColumn());
                     }
@@ -1709,6 +1736,7 @@ public final class Controls {
                     View.Canvas target = canvas.strip(row + valueRow, labelWidth, width - labelWidth,
                             hint ? "fieldPlaceholder" : "fieldValue", state);
                     target.text(0, line);
+                    editor.paintSelection(target, 0, markerOffset, row);
                     if (!hint && editor.caretRow(row)) {
                         target.caret(0, markerOffset + editor.caretColumn());
                     }
@@ -1729,6 +1757,7 @@ public final class Controls {
                             !modern ? "" : !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "");
                     if (top + row < editor.lineCount()) {
                         line.text(0, -left, editor.memoLine(top + row));
+                        editor.paintMemoSelection(line, top + row, left, canvas.ascii());
                         if (top + row == editor.cursorRow()) {
                             line.caret(0, editor.cursorColumn(canvas.ascii()) - left);
                         }
@@ -1787,7 +1816,12 @@ public final class Controls {
         @Override
         public void drag(int row, int column) {
             edit(Observation.Cause.POINTER, () -> {
-                dragTrack(row, column);
+                if (dragging == 's') {
+                    placeCaret(row, column);
+                    invalidate.run();
+                } else {
+                    dragTrack(row, column);
+                }
                 return true;
             });
         }
@@ -1815,9 +1849,9 @@ public final class Controls {
         }
 
         private boolean edit(Observation.Cause cause, BooleanSupplier action) {
-            var prior = events.begin(cause);
+            Observation.Cause prior = events.begin(cause);
             try {
-                var before = edits.before(top, left);
+                EditEvents.Before before = edits.before(top, left);
                 long previous = editor.revision();
                 String warning = editor.warning;
                 boolean handled = action.getAsBoolean();
@@ -1825,6 +1859,7 @@ public final class Controls {
                     left = editor.viewport(lineWidth, ascii, focused);
                 }
                 edits.after(before, previous != editor.revision(), top, left);
+                events.clipboardChanged();
                 if (!Objects.equals(warning, editor.warning) || cause == Observation.Cause.KEYBOARD && editor.rejected()) {
                     edits.validate(validation != null || editor.warning != null, editor.rejected());
                 }
@@ -1878,19 +1913,33 @@ public final class Controls {
 
         private boolean place(int row, int column) {
             dragging = 0;
+            editor.clearSelection();
             if (scrollbars && rows >= 2 && columns > 1) {
                 if (column == labelWidth + columns && row < rows) {
                     dragging = 'v';
                 } else if (row == rows && column >= labelWidth) {
                     dragging = 'h';
-                } else if (row < rows) {
-                    editor.memoPlace(top + row, left + Math.max(0, column - labelWidth), ascii);
                 }
                 dragTrack(row, column);
+            }
+            if (dragging == 0) {
+                placeCaret(row, column);
+                if (!masked) {
+                    editor.startSelection();
+                    dragging = 's';
+                }
+            }
+            return true;
+        }
+
+        private void placeCaret(int row, int column) {
+            if (scrollbars && rows >= 2 && columns > 1) {
+                if (row >= 0 && row < rows) {
+                    editor.memoPlace(top + row, left + Math.max(0, column - labelWidth), ascii);
+                }
             } else {
                 editor.place(row - valueRow, column - labelWidth - markerOffset);
             }
-            return true;
         }
     }
 
@@ -2018,7 +2067,7 @@ public final class Controls {
             edits.ordinary();
             String next = message == null ? null : caption(message);
             if (!Objects.equals(next, validation)) {
-                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
                 try {
                     validation = next;
                     invalidate.run();
@@ -2074,7 +2123,7 @@ public final class Controls {
          */
         public void enabled(boolean enabled) {
             if (enabled != this.enabled) {
-                var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+                Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
                 try {
                     this.enabled = enabled;
                     if (!enabled) {
@@ -2145,12 +2194,12 @@ public final class Controls {
         }
 
         private boolean transition(Observation.Cause cause, Observation.Dismissal reason, BooleanSupplier action) {
-            var prior = events.begin(cause);
+            Observation.Cause prior = events.begin(cause);
             try {
                 List<String> priorOptions = options;
                 Snapshot before = changes != null && changes.active()
                         ? new Snapshot(highlight(), ids(), options, open) : null;
-                var text = edits.before(0, textLeft);
+                EditEvents.Before text = edits.before(0, textLeft);
                 String oldValue = editor == null ? null : editor.value;
                 String warning = editor == null ? null : editor.warning;
                 boolean rollback = open && index != previewStart;
@@ -2180,6 +2229,8 @@ public final class Controls {
                 reportViewport();
                 if (editor == null) {
                     events.changed();
+                } else {
+                    events.clipboardChanged();
                 }
                 if (priorIndex != index || priorOpen != open || cause == Observation.Cause.PROGRAMMATIC
                         || priorOptions != options) {
@@ -2267,7 +2318,7 @@ public final class Controls {
             if (inputs == null) {
                 return;
             }
-            var prior = events.begin(Observation.Cause.BINDING);
+            Observation.Cause prior = events.begin(Observation.Cause.BINDING);
             try {
                 refreshChoice();
             } finally {
@@ -2432,6 +2483,22 @@ public final class Controls {
             return open;
         }
 
+        Editor clipboardEditor() {
+            return enabled && !open ? editor : null;
+        }
+
+        boolean clipboardEdit(String text) {
+            return clipboardEditor() != null && transition(events.cause(), Observation.Dismissal.ACTIVATION, () -> {
+                long prior = editor.revision();
+                boolean accepted = editor.clipboardEdit(text);
+                if (editor.revision() != prior) {
+                    matchText();
+                }
+                invalidate.run();
+                return accepted;
+            });
+        }
+
         /**
          * Loads a string by caption for a fixed choice or as free text for an
          * editable combo. Matching uses the exact option caption.
@@ -2500,7 +2567,7 @@ public final class Controls {
          */
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
-            var prior = events.begin(Observation.Cause.LAYOUT);
+            Observation.Cause prior = events.begin(Observation.Cause.LAYOUT);
             try {
                 allocate(box);
             } finally {
@@ -2511,7 +2578,7 @@ public final class Controls {
         private void allocate(org.egothor.savrita.layout.Rect box) {
             fieldWidth = box.width();
             if (modern && editor != null) {
-                var before = edits.before(0, textLeft);
+                EditEvents.Before before = edits.before(0, textLeft);
                 fieldOffset = aligned(fieldWidth);
                 textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
                 edits.after(before, false, 0, textLeft);
@@ -2668,14 +2735,8 @@ public final class Controls {
             }
             String previous = editor == null ? null : editor.value;
             if (editor != null && !open && editor.edit(input)) {
-                if (previous.equals(editor.value)) {
-                    return true;
-                }
-                selected.clear();
-                int match = options.indexOf(editor.value);
-                if (match >= 0) {
-                    move(match);
-                    selected.add(match);
+                if (!previous.equals(editor.value)) {
+                    matchText();
                 }
                 return true;
             }
@@ -2723,6 +2784,15 @@ public final class Controls {
             return enabled && transition(Observation.Cause.POINTER, Observation.Dismissal.ACTIVATION, () -> hitChoice(row, column));
         }
 
+        private void matchText() {
+            selected.clear();
+            int match = options.indexOf(editor.value);
+            if (match >= 0) {
+                move(match);
+                selected.add(match);
+            }
+        }
+
         private boolean hitChoice(int row, int column) {
             if (mode == Mode.INLINE) {
                 if (row != 0 || column < 0 || column >= width) {
@@ -2735,7 +2805,9 @@ public final class Controls {
             }
             if (combo() && !open) {
                 if (editor != null && column < fieldWidth - 1) {
+                    editor.clearSelection();
                     editor.place(0, column - fieldOffset - markerOffset);
+                    editor.startSelection();
                 } else {
                     preview();
                 }
@@ -2838,11 +2910,13 @@ public final class Controls {
                     target.text(0, text);
                     if (editor != null && available > 0 && (canvas.box().height() > 1
                             || editor.warning == null && validation == null)) {
+                        editor.paintSelection(target, 0, markerOffset, 0);
                         target.caret(0, markerOffset + editor.caretColumn());
                     }
                 } else {
                     canvas.text(0, offset, available, text);
                     if (editor != null && editor.warning == null && editor.caretColumn() < available) {
+                        editor.paintSelection(canvas, 0, offset, 0);
                         canvas.caret(0, offset + editor.caretColumn());
                     }
                 }
@@ -2983,7 +3057,7 @@ public final class Controls {
             if (next == value) {
                 return;
             }
-            var prior = events.begin(cause);
+            Observation.Cause prior = events.begin(cause);
             try {
                 int previous = value;
                 value = next;
@@ -3041,7 +3115,7 @@ public final class Controls {
             if (!slider || column < trackStart() || width - trackStart() <= 1 || column >= width) {
                 return View.super.press(row, column);
             }
-            var prior = events.begin(Observation.Cause.POINTER);
+            Observation.Cause prior = events.begin(Observation.Cause.POINTER);
             try {
                 if (!captured) {
                     captured = true;
@@ -3064,7 +3138,7 @@ public final class Controls {
 
         private void finish(Observation.GestureKind kind) {
             if (captured) {
-                var prior = events.begin(Observation.Cause.POINTER);
+                Observation.Cause prior = events.begin(Observation.Cause.POINTER);
                 try {
                     captured = false;
                     gesture(kind);
@@ -3510,7 +3584,7 @@ public final class Controls {
 
         private Delivery.Signal<Observation.MenuChange> interactions;
         private Delivery.Signal<Observation.ItemChange> itemChanges;
-        private java.util.Map<String, Observation.ItemState> sampled;
+        private Map<String, Observation.ItemState> sampled;
         private String menuId;
         private final Set<String> dialogs = new HashSet<>();
 
@@ -3603,12 +3677,12 @@ public final class Controls {
                 return;
             }
             if (sampled == null) {
-                sampled = new java.util.HashMap<>();
+                sampled = new HashMap<>();
             }
             Observation.ItemState state = new Observation.ItemState(enabled, check, radio);
             Observation.ItemState before = sampled.put(id, state);
             if (before != null && !state.equals(before)) {
-                var event = new Observation.ItemChange(invocation.target(), menuId, id, before, state,
+                Observation.ItemChange event = new Observation.ItemChange(invocation.target(), menuId, id, before, state,
                         invocation.cause(Observation.Cause.BINDING));
                 for (Menu level = this; level != null; level = level.parent) {
                     if (level.itemChanges != null) {
@@ -3702,7 +3776,7 @@ public final class Controls {
                 }
                 invalidate.run();
                 if (!enabled && sampled != null && sampled.containsKey(id)) {
-                    var before = sampled.get(id);
+                    Observation.ItemState before = sampled.get(id);
                     sample(id, false, before.check(), before.radio());
                 }
             }
@@ -3778,14 +3852,37 @@ public final class Controls {
         boolean system() {
             return system;
         }
-        private final java.util.Map<String, Menu> submenus = new java.util.HashMap<>();
+
+        void checkHostCommand(Command command) {
+            if (open) {
+                throw new IllegalStateException("System menu already open");
+            }
+            if (items.size() >= 64 || tree.count >= 256 || items.stream().anyMatch(item ->
+                    !item.separator() && item.command.id().equals(command.id()))) {
+                throw new IllegalArgumentException("System menu command limit or duplicate ID");
+            }
+        }
+
+        void appendHostCommand(HostClipboard host) {
+            Command command = host.command();
+            items.add(new Item(label, command));
+            tree.count++;
+            Map<String, String> hints = new HashMap<>(shortcuts);
+            hints.put(command.id(), host.shortcut());
+            shortcuts(hints);
+        }
+
+        int dropdownWidth() {
+            return system && shortcuts.containsKey("clipboard.host") ? 42 : 32;
+        }
+        private final Map<String, Menu> submenus = new HashMap<>();
         private boolean explicitCheck;
         private boolean explicitRadio;
         private boolean explicitIndicator;
         private CheckStyle checkStyle = CheckStyle.BALLOT;
         private RadioStyle radioStyle = RadioStyle.CIRCLES;
-        private final java.util.Map<String, Supplier<CheckState>> checks = new java.util.HashMap<>();
-        private final java.util.Map<String, Supplier<String>> radios = new java.util.HashMap<>();
+        private final Map<String, Supplier<CheckState>> checks = new HashMap<>();
+        private final Map<String, Supplier<String>> radios = new HashMap<>();
         private Menu child;
         private Menu parent;
         private int first;
@@ -3794,7 +3891,7 @@ public final class Controls {
         private int index;
         private boolean open;
         private int height = 1;
-        private java.util.Map<String, String> shortcuts = java.util.Map.of();
+        private Map<String, String> shortcuts = Map.of();
         private boolean below;
 
         /**
@@ -3888,7 +3985,7 @@ public final class Controls {
             }
         }
 
-        private String mark(String id, boolean enabled, View.Canvas canvas, java.util.Map<Supplier<String>, String> selected) {
+        private String mark(String id, boolean enabled, View.Canvas canvas, Map<Supplier<String>, String> selected) {
             Supplier<CheckState> check = checks.get(id);
             if (check != null) {
                 CheckState state = check.get();
@@ -4129,14 +4226,14 @@ public final class Controls {
          * @return this menu
          * @throws IllegalArgumentException for unknown IDs or invalid captions
          */
-        public Menu shortcuts(java.util.Map<String, String> hints) {
+        public Menu shortcuts(Map<String, String> hints) {
             hints.forEach((id, hint) -> {
                 caption(hint);
                 if (items.stream().noneMatch(item -> !item.separator() && item.command.id().equals(id))) {
                     throw new IllegalArgumentException("Unknown command " + id);
                 }
             });
-            shortcuts = java.util.Map.copyOf(hints);
+            shortcuts = Map.copyOf(hints);
             invalidate.run();
             return this;
         }
@@ -4149,7 +4246,7 @@ public final class Controls {
          * @return this menu
          */
         public Menu withShortcuts(Shortcuts bindings) {
-            java.util.Map<String, String> hints = new java.util.HashMap<>(shortcuts);
+            Map<String, String> hints = new HashMap<>(shortcuts);
             for (Item item : items) {
                 if (item.separator()) {
                     continue;
@@ -4180,6 +4277,9 @@ public final class Controls {
             open = true;
             invalidate.run();
             if (opening) {
+                if (system && invocation.root() != null) {
+                    invocation.root().hostMenuOpened();
+                }
                 notifyListeners(Kind.OPENED, items.get(index).command, null, null);
             } else {
                 highlight(previous);
@@ -4223,8 +4323,8 @@ public final class Controls {
             if (inset > 0) {
                 canvas = canvas.menuInterior();
             }
-            java.util.Map<Supplier<String>, String> selected = radios.isEmpty()
-                    ? java.util.Map.of() : new java.util.IdentityHashMap<>();
+            Map<Supplier<String>, String> selected = radios.isEmpty()
+                    ? Map.of() : new IdentityHashMap<>();
             for (int row = 0; row < Math.min(items.size(), canvas.box().height()); row++) {
                 if (!canvas.visible(row, 0, canvas.box().width())) {
                     continue;

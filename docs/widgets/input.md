@@ -40,6 +40,8 @@ The editor checks the whole insertion before changing text. A rejected keystroke
 
 ## Edit and navigate
 
+Drag across ordinary text to select graphemes. Use the [session clipboard](../document-clipboard.md) to copy, cut or paste the selection. A read-only field allows copying.
+
 The caret inverts the grapheme at the insertion point. At the end it inverts a blank cell. Moving it does not insert a character. A wide grapheme occupies two cells and both invert together. A click on either cell selects the same insertion boundary.
 
 Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. Both CR and LF are forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.

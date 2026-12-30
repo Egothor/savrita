@@ -48,6 +48,15 @@ nav:
   - Programming guide:
       - Build your first application: getting-started.md
       - Application configurations: applications.md
+      - Documents:
+          - Editing and examples: documents.md
+          - Plain text and logs: document-viewer.md
+          - Open and save: document-files.md
+          - Session clipboard: document-clipboard.md
+          - Rich text: rich-text.md
+          - Markdown syntax: markdown.md
+          - Context help: help-browser.md
+          - Report example: rich-example.md
       - Terminal sessions: sessions.md
       - Keyboard and mouse: keyboard.md
       - Listeners and capabilities:
@@ -58,6 +67,8 @@ nav:
           - Tables, trees and paging: listeners-collections.md
           - Scrolling, charts and activity: listeners-displays.md
           - Generated and concrete controls: listeners-generated.md
+          - Document listeners: listeners-documents.md
+          - Rich text and help listeners: listeners-rich.md
           - Component matrix: listeners-matrix.md
       - Layout and focus: layout.md
       - Forms and dialogs: forms.md
@@ -125,6 +136,8 @@ nav:
       - Widget styles: widgets/styling.md
   - Data:
       - data/index.md
+      - Temporary object storage: spill-store.md
+      - Records and external sorting: data/spill-records.md
       - Monitor a dispatch queue: data/monitoring.md
       - Maintain a route directory: data/crud.md
       - Acknowledge an incident: data/control.md

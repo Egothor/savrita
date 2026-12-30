@@ -116,7 +116,7 @@ final class ReferenceForm {
         return Node.leaf(id, view).size(height, height, 0);
     }
 
-    void open() {
+    Root.Window open() {
         Command validate = new Command("validate", "Validate", () -> true, () -> rules.validate(root));
         Command close = new Command("close", "Close", () -> true, () -> window.close());
         Node content = Node.canvas("reference",
@@ -129,5 +129,6 @@ final class ReferenceForm {
                 .title("Delivery preferences").defaultButton(validate);
         var hint = new StatusBar.Text("deliveryHelp", this::help);
         window.statusBar(new StatusBar.Layout(List.of(hint), List.of(new StatusBar.Action(FunctionKey.F8, validate))));
+        return window;
     }
 }

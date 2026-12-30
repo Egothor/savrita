@@ -34,7 +34,15 @@
 
 package org.egothor.savrita.terminal.adapter;
 
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen.Input;
+import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.DocumentEditor;
+import org.egothor.savrita.ui.DocumentSurface;
+import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Root;
 import org.junit.jupiter.api.Test;
 import static org.egothor.savrita.terminal.Screen.Key.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,8 +60,38 @@ class KeyDecoderTest {
     }
 
     @Test
+    void bracketedHostPasteReplacesTheFocusedDocumentSelectionInOneUndoStep() {
+        DocumentEditor editor = new DocumentEditor(new DocumentEditor.Limits(64, 32, 2, 8, 4, 64));
+        try (Root root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
+            root.update(new Rect(0, 0, 36, 4), Palette.RGB);
+            assertTrue(editor.load("aXYZb".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            editor.select(0, 1, 0, 4);
+            assertNull(feed("\033[200~h"));
+            assertEquals("aXYZb", editor.text());
+            Input event = feed("é界e\u0301\033[201~");
+            assertEquals(new Input(TEXT, "hé界e\u0301"), event);
+            root.handle(event);
+            assertEquals("ahé界e\u0301b", editor.text());
+            assertEquals(1, editor.state().undo());
+            assertTrue(editor.dirty());
+            DocumentEditor.State committed = editor.state();
+            DocumentSurface.State selection = editor.navigation();
+            root.handle(feed("\033[200~xx\033[201~"));
+            root.handle(feed("\033[200~" + "é".repeat(513) + "\033[201~"));
+            assertEquals(committed, editor.state());
+            assertEquals(selection, editor.navigation());
+            assertEquals("ahé界e\u0301b", editor.text());
+            assertTrue(editor.undo());
+            assertEquals("aXYZb", editor.text());
+            assertFalse(editor.dirty());
+            assertTrue(editor.redo());
+            assertEquals("ahé界e\u0301b", editor.text());
+        }
+    }
+
+    @Test
     void bracketedPasteRespectsTheEditorCapacityAsOneMutation() {
-        var ordinary = org.egothor.savrita.ui.Controls.input("Name");
+        Controls.Field ordinary = Controls.input("Name");
         ordinary.maxLength(16);
         ordinary.handle(feed("\033[200~" + "a".repeat(15) + "\033[201~"));
         ordinary.handle(feed("\033[200~🙂\033[201~"));
@@ -61,12 +99,12 @@ class KeyDecoderTest {
         ordinary.handle(feed("\033[200~中\033[201~"));
         assertEquals("a".repeat(15) + "中", ordinary.value());
 
-        var field = org.egothor.savrita.ui.Controls.password("Key");
+        Controls.Field field = Controls.password("Key");
         field.maxLength(16);
         decoder.confidential(true);
-        var node = org.egothor.savrita.ui.Node.leaf("key", field);
-        try (var root = new org.egothor.savrita.ui.Root(node, "key", 1, 1, new org.egothor.savrita.style.Theme(""))) {
-            root.update(new org.egothor.savrita.layout.Rect(0, 0, 36, 2), org.egothor.savrita.render.Palette.RGB);
+        Node node = Node.leaf("key", field);
+        try (Root root = new Root(node, "key", 1, 1, new Theme(""))) {
+            root.update(new Rect(0, 0, 36, 2), Palette.RGB);
             for (String paste : java.util.List.of("a".repeat(15), "🙂", "中")) {
                 assertEquals(new Input(TEXT), feed("\033[200~" + paste + "\033[201~"));
                 char[] units = decoder.takeSecret();
@@ -126,7 +164,8 @@ class KeyDecoderTest {
         assertEquals(new Input(BACKSPACE), feed("\177"));
         assertEquals(new Input(TEXT, "界"), feed("界"));
         assertEquals(new Input(TEXT, "🙂"), feed("🙂"));
-        assertEquals(new Input(QUIT), feed("\003"));
+        assertEquals(new Input(COPY), feed("\003"));
+        assertEquals(new Input(PASTE), feed("\026"));
         assertEquals(new Input(QUIT), feed("\021"));
         assertEquals(new Input(QUIT), feed("\004"));
     }
@@ -140,6 +179,26 @@ class KeyDecoderTest {
         assertEquals(new Input(PAGE_DOWN), feed("\033[6~"));
         assertEquals(new Input(MNEMONIC, "s"), feed("\033s"));
         assertEquals(new Input(TEXT, "?s"), feed("\033[200~\033s\033[201~"));
+    }
+
+    @Test
+    void hostShortcutsRequireDistinctCtrlAltSequencesAndNeverComeFromPaste() {
+        for (String sequence : new String[]{"\033\003", "\033[99;7u", "\033[27;7;99~"}) {
+            assertEquals(new Input(HOST_COPY), feed(sequence));
+        }
+        for (String sequence : new String[]{"\033\031", "\033[121;7u", "\033[27;7;121~"}) {
+            assertEquals(new Input(HOST_COPY_ALT), feed(sequence));
+        }
+        assertNull(feed("\033[99;6u"));
+        assertNull(feed("\033[27;6;99~"));
+        assertEquals(new Input(MNEMONIC, "c"), feed("\033c"));
+        assertEquals(new Input(MNEMONIC, "c"), feed("\033[20~"));
+        assertEquals(new Input(MNEMONIC, "y"), feed("\033y"));
+        assertEquals(new Input(COPY), feed("\003"));
+        assertEquals(new Input(PASTE), feed("\026"));
+        assertEquals(new Input(QUIT), feed("\021"));
+        assertEquals(new Input(TEXT, "???[99;7u?[27;7;121~"), feed("\033[200~\033\003\033[99;7u\033[27;7;121~\033[201~"));
+        assertNull(feed("\033]52;c;\033\003\007"));
     }
 
     @Test
@@ -183,8 +242,8 @@ class KeyDecoderTest {
 
     @Test
     void pasteNeverDispatchesCommands() {
-        assertNull(feed("\033[200~a\t\003\021\r\033[Z"));
-        assertEquals(new Input(TEXT, "a?????[Z"), feed("\033[201~"));
+        assertNull(feed("\033[200~a\t\003\026\021\r\033[Z"));
+        assertEquals(new Input(TEXT, "a??????[Z"), feed("\033[201~"));
         assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "x".repeat(1025) + "\033[201~"));
         assertEquals(new Input(TEXT, "x".repeat(1024)), feed("\033[200~" + "x".repeat(1024) + "\033[201~"));
         assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "界".repeat(342) + "\033[201~"));

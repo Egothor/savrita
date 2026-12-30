@@ -1,5 +1,7 @@
 # Widget reference
 
+[Documents](../documents.md) introduces the plain-text editor, log viewer, session clipboard and document file dialogs.
+
 The [gallery previews](../gallery.md) show the controls in a running Savrita window. The [state comparisons](states.md) show how changing values and settings affects the same view. Use the reference below to reproduce a view, inspect its state or change its appearance.
 
 See [listeners and capabilities](../listeners.md#event-catalogue) for shared interfaces, payloads and passive views.

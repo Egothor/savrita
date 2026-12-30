@@ -45,6 +45,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.ui.Observation.*;
 import org.egothor.savrita.ui.Delivery.Signal;
 import org.egothor.savrita.layout.Rect;
@@ -74,6 +76,8 @@ public final class Root implements Session.View {
                     Thread.ofVirtual().name("savrita-live").factory());
     private java.lang.ref.Cleaner.Cleanable timerCleanup;
     private final Delivery delivery = new Delivery();
+    private TextClipboard clipboard;
+    private HostClipboard hostClipboard;
     private final Object identity = new Object();
     private long identitySequence;
     private Signal<FocusChange> focusChanges;
@@ -162,6 +166,94 @@ public final class Root implements Session.View {
     }
 
     /**
+     * Returns this session's plain text commands. They resolve the eligible
+     * editing target on each invocation, including from an open menu.
+     *
+     * @return the root-owned clipboard
+     * @throws IllegalStateException on another thread or after closure
+     */
+    public TextClipboard clipboard() {
+        live();
+        if (clipboard == null) {
+            clipboard = new TextClipboard(this);
+        }
+        return clipboard;
+    }
+
+    private void clipboardChanged() {
+        if (!closed && clipboard != null) {
+            clipboard.changed();
+        }
+    }
+
+    /**
+     * Authorizes explicit host clipboard exports on this root. Install once
+     * before opening a system menu. Existing system headings gain the shared
+     * command and its shortcut hint. The caller retains the provider and runs
+     * the session with the same resources. No selection is exported at setup.
+     *
+     * @param resources owner-thread resource controller for this session
+     * @param provider trusted application adapter for bounded export
+     * @param shortcut host copy gesture, either HOST_COPY or HOST_COPY_ALT
+     * @return owner-scoped export commands and dispositions
+     * @throws IllegalStateException if already configured, closed, on another
+     * thread, or a system heading is open
+     * @throws IllegalArgumentException for an unsupported shortcut, duplicate
+     * command ID or a system heading without capacity
+     * @throws NullPointerException for a null argument
+     */
+    public HostClipboard hostClipboard(Resources resources, HostClipboard.Provider provider, Screen.Key shortcut) {
+        live();
+        delivery.mutation();
+        if (hostClipboard != null) {
+            throw new IllegalStateException("Host clipboard already configured");
+        }
+        HostClipboard host = new HostClipboard(this, resources, provider, shortcut);
+        List<Controls.Menu> menus = base.views.keySet().stream().filter(Controls.Menu.class::isInstance)
+                .map(Controls.Menu.class::cast).filter(Controls.Menu::system).toList();
+        menus.forEach(menu -> menu.checkHostCommand(host.command()));
+        menus.forEach(menu -> menu.appendHostCommand(host));
+        hostClipboard = host;
+        return host;
+    }
+
+    void hostMenuOpened() {
+        if (hostClipboard != null) {
+            hostClipboard.menuOpened();
+        }
+    }
+
+    View hostTarget(boolean menu) {
+        live();
+        Scope active = scope();
+        View popup = active.popupView();
+        if (popup != null && (!(popup instanceof Controls.Menu heading) || !heading.system())) {
+            return null;
+        }
+        // Opening the system menu may cover the original selection. Only a
+        // selection captured before that overlay can survive its occlusion.
+        return clipboardTarget(menu);
+    }
+
+    View clipboardTarget() {
+        return clipboardTarget(false);
+    }
+
+    private View clipboardTarget(boolean menu) {
+        live();
+        Scope active = scope();
+        Region target = active.focus;
+        if (target != null && target.node.view instanceof Controls.Menu) {
+            target = active.previous;
+        }
+        if (target == null || operation != 0 || !target.focusable() || !active.views.containsKey(target.node.view)
+                || prepared && (!fits(viewport) || active.mask == null || !menu && !active.mask.intersects(target.content))) {
+            return null;
+        }
+        return target.node.view instanceof HelpBrowser browser ? browser.viewer : target.node.view;
+    }
+
+    /**
      * Identifies the current input scope.
      *
      * @return root-qualified scope identity
@@ -210,6 +302,16 @@ public final class Root implements Session.View {
 
     boolean exitRequested() {
         return exitRequested;
+    }
+
+    /**
+     * Routes an interactive terminal quit to the application. End of input
+     * still terminates the session. Use requestExit after a deferred decision.
+     *
+     * @param policy owner-thread quit action
+     */
+    public void onQuit(Runnable policy) {
+        quitPolicy(Objects.requireNonNull(policy));
     }
 
     void quitPolicy(Runnable policy) {
@@ -407,6 +509,13 @@ public final class Root implements Session.View {
                 focusChanges.emit(new FocusChange(previous, currentFocus, delivery.cause()));
             }
         }
+        if (hostClipboard != null) {
+            if (!(scope().popupView() instanceof Controls.Menu menu && menu.system())) {
+                hostClipboard.menuClosed();
+            }
+            hostClipboard.checkScope();
+        }
+        clipboardChanged();
     }
 
     private void windowEvent(Scope layer, WindowKind kind, Rect before, Rect after) {
@@ -607,8 +716,8 @@ public final class Root implements Session.View {
 
     /**
      * Adds one session command after focused and ancestor handlers.
-     * Mnemonics, pointer events, wheel steps, text, paste limits, resize and quit
-     * remain reserved. A modal blocks these bindings.
+     * Mnemonics, pointer events, wheel steps, text, clipboard shortcuts, paste
+     * limits, resize and quit remain reserved. A modal blocks these bindings.
      *
      * @param key unreserved keyboard gesture
      * @param command shared action
@@ -622,11 +731,12 @@ public final class Root implements Session.View {
         if (key == Screen.Key.MNEMONIC || key == Screen.Key.CLICK || key == Screen.Key.DRAG
                 || key == Screen.Key.RELEASE || key == Screen.Key.WHEEL_UP
                 || key == Screen.Key.WHEEL_DOWN || key == Screen.Key.TEXT || key == Screen.Key.PASTE_LIMIT || key == Screen.Key.RESIZE
-                || key == Screen.Key.QUIT || bindings.putIfAbsent(key, command) != null) {
+                || key == Screen.Key.QUIT || key == Screen.Key.COPY || key == Screen.Key.PASTE
+                || key == Screen.Key.HOST_COPY || key == Screen.Key.HOST_COPY_ALT
+                || bindings.putIfAbsent(key, command) != null) {
             throw new IllegalArgumentException("Reserved or duplicate binding");
         }
     }
-
 
     /**
      * Binds a shared Alt command outside modal scopes. M, R and X are reserved. W cycles open windows before falling back to a binding.
@@ -1319,6 +1429,29 @@ public final class Root implements Session.View {
         private Scope layer;
         private Rect finalBounds;
         private Runnable onClose;
+        private Runnable dismissal;
+
+        /**
+         * Defers dismissal by Escape, window shortcut or frame control to an
+         * application continuation. A successful decision calls close directly.
+         *
+         * @param policy owner-thread close request handler
+         * @return this window
+         */
+        public Window onDismiss(Runnable policy) {
+            check();
+            dismissal = Objects.requireNonNull(policy);
+            return this;
+        }
+
+        private boolean requestDismissal() {
+            if (dismissal == null) {
+                closeWindow();
+                return true;
+            }
+            dismissal.run();
+            return !open();
+        }
 
         void onClose(Runnable callback) {
             onClose = callback;
@@ -1381,7 +1514,7 @@ public final class Root implements Session.View {
         }
 
         private void notifyGeometry(GeometryChange change) {
-            for (var listener : List.copyOf(geometryListeners)) {
+            for (Consumer<GeometryChange> listener : List.copyOf(geometryListeners)) {
                 listener.accept(change);
             }
         }
@@ -1389,7 +1522,7 @@ public final class Root implements Session.View {
         private void notifyFrame(FrameAction action, int x, int y) {
             if (!frameListeners.isEmpty()) {
                 FrameEvent event = new FrameEvent(this, action, x, y);
-                for (var listener : List.copyOf(frameListeners)) {
+                for (Consumer<FrameEvent> listener : List.copyOf(frameListeners)) {
                     listener.accept(event);
                 }
             }
@@ -1842,6 +1975,7 @@ public final class Root implements Session.View {
         private void closeWindow() {
             if (open()) {
                 check();
+                dismissal = null;
                 removeLayer(layer);
             }
         }
@@ -2208,6 +2342,14 @@ public final class Root implements Session.View {
                 Math.max(0, Math.min(bounds.y() + bounds.height(), viewport.y() + viewport.height()) - y));
     }
 
+    private static AnimatedView animation(View view) {
+        return switch (view) {
+            case AnimatedView animated -> animated;
+            case FilePicker picker -> picker.spinner();
+            case null, default -> null;
+        };
+    }
+
     /**
      * Only projected, exposed and still-owned animations have a deadline.
      *
@@ -2233,7 +2375,7 @@ public final class Root implements Session.View {
         for (Scope layer : layers) {
             for (Region leaf : layer.animations) {
                 if (animates(layer, leaf)) {
-                    AnimatedView animation = (AnimatedView) leaf.node.view;
+                    AnimatedView animation = animation(leaf.node.view);
                     if (refresh || animation.nextWaitNanos(now) == 0) {
                         animation.pulse(now);
                     }
@@ -2247,7 +2389,7 @@ public final class Root implements Session.View {
         for (Scope layer : layers) {
             for (Region leaf : layer.animations) {
                 if (animates(layer, leaf)) {
-                    wait = Math.min(wait, ((AnimatedView) leaf.node.view).nextWaitNanos(now));
+                    wait = Math.min(wait, animation(leaf.node.view).nextWaitNanos(now));
                 }
             }
         }
@@ -2266,6 +2408,9 @@ public final class Root implements Session.View {
         Cause prior = delivery.begin(Cause.LAYOUT);
         try {
             layout(box, palette);
+            if (hostClipboard != null) {
+                hostClipboard.update();
+            }
         } finally {
             finish(prior);
         }
@@ -2375,7 +2520,7 @@ public final class Root implements Session.View {
                 layer.observeNodes(true);
             }
             for (Region leaf : layer.animations) {
-                ((AnimatedView) leaf.node.view).exposed(animates(layer, leaf));
+                animation(leaf.node.view).exposed(animates(layer, leaf));
             }
             if (layer.shadow) {
                 layer.shadowIndex = index;
@@ -2586,7 +2731,7 @@ public final class Root implements Session.View {
         int padding = space >= 3 && (width > space || space - width >= 2) ? 1 : 0;
         int length = Math.min(space - 2 * padding, width);
         if (!frame.glyphs().legacy() && length < width) {
-            var clusters = org.egothor.savrita.render.Cells.clusters(label);
+            Matcher clusters = org.egothor.savrita.render.Cells.clusters(label);
             int used = 0;
             while (clusters.find()) {
                 int cells = org.egothor.savrita.render.Cells.width(label, clusters.start(), clusters.end(),
@@ -2620,8 +2765,9 @@ public final class Root implements Session.View {
         int column = x - box.x();
         Window window = layer.handle;
         if (top && slots.hit(slots.close(), column)) {
-            removeLayer(layer);
-            window.notifyFrame(FrameAction.CLOSE, x, y);
+            if (window.requestDismissal()) {
+                window.notifyFrame(FrameAction.CLOSE, x, y);
+            }
             return true;
         }
         if (top && slots.hit(slots.zoom(), column)) {
@@ -2694,7 +2840,8 @@ public final class Root implements Session.View {
     /**
      * Routes keyboard and pointer events through the active scope. Alt-W cycles windows,
      * Alt-M and Alt-R start arrow-key movement and resizing until Enter or Escape,
-     * Alt-Z toggles viewport zoom and Alt-X closes the active window. Pointer
+     * Alt-Z toggles viewport zoom and Alt-X closes the active window. Copy and
+     * paste use the session clipboard in the active non-modal scope. Pointer
      * events require a current allocation and cannot reach an obscured view.
      *
      * @param input non-null event
@@ -2713,6 +2860,12 @@ public final class Root implements Session.View {
     private void process(Screen.Input input) {
         live();
         Scope active = scope();
+        if (input.key() == Screen.Key.HOST_COPY || input.key() == Screen.Key.HOST_COPY_ALT) {
+            if (hostClipboard != null && hostClipboard.matches(input.key()) && (!prepared || fits(viewport))) {
+                invoke(hostClipboard.command(), Observation.Surface.SHORTCUT);
+            }
+            return;
+        }
         if (input.key() != Screen.Key.CLICK && input.key() != Screen.Key.RELEASE) {
             titlePress = null;
         }
@@ -2836,6 +2989,13 @@ public final class Root implements Session.View {
     }
 
     private void keyboard(Scope active, Screen.Input input) {
+        if (input.key() == Screen.Key.COPY || input.key() == Screen.Key.PASTE) {
+            if (!active.modal && active.popupView() == null) {
+                invoke(input.key() == Screen.Key.COPY ? clipboard().copy() : clipboard().paste(),
+                        Observation.Surface.SHORTCUT);
+            }
+            return;
+        }
         Region target = active.focus;
         boolean defaultEnter = input.key() == Screen.Key.ENTER && active.defaultButton != null;
         if (target != null && target.focusable()) {
@@ -2901,7 +3061,7 @@ public final class Root implements Session.View {
             default -> {
                 if (active.modal || active != base) {
                     if (input.key() == Screen.Key.ESCAPE) {
-                        removeLayer(active);
+                        active.handle.requestDismissal();
                     }
                 } else {
                     Command binding = input.key() == Screen.Key.MNEMONIC
@@ -2986,7 +3146,7 @@ public final class Root implements Session.View {
             return true;
         }
         if (active != base && key == 'x') {
-            removeLayer(active);
+            active.handle.requestDismissal();
             return true;
         }
         if (active.bounds != null && key == 'z' && !mnemonics.containsKey(key)) {
@@ -3203,8 +3363,14 @@ public final class Root implements Session.View {
             // A synchronous capture listener must not prevent disposal.
             failure = error;
         }
+        if (hostClipboard != null) {
+            hostClipboard.close();
+        }
         closed = true;
         quitPolicy = null;
+        if (clipboard != null) {
+            clipboard.close();
+        }
         delivery.close();
         for (Signal<?> signal : java.util.Arrays.asList(focusChanges, scopeChanges, nodeChanges,
                 windowChanges, dialogOutcomes, activations)) {
@@ -3247,7 +3413,7 @@ public final class Root implements Session.View {
         return region(id).enabled();
     }
 
-    Live attachLive(org.egothor.savrita.data.Resources resources) {
+    Live attachLive(Resources resources) {
         live();
         Scope layer = scope();
         if (layer.updates.size() >= 32) {
@@ -3483,6 +3649,10 @@ public final class Root implements Session.View {
                 ControlEvents events = ControlEvents.of(view);
                 if (events != null) {
                     events.bind(delivery, leaf.identity);
+                    if (view instanceof Controls.Field || view instanceof Controls.Choice
+                            || view instanceof DocumentSurface || view instanceof HelpBrowser) {
+                        events.trackClipboard(Root.this::clipboardChanged);
+                    }
                 }
                 Invocation invocation = Invocation.of(view);
                 if (invocation != null) {
@@ -3722,7 +3892,7 @@ public final class Root implements Session.View {
             leaves = new ArrayList<>();
             tracks = new ArrayList<>();
             tree.project(box, 0, 0, leaves, tracks);
-            animations = leaves.stream().filter(leaf -> leaf.node.view instanceof AnimatedView).toList();
+            animations = leaves.stream().filter(leaf -> animation(leaf.node.view) != null).toList();
             if (!tracks.contains(scrollTarget)) {
                 scrollTarget = null;
             }
@@ -3732,7 +3902,8 @@ public final class Root implements Session.View {
                     // A detached projection must not retain an address for local damage.
                     leaf.box = Region.HIDDEN;
                     leaf.content = Region.HIDDEN;
-                    if (leaf.node.view instanceof AnimatedView animation) {
+                    AnimatedView animation = animation(leaf.node.view);
+                    if (animation != null) {
                         animation.exposed(false);
                     }
                     leaf.node.view.update(Region.HIDDEN);
@@ -3773,7 +3944,8 @@ public final class Root implements Session.View {
                 return;
             }
             Rect anchor = popupAnchor == null ? focus.content : popupAnchor;
-            int width = Math.min(viewport.width(), view instanceof Controls.Menu ? 32 : Math.max(32, anchor.width()));
+            int width = Math.min(viewport.width(), view instanceof Controls.Menu menu
+                    ? menu.dropdownWidth() : Math.max(32, anchor.width()));
             int x = Math.min(anchor.x(), viewport.x() + viewport.width() - width);
             int y = anchor.y();
             boolean outline = !glyphs.legacy();

@@ -57,6 +57,12 @@ class ScreenTest {
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.ENTER, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.MNEMONIC, "ab"));
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.ENTER, "a"));
+        for (Screen.Key key : java.util.List.of(Screen.Key.COPY, Screen.Key.PASTE,
+                Screen.Key.HOST_COPY, Screen.Key.HOST_COPY_ALT)) {
+            assertEquals("", new Screen.Input(key).text());
+            assertThrows(IllegalArgumentException.class, () -> new Screen.Input(key, "text"));
+            assertThrows(IllegalArgumentException.class, () -> new Screen.Input(key, 0, 0));
+        }
         assertEquals("TEXT", new Screen.Input(Screen.Key.TEXT, "private").toString());
         assertEquals(1024, new Screen.Input(Screen.Key.TEXT, "x".repeat(1024)).text().length());
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.TEXT, "x".repeat(1025)));
@@ -70,6 +76,7 @@ class ScreenTest {
             assertEquals(Palette.RGB, new Screen.Profile(1, 1, true, Palette.RGB).palette());
             assertThrows(NullPointerException.class, () -> new Screen.Profile(1, 1, false, null));
             assertEquals(Screen.Key.QUIT, screen.read().key());
+            assertFalse(screen.endOfInput());
             assertNull(screen.poll(20));
             assertEquals(256, new Screen.Profile(256, 256, true).columns());
             assertThrows(IllegalArgumentException.class, () -> new Screen.Profile(0, 1, false));

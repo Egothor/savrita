@@ -37,10 +37,14 @@ package org.egothor.savrita.terminal.adapter;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.jline.utils.InfoCmp.Capability.*;
 
+import java.io.IOError;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
@@ -99,7 +103,7 @@ public final class JLineBackend implements TerminalBackend {
      */
     public JLineBackend(boolean ascii, Palette palette, boolean mouse) {
         this.ascii = ascii;
-        this.palette = java.util.Objects.requireNonNull(palette);
+        this.palette = Objects.requireNonNull(palette);
         this.mouse = mouse;
     }
 
@@ -112,6 +116,22 @@ public final class JLineBackend implements TerminalBackend {
      */
     @Override
     public Screen.Timed open() throws IOException {
+        return open(screen -> {});
+    }
+
+    /**
+     * Acquires the system terminal and configures the live lease on its owner thread.
+     * The callback borrows the screen for configuration and must not close it.
+     * If configuration throws, the backend closes the lease before propagating
+     * the failure. On success the caller owns the returned lease.
+     *
+     * @param configure synchronous callback invoked once after terminal setup
+     * @return the configured, active screen to close or transfer to a session
+     * @throws NullPointerException if the callback is null
+     * @throws IOException if terminal acquisition or setup fails
+     */
+    public Screen.Timed open(Consumer<Screen.Timed> configure) throws IOException {
+        Objects.requireNonNull(configure);
         java.util.logging.Logger log = java.util.logging.Logger.getLogger(JLineBackend.class.getName());
         log.fine("Opening system terminal");
         TerminalProvider provider = TerminalProvider.load("exec");
@@ -121,6 +141,7 @@ public final class JLineBackend implements TerminalBackend {
         Connection screen = new Connection(ascii, palette, mouse);
         try {
             screen.start();
+            configure.accept(screen);
             log.fine("Terminal lease acquired");
             return screen;
         } catch (IOException | RuntimeException | Error failure) {
@@ -131,6 +152,11 @@ public final class JLineBackend implements TerminalBackend {
             }
             throw failure;
         }
+    }
+
+    // Only a lease acquired here can expose the trusted control channel.
+    static Osc52 osc52(Screen.Timed screen) {
+        return screen instanceof Connection connection ? connection.osc52 : null;
     }
 
     static String sgr(Ink ink, Palette palette) {
@@ -176,6 +202,7 @@ public final class JLineBackend implements TerminalBackend {
      */
     private static final class Connection implements Screen.Wakeable, Screen.Confidential {
         private final Terminal terminal;
+        private final Osc52 osc52;
         private final boolean ascii;
         private final Palette palette;
         private final AtomicBoolean resized = new AtomicBoolean();
@@ -201,6 +228,7 @@ public final class JLineBackend implements TerminalBackend {
             terminal = TerminalBuilder.builder().system(true).provider("exec").dumb(false)
                     .systemOutput(TerminalBuilder.SystemOutput.SysOut).devTty(false)
                     .encoding(UTF_8).nativeSignals(true).build();
+            osc52 = new Osc52(terminal.output(), () -> active && !stopped);
         }
 
         @Override public void confidential(boolean enabled) {
@@ -286,6 +314,14 @@ public final class JLineBackend implements TerminalBackend {
                     }
                 }
             } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (IOError failure) {
+                // JLine's exec provider wraps an interrupted stty operation during reader cancellation.
+                synchronized (incoming) {
+                    if (!stopped || !(failure.getCause() instanceof InterruptedIOException)) {
+                        throw failure;
+                    }
+                }
                 Thread.currentThread().interrupt();
             } catch (IOException failure) {
                 synchronized (incoming) {

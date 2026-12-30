@@ -134,7 +134,11 @@ final class KeyDecoder {
                     default -> State.KEY;
                 };
                 buffer.setLength(0);
-                yield state == State.KEY ? mnemonic(c) : null;
+                yield switch (c) {
+                    case 3 -> new Input(HOST_COPY);
+                    case 25 -> new Input(HOST_COPY_ALT);
+                    default -> state == State.KEY ? mnemonic(c) : null;
+                };
             }
             case CSI -> csi(c);
             case SS3 -> {
@@ -181,7 +185,9 @@ final class KeyDecoder {
         }
         high = 0;
         return switch (c) {
-            case 3, 4, 17 -> new Input(QUIT);
+            case 3 -> new Input(COPY);
+            case 22 -> new Input(PASTE);
+            case 4, 17 -> new Input(QUIT);
             case 7 -> new Input(ESCAPE);
             case 8, 127 -> new Input(BACKSPACE);
             case 9 -> new Input(NEXT);
@@ -237,6 +243,8 @@ final class KeyDecoder {
             return mnemonic(Integer.parseInt(alt.group(1) == null ? alt.group(2) : alt.group(1)));
         }
         return switch (buffer.toString()) {
+            case "99;7u", "27;7;99~" -> new Input(HOST_COPY);
+            case "121;7u", "27;7;121~" -> new Input(HOST_COPY_ALT);
             case "1;1P", "11~" -> FunctionKey.F1.input();
             case "1;1Q" -> FunctionKey.F2.input();
             case "1;1R" -> FunctionKey.F3.input();

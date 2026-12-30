@@ -1,5 +1,8 @@
 # Build your first application
 
+For a formatted report, press **F8** in Documents or choose **Edit → Markdown preview**. **F1** opens help for the current pane. See [rich text](rich-text.md), [Markdown](markdown.md), [context help](help-browser.md) and the [report example](rich-example.md).
+
+
 Build a small handover form. The operator enters a team name, reviews a confirmation dialog and sees the accepted name in a status row. The same view tree will run in an interactive terminal and in an automated test.
 
 ## Choose an application configuration

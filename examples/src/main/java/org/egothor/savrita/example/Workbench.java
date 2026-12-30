@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.example;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,11 +52,14 @@ import org.egothor.savrita.ui.Columns;
 import org.egothor.savrita.ui.Command;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.DatePicker;
+import org.egothor.savrita.ui.Draft;
 import org.egothor.savrita.ui.ErrorDisplay;
 import org.egothor.savrita.ui.FilePicker;
+import org.egothor.savrita.ui.HostClipboard;
 import org.egothor.savrita.ui.LineGauge;
 import org.egothor.savrita.ui.Logo;
 import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Observation;
 import org.egothor.savrita.ui.Paragraph;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.ScrollBar;
@@ -120,7 +124,7 @@ final class Workbench {
     private final Virtual tree;
     private final List<Virtual> collections;
     private final Controls.Menu menu;
-    private final List<Controls.Menu> headings = new java.util.ArrayList<>();
+    private final List<Controls.Menu> headings = new ArrayList<>();
     @Shared
     static final conflux.Key<Settings.Saved> PREFERENCES = conflux.Key.of("preferences", Settings.Saved.class);
     private final SharedContext shared;
@@ -135,9 +139,12 @@ final class Workbench {
     private final Shortcuts shortcuts = actions.shortcuts();
     private final String mode;
     private final Root root;
+    private Documents documents;
+    private java.nio.file.Path documentDirectory;
     private Resources.Mutation action;
     private String actionKey;
     private String notice = "";
+    private String clipboardStatus = "Clipboard in app only";
     private boolean restored;
     private int skin;
     private boolean wordWrap;
@@ -145,6 +152,7 @@ final class Workbench {
     private String query = "all";
     private Root.Window settings;
     private Root.Window inspector;
+    private Root.Window referenceForm;
     private Settings.Saved preferences;
     private boolean remoteWrite;
     private WidgetGallery gallery;
@@ -210,15 +218,17 @@ final class Workbench {
         }
         List<Controls.Group> groups = commands();
         if (modern) {
-            var display = new java.util.ArrayList<>(groups.get(4).commands());
-            display.add(command("referenceForm", "Reference form", () -> new ReferenceForm(root()).open()));
-            groups = new java.util.ArrayList<>(groups);
+            ArrayList<Command> display = new ArrayList<>(groups.get(4).commands());
+            int index = display.stream().map(Command::id).toList().indexOf("widgets");
+            display.add(index, available("documents", "Documents", this::documents));
+            display.add(command("referenceForm", "Reference form", this::referenceForm));
+            groups = new ArrayList<>(groups);
             groups.set(4, new Controls.Group("Display", display));
         }
         menu = Controls.menu("Menu", groups).shortcuts(Map.of("end", "End")).withShortcuts(shortcuts).belowHeading();
         themeMenu(menu);
         Controls.Menu system = modern ? systemMenu(groups.get(4)) : null;
-        List<Node> headings = new java.util.ArrayList<>();
+        List<Node> headings = new ArrayList<>();
         if (modern) {
             headings.add(Node.leaf("system", system).size(3, 3, 0));
         }
@@ -273,15 +283,15 @@ final class Workbench {
     }
 
     private Controls.Menu systemMenu(Controls.Group display) {
-        var system = new SystemMenu(this::root);
+        SystemMenu system = new SystemMenu(this::root);
         Command about = display.commands().stream().filter(c -> c.id().equals("about")).findFirst().orElseThrow();
         Command appearance = command("appearance", "Appearance", () -> {});
         Command exit = command("exit", "Exit", () -> root.confirm(new Rect(4, 3, 32, 6),
-                "Exit Savrita?", root::requestExit));
+                "Exit Savrita?", this::exitWorkbench));
         Controls.Menu heading = system.menu(List.of(about, appearance, system.next(), system.previous(),
                 system.maximize(), system.restore(), system.close(this::requestClose), exit));
         heading.dialog("about").dialog("exit").dialog("closeWindow");
-        var choices = new java.util.ArrayList<>(themeCommands(CATALOGUE.entries()));
+        ArrayList<Command> choices = new ArrayList<>(themeCommands(CATALOGUE.entries()));
         choices.add(command("glyphs", "Glyph set", () -> {}));
         choices.add(command("legacy", "Legacy preset", () -> {
             skin = 0;
@@ -298,19 +308,23 @@ final class Workbench {
     }
 
     private void requestClose(Root.Window window) {
+        if (documents != null && documents.openWindow() && root.activeWindow().orElse(null) == window) {
+            documents.close();
+            return;
+        }
         root.confirm(new Rect(4, 3, 36, 6), "Close this window?", window::close);
     }
 
     private void installHelp(StatusBar help, Controls.Menu system) {
         hintEpoch = data.epoch();
-        var hint = new StatusBar.Text("hint", () -> hintEpoch == data.epoch() ? contextHint : "Selection unavailable");
-        var actions = List.<StatusBar.Item>of(new StatusBar.Action(FunctionKey.F2, settingsAction),
+        StatusBar.Text hint = new StatusBar.Text("hint", () -> hintEpoch == data.epoch() ? contextHint : "Selection unavailable");
+        List<StatusBar.Item> actions = List.<StatusBar.Item>of(new StatusBar.Action(FunctionKey.F2, settingsAction),
                 new StatusBar.Action(FunctionKey.F3, inspectorAction), new StatusBar.Action(FunctionKey.F4, switchAction),
                 new StatusBar.Action(FunctionKey.F9, contextAction), new StatusBar.Action(FunctionKey.F10, saveAction));
         help.layout(new StatusBar.Layout(List.of(hint), actions));
         for (Virtual view : collections) {
             view.observe(change -> {
-                var focused = root.focusTarget();
+                Observation.Target focused = root.focusTarget();
                 if (focused != null && change.target() != null && focused.scope().equals(change.target().scope())
                         && collectionFocus(focused.id())
                         && (focused.equals(change.target()) || change.kind() == Virtual.Kind.SELECTION
@@ -318,7 +332,7 @@ final class Workbench {
                     String next = focusHelp(system);
                     if (focused.equals(change.target()) && change.kind() == Virtual.Kind.ACTIVE_ENTRY
                             && change.after().selectedKey() == null && change.after().activeKey() != null
-                            && change.cause() != org.egothor.savrita.ui.Observation.Cause.LAYOUT) {
+                            && change.cause() != Observation.Cause.LAYOUT) {
                         next = "Preview " + change.after().activeKey() + "   Enter";
                     }
                     if (hintEpoch != data.epoch() || !next.equals(contextHint)) {
@@ -548,6 +562,55 @@ final class Workbench {
                         command("guide", "Keyboard guide", this::guide))));
     }
 
+    private void exitWorkbench() {
+        if (documents != null && documents.openWindow()) {
+            documents.exit();
+        } else if (!root.activeScope().modal()) {
+            root.requestExit();
+        }
+    }
+
+    void hostClipboard(HostClipboard.Provider provider, Key shortcut) {
+        HostClipboard export = root.hostClipboard(data, provider, shortcut);
+        clipboardStatus = "System copy " + export.shortcut();
+        export.observe(change -> {
+            clipboardStatus = "System clipboard " + change.after();
+            notice = clipboardStatus;
+            contextHint = clipboardStatus;
+            root.invalidate();
+        });
+    }
+
+    void documentDirectory(java.nio.file.Path directory) {
+        documentDirectory = directory;
+        root.onQuit(this::exitWorkbench);
+    }
+
+    Documents documents() {
+        if (documentDirectory == null || data.denied()) {
+            notice = "Document directory unavailable";
+        } else if (documents != null && documents.openWindow()) {
+            notice = "Documents already open";
+        } else {
+            documents = new Documents(root, data, documentDirectory, () -> clipboardStatus);
+            documents.open();
+        }
+        return documents;
+    }
+
+    private void referenceForm() {
+        if (referenceForm != null && referenceForm.open()) {
+            referenceForm.raise();
+            return;
+        }
+        try {
+            referenceForm = new ReferenceForm(root).open();
+            notice = "";
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            notice = "Reference form unavailable. Close another window and retry.";
+        }
+    }
+
     void widgets() {
         if (gallery != null && gallery.window.open()) {
             gallery.window.raise();
@@ -621,12 +684,12 @@ final class Workbench {
     }
 
     private void reportOptions() {
-        var draft = ReportOptionsForm.open(root, report, saved -> {
+        Draft<ReportOptions> draft = ReportOptionsForm.open(root, report, saved -> {
             report = saved;
             notice = "Report: " + saved.name() + "  " + saved.format();
         });
         if (modern) {
-            var hint = new StatusBar.Text("draftHelp", () -> switch (root.focused()) {
+            StatusBar.Text hint = new StatusBar.Text("draftHelp", () -> switch (root.focused()) {
                 case "name" -> "Enter a name of 1 to 32 characters";
                 case "rows" -> "Rows determine available units";
                 case "unit" -> "Enter selects a unit";
@@ -704,13 +767,13 @@ final class Workbench {
                 List.of("Reviews", "Quality", "Low")));
         grid.widths(modern ? 11 : 12, modern ? 12 : 13, 10);
         grid.readOnly(2, true);
-        var window = root.open(Node.rows("grid", line("help", Controls.label("Space + arrows or drag marks cells   Enter edits   = read-only")),
+        Root.Window window = root.open(Node.rows("grid", line("help", Controls.label("Space + arrows or drag marks cells   Enter edits   = read-only")),
                 Node.splitPane("splitter", true, Node.leaf("cells", grid),
                         Node.leaf("summary", gridSummary(grid))))
                 .style("split", "window"), "cells",
                 new Rect(6, 4, 72, 9), false).title("Queue assignments");
         if (modern) {
-            var help = new StatusBar.Text("gridHelp", () -> gridHelp(grid.state()));
+            StatusBar.Text help = new StatusBar.Text("gridHelp", () -> gridHelp(grid.state()));
             window.statusBar(new StatusBar.Layout(List.of(help), List.of()));
             grid.observe(change -> {
                 if (root.activeWindow().orElse(null) == window) {
@@ -732,7 +795,7 @@ final class Workbench {
             }
 
             @Override public void paint(Canvas canvas) {
-                var selected = grid.state().selection();
+                TextTable.Selection selected = grid.state().selection();
                 if (selected == null) {
                     canvas.text(0, "First: " + grid.firstValue());
                     return;
@@ -748,22 +811,21 @@ final class Workbench {
     }
 
     private void files() {
-        FilePicker picker = new FilePicker(data, "Reports", "Reports", (key, context) -> {
+        FilePicker picker = FilePicker.progressive(data, "Reports", "Reports", (key, context, publish) -> {
             List<FilePicker.Entry> entries = key.equals("Reports")
                     ? List.of(new FilePicker.Entry("Archive", "Archive", true),
                             new FilePicker.Entry("Daily.csv", "Daily.csv", false))
                     : List.of(new FilePicker.Entry("Previous.csv", "Previous.csv", false));
-            return org.egothor.savrita.data.Source.Work.direct(
-                    java.util.concurrent.CompletableFuture.completedFuture(entries));
+            entries.forEach(publish);
         }, file -> {
             notice = "Selected report: " + file.name();
             root.dismiss();
         });
-        var window = root.open(Node.rows("reports", Node.leaf("files", picker),
+        Root.Window window = root.open(Node.rows("reports", Node.leaf("files", picker),
                 line("help", Controls.label("Enter opens   Backspace up   Ctrl-G cancel")))
                 .style("split", "dialog"), "files", new Rect(5, 3, 46, 10), true).title("Choose report");
         if (modern) {
-            var help = new StatusBar.Text("fileHelp", () -> "Enter opens   Backspace up");
+            StatusBar.Text help = new StatusBar.Text("fileHelp", () -> "Enter opens   Backspace up");
             window.statusBar(new StatusBar.Layout(List.of(help), List.of()));
         }
     }
@@ -817,14 +879,14 @@ final class Workbench {
     }
 
     void charts() {
-        var window = root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Ctrl-G close")))
+        Root.Window window = root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Ctrl-G close")))
                 .style("split", "window"), "charts", new Rect(6, 4, 60, modern ? 14 : 12), false).frame(Surface.Border.THICK).title("Report samples");
         if (modern) {
             String[] caption = {"Trend"};
-            var hint = new StatusBar.Text("chartHelp", () -> caption[0] + "   Arrows change tab");
+            StatusBar.Text hint = new StatusBar.Text("chartHelp", () -> caption[0] + "   Arrows change tab");
             window.statusBar(new StatusBar.Layout(List.of(hint), List.of()));
             root.observeTabs("charts", event -> {
-                if (event instanceof org.egothor.savrita.ui.Observation.TabSelection selected) {
+                if (event instanceof Observation.TabSelection selected) {
                     caption[0] = selected.after() == null ? "No page" : selected.after().id();
                     if (root.activeWindow().orElse(null) == window) {
                         root.invalidate();
@@ -875,7 +937,7 @@ final class Workbench {
     }
 
     private boolean canChangeScope() {
-        return !data.denied() && (action == null || switch (action.outcome()) {
+        return !data.denied() && (documents == null || !documents.openWindow()) && (action == null || switch (action.outcome()) {
             case UNKNOWN, QUEUED, RUNNING -> false;
             default -> true;
         });
@@ -1053,7 +1115,7 @@ final class Workbench {
         inspector = InspectorStateWindow.open(root, state, data, shared);
         if (modern) {
             Controls.ActionBar bar = inspector.actionBar("commands");
-            var help = new StatusBar.Text("inspectorHint", () -> bar.selected().map(Command::label).orElse("No action"));
+            StatusBar.Text help = new StatusBar.Text("inspectorHint", () -> bar.selected().map(Command::label).orElse("No action"));
             inspector.statusBar(new StatusBar.Layout(List.of(help), List.of(new StatusBar.Action(FunctionKey.F9, contextAction))));
             bar.addSelectionListener(change -> root.invalidate());
         }

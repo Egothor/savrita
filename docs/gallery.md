@@ -6,6 +6,138 @@ Use **Dark** (Modern Dark), **Light** (Modern Light) or **Retro** to compare pal
 
 To reproduce the examples, [run the workbench](getting-started.md#explore-the-demonstration), open **Display → Widget gallery**, then use Tab, Space and Page Up or Page Down. Press Alt+Y and open **Appearance** to change the theme and glyph catalogue. See [control states](widgets/states.md) for before-and-after comparisons. Use the [widget reference](widgets/index.md) for the controls and configuration behind each example.
 
+## Documents
+
+Open **Display → Documents**. The editor marks the unsaved change and the log highlights a literal match. See the [editing and file guide](documents.md).
+
+=== "Modern Dark"
+
+    ![Editor selection and log search](assets/screens/documents/dark-selection.webp){ loading=lazy }
+
+    ![Following the log](assets/screens/documents/dark-follow.webp){ loading=lazy }
+
+    ![Open a file](assets/screens/documents/dark-open.webp){ loading=lazy }
+
+    ![Choose a destination](assets/screens/documents/dark-save-as.webp){ loading=lazy }
+
+    ![Overwrite confirmation](assets/screens/documents/dark-overwrite.webp){ loading=lazy }
+
+    ![Save, discard or cancel](assets/screens/documents/dark-dirty.webp){ loading=lazy }
+
+    ![Invalid filename](assets/screens/documents/dark-invalid.webp){ loading=lazy }
+
+    ![Document ruler with left, center and right tab stops](assets/screens/documents/dark-ruler.webp){ loading=lazy }
+
+=== "Modern Light"
+
+    ![Editor selection and log search](assets/screens/documents/light-selection.webp){ loading=lazy }
+
+    ![Following the log](assets/screens/documents/light-follow.webp){ loading=lazy }
+
+    ![Open a file](assets/screens/documents/light-open.webp){ loading=lazy }
+
+    ![Choose a destination](assets/screens/documents/light-save-as.webp){ loading=lazy }
+
+    ![Overwrite confirmation](assets/screens/documents/light-overwrite.webp){ loading=lazy }
+
+    ![Save, discard or cancel](assets/screens/documents/light-dirty.webp){ loading=lazy }
+
+    ![Invalid filename](assets/screens/documents/light-invalid.webp){ loading=lazy }
+
+    ![Document ruler with left, center and right tab stops](assets/screens/documents/light-ruler.webp){ loading=lazy }
+
+=== "Retro"
+
+    ![Editor selection and log search](assets/screens/documents/retro-selection.webp){ loading=lazy }
+
+    ![Following the log](assets/screens/documents/retro-follow.webp){ loading=lazy }
+
+    ![Open a file](assets/screens/documents/retro-open.webp){ loading=lazy }
+
+    ![Choose a destination](assets/screens/documents/retro-save-as.webp){ loading=lazy }
+
+    ![Overwrite confirmation](assets/screens/documents/retro-overwrite.webp){ loading=lazy }
+
+    ![Save, discard or cancel](assets/screens/documents/retro-dirty.webp){ loading=lazy }
+
+    ![Invalid filename](assets/screens/documents/retro-invalid.webp){ loading=lazy }
+
+    ![Document ruler with left, center and right tab stops](assets/screens/documents/retro-ruler.webp){ loading=lazy }
+
+=== "ASCII and mono"
+
+    ![Editor selection and log search](assets/screens/documents/ascii-selection.webp){ loading=lazy }
+
+    ![Following the log](assets/screens/documents/ascii-follow.webp){ loading=lazy }
+
+    ![Open a file](assets/screens/documents/ascii-open.webp){ loading=lazy }
+
+    ![Choose a destination](assets/screens/documents/ascii-save-as.webp){ loading=lazy }
+
+    ![Overwrite confirmation](assets/screens/documents/ascii-overwrite.webp){ loading=lazy }
+
+    ![Save, discard or cancel](assets/screens/documents/ascii-dirty.webp){ loading=lazy }
+
+    ![Invalid filename](assets/screens/documents/ascii-invalid.webp){ loading=lazy }
+
+    ![Document ruler with left, center and right tab stops](assets/screens/documents/ascii-ruler.webp){ loading=lazy }
+
+![Narrow document window](assets/screens/documents/dark-narrow.webp){ loading=lazy }
+
+## Rich text, preview and help
+
+Open **Display → Documents**. Press **F8** to preview the current source, or choose **Edit → Markdown preview**. Escape returns to the editor. Press **F1** for context help. Type **/** to search and **[** or **]** to revisit topics. The [standalone report example](rich-example.md) shows how the application supplies content and handles links.
+
+=== "Modern Dark"
+
+    ![Programmatic report with a focused link](assets/screens/documents/dark-rich.webp){ loading=lazy }
+
+    ![Markdown preview over the plain text source](assets/screens/documents/dark-preview.webp){ loading=lazy }
+
+    ![Contextual help for the editor](assets/screens/documents/dark-help.webp){ loading=lazy }
+
+    ![Help search results for report](assets/screens/documents/dark-results.webp){ loading=lazy }
+
+    ![Report log topic reached through a link](assets/screens/documents/dark-history.webp){ loading=lazy }
+
+=== "Modern Light"
+
+    ![Programmatic report with a focused link](assets/screens/documents/light-rich.webp){ loading=lazy }
+
+    ![Markdown preview over the plain text source](assets/screens/documents/light-preview.webp){ loading=lazy }
+
+    ![Contextual help for the editor](assets/screens/documents/light-help.webp){ loading=lazy }
+
+    ![Help search results for report](assets/screens/documents/light-results.webp){ loading=lazy }
+
+    ![Report log topic reached through a link](assets/screens/documents/light-history.webp){ loading=lazy }
+
+=== "Retro"
+
+    ![Programmatic report with a focused link](assets/screens/documents/retro-rich.webp){ loading=lazy }
+
+    ![Markdown preview over the plain text source](assets/screens/documents/retro-preview.webp){ loading=lazy }
+
+    ![Contextual help for the editor](assets/screens/documents/retro-help.webp){ loading=lazy }
+
+    ![Help search results for report](assets/screens/documents/retro-results.webp){ loading=lazy }
+
+    ![Report log topic reached through a link](assets/screens/documents/retro-history.webp){ loading=lazy }
+
+=== "ASCII and mono"
+
+    ![Programmatic report with a focused link](assets/screens/documents/ascii-rich.webp){ loading=lazy }
+
+    ![Markdown preview over the plain text source](assets/screens/documents/ascii-preview.webp){ loading=lazy }
+
+    ![Contextual help for the editor](assets/screens/documents/ascii-help.webp){ loading=lazy }
+
+    ![Help search results for report](assets/screens/documents/ascii-results.webp){ loading=lazy }
+
+    ![Report log topic reached through a link](assets/screens/documents/ascii-history.webp){ loading=lazy }
+
+![A narrow preview with wrapped text and a table](assets/screens/documents/dark-narrow-preview.webp){ loading=lazy }
+
 ## Workbench and windows
 
 Open the system heading with **Alt+Y**. Choose a theme in **Appearance** or open **Glyph set** within it to change the symbols independently. Next and Previous follow window creation order. Maximize and Restore act on the current window when available. Close and Exit request confirmation. A modal prevents interaction with underlying windows.
@@ -13,6 +145,10 @@ Open the system heading with **Alt+Y**. Choose a theme in **Appearance** or open
 === "System menu"
 
     ![System commands in the workbench](assets/screens/parts/system.webp){ loading=lazy }
+
+=== "System clipboard"
+
+    ![The enabled system clipboard command and its shortcut](assets/screens/parts/host-clipboard-dark.webp){ loading=lazy }
 
 === "Appearance"
 
@@ -221,6 +357,74 @@ The selected file is reported separately from the directory listing. Before conf
 === "ASCII"
 
     ![File selection and virtual lists in ASCII mode](assets/screens/ascii-76.webp){ loading=lazy }
+
+### Progressive directory listing
+
+The picker shows the number of discovered entries. The first report is selectable while the spinner runs. The completed listing places the folder first. Details shows typed sizes and UTC timestamps. The next view sorts the files by size. A narrow window keeps the name column.
+
+=== "Dark"
+
+    ![Loading with zero discoveries](assets/screens/directory/dark-loading.webp){ loading=lazy }
+
+    ![One report available during discovery](assets/screens/directory/dark-partial.webp){ loading=lazy }
+
+    ![Completed directory with three entries](assets/screens/directory/dark-ready.webp){ loading=lazy }
+
+    ![Narrow directory view](assets/screens/directory/dark-narrow.webp){ loading=lazy }
+
+    ![Files ordered by descending size](assets/screens/directory/dark-sorted.webp){ loading=lazy }
+
+    ![Sorting the captured records](assets/screens/directory/dark-sorting.webp){ loading=lazy }
+
+    ![Details with size and modification time](assets/screens/directory/dark-details.webp){ loading=lazy }
+
+=== "Light"
+
+    ![Loading with zero discoveries](assets/screens/directory/light-loading.webp){ loading=lazy }
+
+    ![One report available during discovery](assets/screens/directory/light-partial.webp){ loading=lazy }
+
+    ![Completed directory with three entries](assets/screens/directory/light-ready.webp){ loading=lazy }
+
+    ![Narrow directory view](assets/screens/directory/light-narrow.webp){ loading=lazy }
+
+    ![Files ordered by descending size](assets/screens/directory/light-sorted.webp){ loading=lazy }
+
+    ![Sorting the captured records](assets/screens/directory/light-sorting.webp){ loading=lazy }
+
+    ![Details with size and modification time](assets/screens/directory/light-details.webp){ loading=lazy }
+
+=== "Retro"
+
+    ![Loading with zero discoveries](assets/screens/directory/retro-loading.webp){ loading=lazy }
+
+    ![One report available during discovery](assets/screens/directory/retro-partial.webp){ loading=lazy }
+
+    ![Completed directory with three entries](assets/screens/directory/retro-ready.webp){ loading=lazy }
+
+    ![Narrow directory view](assets/screens/directory/retro-narrow.webp){ loading=lazy }
+
+    ![Files ordered by descending size](assets/screens/directory/retro-sorted.webp){ loading=lazy }
+
+    ![Sorting the captured records](assets/screens/directory/retro-sorting.webp){ loading=lazy }
+
+    ![Details with size and modification time](assets/screens/directory/retro-details.webp){ loading=lazy }
+
+=== "ASCII"
+
+    ![Loading with zero discoveries](assets/screens/directory/ascii-loading.webp){ loading=lazy }
+
+    ![One report available during discovery](assets/screens/directory/ascii-partial.webp){ loading=lazy }
+
+    ![Completed directory with three entries](assets/screens/directory/ascii-ready.webp){ loading=lazy }
+
+    ![Narrow directory view](assets/screens/directory/ascii-narrow.webp){ loading=lazy }
+
+    ![Files ordered by descending size](assets/screens/directory/ascii-sorted.webp){ loading=lazy }
+
+    ![Sorting the captured records](assets/screens/directory/ascii-sorting.webp){ loading=lazy }
+
+    ![Details with size and modification time](assets/screens/directory/ascii-details.webp){ loading=lazy }
 
 ## Paged records
 

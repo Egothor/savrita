@@ -57,19 +57,39 @@ final class ObserveTree {
 Registration does not replay the constructor request. Backspace, an eligible parent click and Enter on the settled parent row use the same parent load. A directory load reports REQUESTED. Current adoption reports RESOLVED or FAILED, followed by changed LISTING and HIGHLIGHT. A successful file callback reports SELECTED, even on repeated acceptance. A thrown callback reports ACCEPT_FAILED and propagates. Scope loss or disposal suppresses stale delivery. The viewport includes the local parent when present and excludes the header. The parent has a null highlight key and only navigates. A request that replaces a pending read can leave LISTING unchanged. Only opaque keys are included. Keep keys private and never infer paths from them.
 
 - `Observation.Subscription FilePicker.observe(Consumer<FilePicker.Change> listener)`
+- `Observation.Subscription FilePicker.observeListing(Consumer<FilePicker.ListingChange> listener)`
+- `Observation.Subscription FilePicker.observeViewport(Consumer<Observation.ListViewportChange> listener)`
+
+Both list and [progressive](widgets/file.md#progressive-listings) sources use these registrations. A progressive source reports `PROGRESS` when the owner admits new entries during discovery. The first batch can change `LOADING` to `PARTIAL`. Further arrivals can leave the status and highlighted key unchanged. Read the current retained count with `discovered()`. The viewport reports the count including the parent after layout. Several arrivals can share a single viewport change. Animation and passive queries are silent.
+
+The worker's `DirectorySource.enumerate` callback publishes entries to the picker. Application observers run on the owner thread. A change contains the original cause and the request generation. Close either subscription on that thread to stop future deliveries. Registration does not fetch entries or replay prior states. Membership is captured for each event. Nested mutations queue behind the current delivery and runtime listener failures are isolated. Detachment retires both channels.
+
+Replacing a pending request emits `SUPERSEDED` for the previous generation before `REQUESTED` for the new one. Explicit cancellation changes the pending status to `CANCELLED` and emits `LISTING`. A changed highlight follows the status notification. The private document chooser forwards picker milestones through [DocumentFiles.observePicker](listeners-documents.md). The activity indicator uses the existing animation schedule and produces no separate semantic event for each frame.
+
+The listing channel reports the effective count, filter presence, typed order and presentation. It shares the owner’s existing delivery and retirement rules. PAGE denotes adoption of a requested page. SORT and FILTER identify the requested change. PRESENTATION switches layouts. No callback contains a path, filter value or decoded row. Use the viewport channel for the exposed range.
 
 Payload components in declaration order
 
+- `FilePicker.ListingChange(FilePicker source, Observation.Target target, Kind kind, Listing before, Listing after, Cause cause)`
+- `FilePicker.Listing(long generation, Presentation presentation, Column column, boolean descending, boolean filtered, int found, int visible, int sorted, int pages, Status status)`
 - `FilePicker.Change(FilePicker source, Observation.Target target, Kind kind, State before, State after, Cause cause)`
 - `FilePicker.State(String directory, long generation, Status status, String highlighted, String committed, String committedDirectory)`
+- `Observation.ListViewportChange(Observation.Target target, Observation.ListViewport before, Observation.ListViewport after, Observation.Cause cause)`
+- `Observation.ListViewport(int first, int capacity, int count)`
 
 ```java
 import java.util.function.Consumer;
 import org.egothor.savrita.ui.*;
 
 final class ObserveFile {
-    static void observeFilePicker(FilePicker source, Consumer<FilePicker.Change> listener, Runnable operation) {
-        try (var subscription = source.observe(listener)) {
+    static void observeFilePicker(FilePicker source, Consumer<FilePicker.Change> listener,
+                                  java.util.function.IntConsumer progress, Runnable operation) {
+        try (var subscription = source.observe(listener);
+             var listing = source.observeListing(change -> {
+                 if (change.kind() == FilePicker.Kind.PROGRESS) {
+                     progress.accept(change.after().found());
+                 }
+             })) {
             operation.run();
         }
     }

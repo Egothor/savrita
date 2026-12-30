@@ -34,11 +34,16 @@
 
 package org.egothor.savrita.ui;
 
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.data.Source;
+import org.egothor.savrita.data.SpillableObjectStore;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Input;
@@ -107,13 +112,25 @@ public class FilePicker implements View {
          */
         FAILED,
         /**
-         * The service exceeded the listing bound. The oversized result is not adopted as a partial listing.
+         * Retained for compatibility with the earlier fixed-size listing policy.
          */
         TOO_MANY,
         /**
          * The read was cancelled. The cancelled read cannot supply a new selection.
          */
-        CANCELLED
+        CANCELLED,
+        /** The current generation has usable entries and is still enumerating. */
+        PARTIAL,
+        /** Enumeration exceeded the resource deadline. */
+        TIMEOUT,
+        /** The resource controller could not admit the request or its notification. */
+        BUSY,
+        /** The provider or directory is unavailable. */
+        UNAVAILABLE,
+        /** A captured directory is being filtered or sorted. */
+        SORTING,
+        /** Storage ran out. Known targets remain individually selectable. */
+        QUOTA
     }
 
     /**
@@ -152,7 +169,19 @@ public class FilePicker implements View {
          * The file callback threw and its exception propagated. The attempted selection did not complete
          * successfully.
          */
-        ACCEPT_FAILED
+        ACCEPT_FAILED,
+        /** A nonempty batch was adopted for the current generation. */
+        PROGRESS,
+        /** A pending directory was superseded by navigation or refresh. */
+        SUPERSEDED,
+        /** A new ordering was selected. */
+        SORT,
+        /** The filename filter changed. */
+        FILTER,
+        /** The list or detailed view changed. */
+        PRESENTATION,
+        /** The owner adopted a requested page. */
+        PAGE
     }
 
     /**
@@ -181,13 +210,183 @@ public class FilePicker implements View {
     public record Change(FilePicker source, Observation.Target target, Kind kind,
                          State before, State after, Cause cause) {}
 
+    /**
+     * Enumerates a single directory on the resource worker. Publish each
+     * discovered entry once on that worker before returning. Use unique,
+     * stable opaque keys and check cancellation between blocking operations.
+     */
+    @FunctionalInterface
+    public interface DirectorySource {
+        /**
+         * Supplies entries in discovery order. Returning normally completes
+         * the listing. The consumer is valid only for this invocation.
+         *
+         * @param directory current opaque directory identity
+         * @param context resource deadline and cancellation token
+         * @param publish bounded entry sink
+         * @throws Exception for provider failure
+         */
+        void enumerate(String directory, Source.Context context, Consumer<Entry> publish) throws Exception;
+    }
+
     private record Directory(String key, String caption) {}
+
+    /**
+     * One row with optional typed filesystem metadata.
+     *
+     * @param entry stable opaque entry
+     * @param size bytes for a file or null
+     * @param modified last modification instant or null
+     */
+    public record Metadata(Entry entry, Long size, Instant modified) {
+        /**
+         * Creates metadata without deriving directory sizes.
+         *
+         * @param entry stable opaque entry
+         * @param size bytes for a file or null for unknown or directory
+         * @param modified last modification instant or null for unknown
+         * @throws IllegalArgumentException for negative sizes or a directory size
+         */
+        public Metadata {
+            Objects.requireNonNull(entry);
+            if (size != null && (size < 0 || entry.directory())) {
+                throw new IllegalArgumentException("Invalid size");
+            }
+        }
+    }
+
+    /** Synchronous worker-side directory adapter with typed metadata. */
+    @FunctionalInterface
+    public interface MetadataSource {
+        /**
+         * Publishes each entry once with a unique, stable opaque key.
+         *
+         * @param directory current directory key
+         * @param context deadline and cancellation token
+         * @param publish worker-local sink, valid only during this call
+         * @throws Exception for provider failure
+         */
+        void enumerate(String directory, Source.Context context, Consumer<Metadata> publish) throws Exception;
+    }
+
+    /** The sort attribute. */
+    public enum Column {
+        /** Compare display names. */
+        NAME,
+        /** Compare byte counts. */
+        SIZE,
+        /** Compare instants. */
+        MODIFIED
+    }
+
+    /** The single-column or adaptive table presentation. */
+    public enum Presentation {
+        /** Show names in a single column. */
+        LIST,
+        /** Show a sortable table with space-dependent metadata columns. */
+        DETAILS
+    }
+
+    /**
+     * A finite listing policy. The temporary root is a caller-trusted local
+     * directory. Null selects the JVM temporary directory for spill-enabled
+     * policies. A zero disk quota selects RAM-only storage.
+     *
+     * @param temporaryDirectory trusted local parent or null
+     * @param limits shared capture, run and result budget
+     * @param deadline per enumeration, sort or page request, or null for the session read deadline
+     */
+    public record Options(Path temporaryDirectory, SpillableObjectStore.Limits limits, Duration deadline) {
+        /**
+         * Checks the supported provisional viewport and deadline bounds.
+         *
+         * @param temporaryDirectory temporary root or null
+         * @param limits storage limits with 1–256 resident records
+         * @param deadline positive duration up to one hour or null
+         * @throws IllegalArgumentException for invalid limits or deadline
+         */
+        public Options {
+            if (limits.residentRecords() < 1 || limits.residentRecords() > 256
+                    || deadline != null && (deadline.isNegative() || deadline.isZero()
+                    || deadline.compareTo(Duration.ofHours(1)) > 0)) {
+                throw new IllegalArgumentException("Invalid directory policy");
+            }
+        }
+
+        /**
+         * Uses a 256-record provisional window, 16 MiB storage RAM and 1 GiB disk.
+         *
+         * @return finite policy for ordinary directories
+         */
+        public static Options defaults() {
+            return new Options(null, new SpillableObjectStore.Limits(16 << 20, 2 << 20, 8, 256,
+                    65536, 4096, 1L << 30, 32, 16), null);
+        }
+
+        int residentRecords() {
+            return limits.residentRecords();
+        }
+    }
+
+    record Order(Column column, boolean descending, String filter) {}
+
+    /**
+     * Redacted directory view, independent of the selected target.
+     *
+     * @param generation current request
+     * @param presentation current layout
+     * @param column requested ordering
+     * @param descending descending order
+     * @param filtered whether a filename filter is set
+     * @param found discovered entry count
+     * @param visible current result count, excluding the parent
+     * @param sorted bounded progress counter
+     * @param pages requested storage pages
+     * @param status listing disposition
+     */
+    public record Listing(long generation, Presentation presentation, Column column, boolean descending,
+                          boolean filtered, int found, int visible, int sorted, int pages, Status status) {}
+
+    /**
+     * A bounded semantic transition, with no names or filter text.
+     *
+     * @param source owning picker
+     * @param target attachment or null
+     * @param kind operation
+     * @param before prior metadata
+     * @param after committed metadata
+     * @param cause origin of the operation
+     */
+    public record ListingChange(FilePicker source, Observation.Target target, Kind kind,
+                                Listing before, Listing after, Cause cause) {}
 
     final ControlEvents events = new ControlEvents();
     private Delivery.Signal<Change> changes;
     private final Resources.Read<String, List<Entry>> listing;
     private final Source<String, List<Entry>> source;
     private final Consumer<Entry> accept;
+    private final FileDirectory.Provider progressive;
+    private final Options options;
+    private final ArrayList<FileDirectory.Item> visible = new ArrayList<>();
+    private final ArrayList<FileDirectory.Item> provisional = new ArrayList<>();
+    private Resources.Read<Integer, FileDirectory.Page> paging;
+    private Delivery.Signal<ListingChange> details;
+    private Order order = new Order(Column.NAME, false, "");
+    private Presentation presentation = Presentation.LIST;
+    private int width;
+    private int offset;
+    private int total;
+    private int found;
+    private int sorted;
+    private int pageReads;
+    private int requested = -2;
+    private int pageRows;
+    private Status pageFailure;
+    private boolean sorting;
+    private Consumer<Entry> enterDirectory = entry -> {};
+    private final Spinner spinner = new Spinner("Loading", () -> loading() || requested != -2, "Ready");
+    private FileDirectory batch;
+    private Runnable redraw = () -> {};
     private final java.util.ArrayDeque<Directory> parents = new java.util.ArrayDeque<>();
     private Directory directory;
     private Status status = Status.IDLE;
@@ -227,13 +426,261 @@ public class FilePicker implements View {
      */
     public FilePicker(Resources resources, String root, String caption, Source<String, List<Entry>> source,
                       Consumer<Entry> accept) {
+        this(resources, root, caption, Objects.requireNonNull(source), null, Options.defaults(), accept);
+    }
+
+    /**
+     * Opens a streamed directory. The first 256 discoveries can appear while
+     * enumeration continues. Larger results spill and use indexed pages.
+     *
+     * @param resources session controller
+     * @param root opaque directory identity
+     * @param caption display name
+     * @param source synchronous worker-side enumeration
+     * @param accept owner-thread file callback
+     * @return picker with an initial read in progress
+     */
+    public static FilePicker progressive(Resources resources, String root, String caption,
+                                         DirectorySource source, Consumer<Entry> accept) {
+        Objects.requireNonNull(source);
+        return browse(resources, root, caption, (key, context, publish) ->
+                source.enumerate(key, context, entry -> publish.accept(new Metadata(entry, null, null))),
+                Options.defaults(), accept);
+    }
+
+    /**
+     * Opens a streamed directory with typed metadata and an explicit storage policy.
+     *
+     * @param resources session controller
+     * @param root opaque directory key
+     * @param caption display name
+     * @param source worker-side enumeration
+     * @param options finite capture and sorting policy
+     * @param accept owner-thread file callback
+     * @return picker with an initial read in progress
+     */
+    public static FilePicker browse(Resources resources, String root, String caption, MetadataSource source,
+                                    Options options, Consumer<Entry> accept) {
+        Objects.requireNonNull(source);
+        return new FilePicker(resources, root, caption, null, (key, context, publish) ->
+                source.enumerate(key, context, item -> publish.accept(new FileDirectory.Item(item, "", 0))),
+                options, accept);
+    }
+
+    static FilePicker documents(Resources resources, String root, FileDirectory.Provider source, Options options,
+                                Consumer<Entry> enter, Consumer<Entry> accept) {
+        var picker = new FilePicker(resources, root, "Documents", null, source, options, accept);
+        picker.enterDirectory = enter;
+        return picker;
+    }
+
+    private FilePicker(Resources resources, String root, String caption, Source<String, List<Entry>> source,
+                       FileDirectory.Provider progressive, Options options, Consumer<Entry> accept) {
         this.resources = resources;
-        this.source = Objects.requireNonNull(source);
+        this.source = source;
+        this.progressive = progressive;
+        this.options = Objects.requireNonNull(options);
         this.accept = Objects.requireNonNull(accept);
         directory = new Directory(Controls.caption(root), Controls.caption(caption));
         epoch = resources.epoch();
         listing = resources.resource();
         load(directory);
+    }
+
+    /**
+     * Returns the number of entries adopted for the current directory,
+     * excluding the synthetic parent. A pending listing has no known total.
+     *
+     * @return adopted entry count
+     */
+    public int discovered() {
+        return current() ? batch == null ? entries().size() : found : 0;
+    }
+
+    /**
+     * Returns the adopted bounded listing metadata without fetching a page.
+     *
+     * @return current counts and presentation
+     */
+    public Listing listing() {
+        boolean live = current();
+        return new Listing(listing.generation(), presentation, order.column(), order.descending(),
+                !order.filter().isEmpty(), discovered(), live ? size() : 0, live ? sorted : 0,
+                live ? pageReads : 0, live ? status : Status.IDLE);
+    }
+
+    /**
+     * Subscribes to listing, ordering, filtering, presentation and page transitions.
+     *
+     * @param listener owner-thread observer without replay
+     * @return scoped removal handle
+     * @throws IllegalStateException if closed or called off the owner thread
+     */
+    public Observation.Subscription observeListing(Consumer<ListingChange> listener) {
+        if (closed) {
+            throw new IllegalStateException("File picker closed");
+        }
+        if (details == null) {
+            details = events.signal();
+        }
+        return details.subscribe(listener);
+    }
+
+    private Listing priorListing() {
+        return details != null && details.active() ? listing() : null;
+    }
+
+    private void changed(Listing before, Kind kind) {
+        if (before != null && current()) {
+            Listing after = listing();
+            details.emit(new ListingChange(this, events.target(), kind, before, after, events.cause()),
+                    () -> current() && listing.generation() == after.generation());
+        }
+    }
+
+    /**
+     * Switches layout without reloading or changing selection.
+     *
+     * @param value list or details
+     */
+    public void presentation(Presentation value) {
+        Objects.requireNonNull(value);
+        changePresentation(value, Cause.PROGRAMMATIC);
+    }
+
+    private void changePresentation(Presentation value, Cause cause) {
+        if (current() && value != presentation) {
+            Cause prior = events.begin(cause);
+            try {
+                Listing before = priorListing();
+                presentation = value;
+                changed(before, Kind.PRESENTATION);
+                redraw.run();
+            } finally {
+                events.end(prior);
+            }
+        }
+    }
+
+    /**
+     * Sorts the captured directory, retaining directories before files.
+     *
+     * @param column typed sort attribute
+     * @param descending true for descending order
+     */
+    public void sort(Column column, boolean descending) {
+        reorder(new Order(Objects.requireNonNull(column), descending, order.filter()), Kind.SORT, Cause.PROGRAMMATIC);
+    }
+
+    /**
+     * Selects a literal, case-sensitive filename substring or a suffix
+     * beginning with an asterisk. Directories remain available.
+     *
+     * @param value empty to clear, otherwise up to 128 UTF-16 units
+     * @throws IllegalArgumentException for an overlong filter
+     */
+    public void filter(String value) {
+        if (value.length() > 128) {
+            throw new IllegalArgumentException("Filter too long");
+        }
+        reorder(new Order(order.column(), order.descending(), value), Kind.FILTER, Cause.PROGRAMMATIC);
+    }
+
+    boolean admissible() {
+        if (!current() || !loading() && !usable() && status != Status.EMPTY) {
+            return false;
+        }
+        var state = listing.snapshot().state();
+        return state == Resources.State.READY
+                || state == Resources.State.LOADING && loading();
+    }
+
+    boolean listed(String name) {
+        return usable() && visible.stream().anyMatch(item -> !item.entry().directory()
+                && item.entry().name().equals(name));
+    }
+
+    FileDirectory.Item known(String name) {
+        for (var item : visible) {
+            if (item.entry().name().equals(name)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    FileDirectory capture() {
+        return batch;
+    }
+
+    private boolean loading() {
+        return current() && (status == Status.LOADING || status == Status.PARTIAL || status == Status.SORTING);
+    }
+
+    private boolean usable() {
+        return status == Status.READY || status == Status.PARTIAL || status == Status.QUOTA
+                || status == Status.SORTING && !visible.isEmpty();
+    }
+
+    Spinner spinner() {
+        return spinner;
+    }
+
+    @Override public void attach(Invalidation changes) {
+        View.super.attach(changes);
+        spinner.attach(changes);
+        redraw = changes;
+        if (batch != null) {
+            batch.attach(changes);
+        }
+    }
+
+    /**
+     * Requests a new generation of the current directory. The old listing
+     * cannot supply a new selection while its replacement is pending.
+     */
+    public void refresh() {
+        if (current() && !resources.denied()) {
+            Cause prior = events.begin(Cause.PROGRAMMATIC);
+            try {
+                load(directory);
+                redraw.run();
+            } finally {
+                events.end(prior);
+            }
+        }
+    }
+
+    /**
+     * Cancels pending enumeration and disables its partial entries.
+     * An already settled listing is left intact.
+     */
+    public void cancel() {
+        if (requested != -2 && !loading()) {
+            cancelPage();
+            redraw.run();
+            return;
+        }
+        if (loading()) {
+            Cause prior = events.begin(Cause.PROGRAMMATIC);
+            try {
+                cancelPage();
+                listing.cancel();
+                if (batch != null && listing.snapshot().state() == Resources.State.READY) {
+                    State before = before();
+                    Listing previous = priorListing();
+                    batch.retire();
+                    status = Status.CANCELLED;
+                    transition(before, null);
+                    changed(previous, Kind.LISTING);
+                } else {
+                    adopt();
+                }
+                redraw.run();
+            } finally {
+                events.end(prior);
+            }
+        }
     }
 
     /**
@@ -280,12 +727,12 @@ public class FilePicker implements View {
         if (!current()) {
             return new State(null, listing.generation(), Status.IDLE, null, null, null);
         }
-        String highlight = status == Status.READY && index >= 0 ? entries().get(index).key() : null;
+        String highlight = usable() && index >= 0 && available(index) ? at(index).key() : null;
         return new State(directory.key(), listing.generation(), status, highlight, committed, committedDirectory);
     }
 
     private boolean current() {
-        return resources.epoch() == epoch && !closed;
+        return !closed && !resources.closed() && resources.epoch() == epoch && !resources.denied();
     }
 
     private State before() {
@@ -293,7 +740,7 @@ public class FilePicker implements View {
     }
 
     private void emit(Kind kind, State before, State after) {
-        boolean adoption = before.status() != after.status() && after.status() != Status.LOADING;
+        boolean adoption = kind == Kind.PROGRESS || before.status() != after.status() && after.status() != Status.LOADING;
         changes.emit(new Change(this, events.target(), kind, before, after, events.cause()),
                 () -> current() && (!adoption || listing.generation() == after.generation()));
     }
@@ -316,16 +763,132 @@ public class FilePicker implements View {
 
     private void load(Directory next) {
         State before = before();
-        listing.load(next.key(), source);
+        Listing prior = priorListing();
+        if (loading() && before != null) {
+            emit(Kind.SUPERSEDED, before, before);
+        }
+        if (batch != null) {
+            batch.retire();
+            batch = null;
+        }
+        cancelPage();
+        visible.clear();
+        provisional.clear();
+        pageFailure = null;
+        offset = total = found = sorted = pageReads = 0;
+        sorting = false;
         directory = next;
         index = first();
         top = 0;
         status = Status.LOADING;
+        if (progressive == null) {
+            listing.load(next.key(), source);
+        } else {
+            startCapture(progressive);
+        }
         transition(before, Kind.REQUESTED);
+        changed(prior, Kind.REQUESTED);
+    }
+
+    private void startCapture(FileDirectory.Provider source) {
+        FileDirectory capture = new FileDirectory(resources, options, redraw, request(false));
+        batch = capture;
+        String key = directory.key();
+        start((ignored, context) -> capture.capture(source, key, context));
+    }
+
+    private void start(Source<String, List<Entry>> task) {
+        // A distinct query clears any retained legacy list before capture.
+        String query = listing.generation() % 2 == 0 ? "" : "\u0001";
+        load(listing, query, task);
+    }
+
+    private <Q, T> void load(Resources.Read<Q, T> read, Q query, Source<Q, T> task) {
+        if (options.deadline() == null) {
+            read.load(query, task);
+        } else {
+            read.load(query, task, options.deadline());
+        }
+    }
+
+    private FileDirectory.Request request(boolean keep) {
+        String key = keep && index >= 0 && available(index) ? at(index).key() : null;
+        int anchor = top + first();
+        String firstKey = keep && anchor >= 0 && available(anchor) ? at(anchor).key() : null;
+        return new FileDirectory.Request(order, key, firstKey, Math.max(0, index - anchor), rows);
+    }
+
+    private void reorder(Order next, Kind kind, Cause cause) {
+        if (!current() || next.equals(order)) {
+            return;
+        }
+        Cause prior = events.begin(cause);
+        try {
+            Listing previous = priorListing();
+            State before = before();
+            order = next;
+            cancelPage();
+            if (batch == null && status == Status.READY) {
+                captureList(entries());
+                status = Status.LOADING;
+            } else if (batch != null) {
+                batch.request(request(true));
+                if (batch.complete() || status == Status.QUOTA) {
+                    if (loading() && before != null) {
+                        emit(Kind.SUPERSEDED, before, before);
+                    }
+                    sortCaptured();
+                } else if (status == Status.PARTIAL) {
+                    preview();
+                }
+            }
+            transition(before, kind);
+            changed(previous, kind);
+            redraw.run();
+        } finally {
+            events.end(prior);
+        }
+    }
+
+    private void captureList(List<Entry> data) {
+        startCapture((key, context, publish) -> {
+            for (Entry entry : data) {
+                publish.accept(new FileDirectory.Item(new Metadata(entry, null, null), "", 0));
+            }
+        });
+    }
+
+    private void sortCaptured() {
+        var capture = batch;
+        pageFailure = null;
+        sorting = true;
+        sorted = 0;
+        status = Status.SORTING;
+        start((key, context) -> capture.arrange(context));
     }
 
     private Status status(Resources.Snapshot<List<Entry>> snapshot) {
-        if (snapshot.stale()) {
+        if (pageFailure != null) {
+            return pageFailure;
+        }
+        if (batch != null) {
+            if (status == Status.CANCELLED) {
+                return Status.CANCELLED;
+            }
+            return switch (snapshot.state()) {
+                case LOADING -> sorting ? Status.SORTING : found == 0 ? Status.LOADING : Status.PARTIAL;
+                case READY -> batch.exhausted() ? Status.QUOTA : total == 0 ? Status.EMPTY : Status.READY;
+                case FAILED -> switch (snapshot.problem()) {
+                    case TIMEOUT -> Status.TIMEOUT;
+                    case BUSY -> Status.BUSY;
+                    case UNAVAILABLE -> Status.UNAVAILABLE;
+                    default -> Status.FAILED;
+                };
+                case CANCELLED -> Status.CANCELLED;
+                case IDLE -> Status.IDLE;
+            };
+        }
+        if (snapshot.stale() && snapshot.state() != Resources.State.LOADING) {
             return Status.STALE;
         }
         return switch (snapshot.state()) {
@@ -333,40 +896,200 @@ public class FilePicker implements View {
             case FAILED -> Status.FAILED;
             case CANCELLED -> Status.CANCELLED;
             case IDLE -> Status.IDLE;
-            case READY -> snapshot.value().size() > 256 ? Status.TOO_MANY
-                    : snapshot.value().isEmpty() ? Status.EMPTY : Status.READY;
+            case READY -> snapshot.value().isEmpty() ? Status.EMPTY : Status.READY;
         };
     }
 
     private void adopt() {
         Resources.Snapshot<List<Entry>> snapshot = listing.snapshot();
+        if (batch == null && snapshot.state() == Resources.State.READY
+                && (snapshot.value().size() > options.residentRecords() || !order.filter().isEmpty()
+                    || order.column() != Column.NAME || order.descending())) {
+            captureList(snapshot.value());
+            return;
+        }
+        State priorState = before();
+        Listing priorDetails = priorListing();
+        if (batch != null && loading() && (snapshot.state() == Resources.State.LOADING
+                || snapshot.state() == Resources.State.READY)) {
+            progress(batch.progress());
+            priorState = before();
+            priorDetails = priorListing();
+            if (snapshot.state() == Resources.State.READY) {
+                cancelPage();
+                if (!batch.matchesOrder()) {
+                    sortCaptured();
+                    return;
+                }
+                if (!batch.matchesRequest()) {
+                    var capture = batch;
+                    start((key, context) -> capture.relocate(context));
+                    return;
+                }
+                install(batch.result());
+            }
+        }
         Status next = status(snapshot);
         if (next != status) {
-            State before = before();
+            State before = priorState;
+            Listing previous = priorDetails;
             status = next;
-            index = next == Status.READY ? 0 : first();
+            if (batch == null) {
+                index = next == Status.READY ? 0 : first();
+            } else if (!loading() && next != Status.READY && next != Status.EMPTY && next != Status.QUOTA) {
+                batch.retire();
+            }
             Kind milestone = switch (next) {
                 case READY, EMPTY -> Kind.RESOLVED;
-                case FAILED, TOO_MANY -> Kind.FAILED;
+                case QUOTA, FAILED, TOO_MANY, TIMEOUT, BUSY, UNAVAILABLE -> Kind.FAILED;
                 case STALE -> snapshot.state() == Resources.State.FAILED ? Kind.FAILED : null;
                 default -> null;
             };
             transition(before, milestone);
+            changed(previous, milestone == null ? Kind.LISTING : milestone);
+        }
+        adoptPage();
+    }
+
+    private void progress(FileDirectory.Progress progress) {
+        if (found == progress.found() && sorted == progress.sorted() && sorting == progress.sorting()) {
+            return;
+        }
+        State before = before();
+        Listing previous = priorListing();
+        found = progress.found();
+        sorted = progress.sorted();
+        if (!progress.prefix().isEmpty()) {
+            provisional.addAll(progress.prefix());
+            preview();
+        }
+        if (order.filter().isEmpty() && !progress.sorting()) {
+            total = found;
+        }
+        if (found > 0 && !sorting && status == Status.LOADING) {
+            status = Status.PARTIAL;
+        }
+        sorting = progress.sorting();
+        transition(before, Kind.PROGRESS);
+        changed(previous, Kind.PROGRESS);
+    }
+
+    private void preview() {
+        String key = index >= 0 && available(index) ? at(index).key() : null;
+        visible.clear();
+        offset = 0;
+        index = first();
+        for (var item : provisional) {
+            if (FileDirectory.matches(item, order)) {
+                if (item.entry().key().equals(key)) {
+                    index = visible.size();
+                }
+                visible.add(item);
+            }
+        }
+        total = visible.size();
+        if (index < 0 && total > 0) {
+            index = 0;
         }
     }
 
-    // The local parent occupies index -1. Source indices and opaque keys never shift.
+    private void install(FileDirectory.Page page) {
+        visible.clear();
+        visible.addAll(page.items());
+        offset = page.start();
+        total = page.count();
+        pageReads = batch.pages();
+        index = total == 0 ? first() : page.selected();
+        top = page.top();
+        sorting = false;
+    }
+
+    private void cancelPage() {
+        if (paging != null) {
+            paging.cancel();
+        }
+        requested = -2;
+    }
+
+    private void page(int next, int firstRow) {
+        if (paging == null) {
+            try {
+                paging = resources.resource();
+            } catch (IllegalStateException busy) {
+                pageFailure = Status.BUSY;
+                redraw.run();
+                return;
+            }
+        }
+        requested = next;
+        pageRows = rows;
+        var capture = batch;
+        int height = rows;
+        load(paging, next, (key, context) -> capture.fetch(key, firstRow, height, context));
+        redraw.run();
+    }
+
+    private void adoptPage() {
+        if (requested == -2) {
+            return;
+        }
+        var snapshot = paging.snapshot();
+        if (snapshot.state() == Resources.State.LOADING) {
+            return;
+        }
+        State before = before();
+        Listing previous = priorListing();
+        requested = -2;
+        if (snapshot.state() == Resources.State.READY) {
+            install(snapshot.value());
+            if (status == Status.PARTIAL) {
+                total = found;
+                batch.request(request(true));
+            }
+            transition(before, Kind.PAGE);
+            changed(previous, Kind.PAGE);
+        } else {
+            pageFailure = snapshot.problem() == Resources.Problem.TIMEOUT ? Status.TIMEOUT
+                    : snapshot.problem() == Resources.Problem.BUSY ? Status.BUSY : Status.UNAVAILABLE;
+            status = pageFailure;
+            transition(before, Kind.FAILED);
+            changed(previous, Kind.FAILED);
+        }
+    }
+
     private int first() {
         return parents.isEmpty() ? 0 : -1;
     }
 
     private int count() {
-        return entries().size() - first();
+        return size() - first();
+    }
+
+    private int size() {
+        return batch == null ? entries().size() : total;
+    }
+
+    private boolean pageable() {
+        return batch != null && (status == Status.READY || status == Status.PARTIAL
+                && order.filter().isEmpty() && !batch.complete());
+    }
+
+    long inflatedBlocks() {
+        return batch == null ? 0 : batch.reads();
+    }
+
+    private boolean available(int position) {
+        return batch == null ? position < entries().size()
+                : position >= offset && position - offset < visible.size();
+    }
+
+    private Entry at(int position) {
+        return batch == null ? entries().get(position) : visible.get(position - offset).entry();
     }
 
     private List<Entry> entries() {
         List<Entry> data = listing.snapshot().value();
-        return data == null || data.size() > 256 ? List.of() : data;
+        return data == null ? List.of() : data;
     }
 
     /**
@@ -375,8 +1098,15 @@ public class FilePicker implements View {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(Rect box) {
-        rows = Math.max(0, box.height() - 1);
+        width = box.width();
+        rows = Math.min(192, Math.max(0, box.height() - headerRows()));
         if (!current()) {
+            if (batch != null) {
+                batch.retire();
+            }
+            visible.clear();
+            provisional.clear();
+            cancelPage();
             parents.clear();
             directory = null;
             committed = null;
@@ -386,7 +1116,7 @@ public class FilePicker implements View {
             top = 0;
             return;
         }
-        if (status != status(listing.snapshot())) {
+        if (loading() || requested != -2 || status != status(listing.snapshot())) {
             var prior = events.begin(Cause.BINDING);
             try {
                 adopt();
@@ -397,6 +1127,12 @@ public class FilePicker implements View {
         // The clipped allocation may contain only the directory header.
         int position = index - first();
         top = rows == 0 ? position : Math.clamp(top, Math.max(0, position - rows + 1), position);
+        int start = Math.max(0, top + first());
+        int end = Math.min(size(), top + first() + rows);
+        if (pageable() && end > start && index >= 0
+                && (!available(start) || !available(end - 1)) && (requested == -2 || pageRows != rows)) {
+            page(requested == -2 ? index : requested, start);
+        }
         if (events.observingViewport() && current()) {
             long generation = listing.generation();
             events.viewport(top, rows, count(), () -> current() && generation == listing.generation());
@@ -413,35 +1149,99 @@ public class FilePicker implements View {
             canvas.text(0, canvas.legacy() ? "  IDLE" : "- IDLE");
             return;
         }
-        List<Entry> entries = entries();
+        int count = discovered();
         String label = switch (status) {
-            case READY, EMPTY -> entries.size() + " entries";
-            case TOO_MANY -> "Too many entries";
+            case READY, EMPTY -> count + " entries";
+            case TOO_MANY -> progressive == null ? "Too many entries" : count + " entries (limit)";
+            case LOADING, PARTIAL -> count + " entries ~";
+            case SORTING -> count + " entries sorting";
+            case QUOTA -> count + " entries incomplete (quota)";
+            case FAILED, TIMEOUT, BUSY, UNAVAILABLE, CANCELLED -> progressive == null
+                    ? status.name() : count + " entries " + status.name();
             default -> status.name();
         };
-        if (canvas.legacy()) {
-            canvas.text(0, (directory == null ? "" : directory.key()) + "  " + label);
-        } else {
-            header(canvas, label);
+        if (status == Status.READY && !order.filter().isEmpty()) {
+            label = size() + " of " + count + " entries";
         }
-        for (int i = 0; i < rows && top + i < entries.size() - first(); i++) {
-            if (!canvas.visible(i + 1, 0, canvas.box().width())) {
+        String activity = loading() || requested != -2 ? spinner.glyph(canvas) + " " : "";
+        if (canvas.legacy()) {
+            canvas.text(0, activity + (directory == null ? "" : directory.key()) + "  " + label);
+        } else {
+            header(canvas, activity, label);
+        }
+        if (headerRows() == 2) {
+            headings(canvas);
+        }
+        for (int i = 0; i < rows && top + i < count(); i++) {
+            int lineNumber = i + headerRows();
+            if (!canvas.visible(lineNumber, 0, canvas.box().width())) {
                 continue;
             }
             int sourceIndex = top + i + first();
-            boolean active = sourceIndex == index;
+            boolean active = sourceIndex == index && (sourceIndex < 0 || usable());
             if (sourceIndex < 0) {
-                parentRow(canvas, i + 1, active);
+                parentRow(canvas, lineNumber, active);
                 continue;
             }
-            Entry entry = entries.get(sourceIndex);
+            if (!available(sourceIndex)) {
+                continue;
+            }
+            Entry entry = at(sourceIndex);
             if (canvas.legacy()) {
-                View.Canvas line = canvas.strip(i + 1, 0, canvas.box().width(), "record", active ? "focus" : "");
-                line.text(0, (active ? ">" : " ") + (entry.directory() ? "/ " : "  ") + entry.name());
+                View.Canvas line = canvas.strip(lineNumber, 0, canvas.box().width(), "record", active ? "focus" : "");
+                line.text(0, (!usable() ? "-" : active ? ">" : " ") + (entry.directory() ? "/ " : "  ") + displayName(entry));
             } else {
-                entry(canvas, i + 1, entry, active);
+                entry(canvas, lineNumber, entry, active, sourceIndex);
             }
         }
+    }
+
+    private int headerRows() {
+        return presentation == Presentation.DETAILS ? 2 : 1;
+    }
+
+    private int sizeColumn() {
+        return width >= 64 ? 20 : width >= 32 ? 12 : 0;
+    }
+
+    private int dateColumn() {
+        return width >= 55 ? 21 : 0;
+    }
+
+    private int nameColumn() {
+        return width - sizeColumn() - dateColumn();
+    }
+
+    private Columns columns() {
+        return new Columns(3).header(0, "Name").header(1, "Size").header(2, "Last Modified")
+                .right(1, true).sort(order.column().ordinal(),
+                    order.descending() ? Columns.Direction.DESCENDING : Columns.Direction.ASCENDING);
+    }
+
+    private void headings(Canvas canvas) {
+        var line = canvas.strip(1, 0, width, "header", "");
+        var columns = columns();
+        columns.draw(line, 0, nameColumn(), 0, columns.caption(0), true);
+        columns.draw(line, nameColumn(), sizeColumn(), 1, columns.caption(1), true);
+        columns.draw(line, width - dateColumn() + 1, dateColumn() - 1, 2, columns.caption(2), true);
+    }
+
+    private void metadata(Canvas line, int index) {
+        Metadata item = batch == null ? null : visible.get(index - offset).metadata();
+        var columns = columns();
+        String size = item == null || item.size() == null ? "?" : Long.toString(item.size());
+        String modified = item == null || item.modified() == null ? "?"
+                : java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+                        .withZone(java.time.ZoneOffset.UTC).format(item.modified());
+        if (size.length() > sizeColumn()) {
+            size = line.ascii() ? "..." : "…";
+        }
+        columns.draw(line, nameColumn(), sizeColumn(), 1, size, false);
+        columns.draw(line, width - dateColumn() + 1, dateColumn() - 1, 2, modified, false);
+    }
+
+    private static String displayName(Entry item) {
+        return item.name().replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r");
     }
 
     private void parentRow(Canvas canvas, int row, boolean active) {
@@ -453,9 +1253,9 @@ public class FilePicker implements View {
         line.text(0, mark + " " + canvas.glyph(Role.PARENT) + " ..  Backspace up");
     }
 
-    private void header(Canvas canvas, String label) {
+    private void header(Canvas canvas, String activity, String label) {
         boolean disabled = canvas.disabled() || status == Status.IDLE;
-        StringBuilder text = new StringBuilder(disabled ? "- " : "");
+        StringBuilder text = new StringBuilder(disabled ? "- " : activity);
         text.append(directory.caption()).append("  ").append(status == Status.EMPTY ? "Empty" : label);
         if (!parents.isEmpty()) {
             text.append("  ");
@@ -467,8 +1267,8 @@ public class FilePicker implements View {
         canvas.strip(0, 0, canvas.box().width(), "header", disabled ? "disabled" : "").text(0, text.toString());
     }
 
-    private void entry(Canvas canvas, int row, Entry item, boolean active) {
-        boolean disabled = canvas.disabled() || status != Status.READY;
+    private void entry(Canvas canvas, int row, Entry item, boolean active, int sourceIndex) {
+        boolean disabled = canvas.disabled() || !usable();
         boolean selected = !item.directory() && item.key().equals(committed) && directory.key().equals(committedDirectory);
         boolean focused = active && canvas.focused();
         String state = disabled ? "disabled" : selected ? focused ? "focus selected" : "selected" : focused ? "focus" : "";
@@ -480,7 +1280,13 @@ public class FilePicker implements View {
         String mark = disabled ? "-" : focused ? canvas.glyph(Role.FOCUS) : " ";
         String selection = selected ? canvas.glyph(Role.COMMITTED) : active ? canvas.glyph(Role.PREVIEW) : " ";
         String type = canvas.glyph(item.directory() ? Role.DIRECTORY : Role.FILE);
-        line.text(0, mark + selection + " " + type + " " + item.name());
+        String text = mark + selection + " " + type + " " + displayName(item);
+        if (presentation == Presentation.DETAILS) {
+            line.text(0, 0, nameColumn(), text);
+            metadata(line, sourceIndex);
+        } else {
+            line.text(0, text);
+        }
     }
 
     /**
@@ -497,15 +1303,21 @@ public class FilePicker implements View {
         Delivery owner = events.delivery();
         var prior = events.begin(Cause.KEYBOARD);
         try {
+            if (input.key() == Key.ENTER && requested != -2) {
+                return false;
+            }
             adopt();
+            if (input.key() == Key.TEXT && shortcut(input.text())) {
+                return true;
+            }
             if (!parents.isEmpty() && (input.key() == Key.BACKSPACE
                     || input.key() == Key.ENTER && index < 0 && status != Status.LOADING)) {
                 return ascend();
             }
-            if (status != Status.READY) {
+            if (!usable() || !admissible()) {
                 return false;
             }
-            int size = entries().size();
+            int size = size();
             int next = switch (input.key()) {
                 case UP -> Math.max(first(), index - 1);
                 case DOWN -> Math.min(size - 1, index + 1);
@@ -516,13 +1328,44 @@ public class FilePicker implements View {
                 default -> -2;
             };
             if (next >= first()) {
+                if (next >= 0 && !available(next)) {
+                    if (pageable()) {
+                        page(next, Math.max(0, next - rows + 1));
+                        return true;
+                    }
+                    return false;
+                }
+                cancelPage();
+                top = Math.min(top, Math.max(0, count() - rows));
                 highlight(next);
                 return true;
             }
-            return input.key() == Key.ENTER && activate();
+            return input.key() == Key.ENTER && index >= 0 && available(index) && activate();
         } finally {
             owner.end(prior);
         }
+    }
+
+    private boolean shortcut(String text) {
+        if (text.equals("d")) {
+            changePresentation(presentation == Presentation.LIST ? Presentation.DETAILS : Presentation.LIST, Cause.KEYBOARD);
+            return true;
+        }
+        Column column = switch (text) {
+            case "n" -> Column.NAME;
+            case "s" -> Column.SIZE;
+            case "m" -> Column.MODIFIED;
+            default -> null;
+        };
+        if (column == null) {
+            return false;
+        }
+        toggle(column, Cause.KEYBOARD);
+        return true;
+    }
+
+    private void toggle(Column column, Cause cause) {
+        reorder(new Order(column, order.column() == column && !order.descending(), order.filter()), Kind.SORT, cause);
     }
 
     private boolean ascend() {
@@ -534,16 +1377,23 @@ public class FilePicker implements View {
         if (index != next) {
             State before = before();
             index = next;
+            if (batch != null && loading()) {
+                batch.request(request(true));
+            }
             transition(before, null);
         }
     }
 
     private boolean activate() {
-        Entry item = entries().get(index);
+        if (batch != null && loading()) {
+            batch.request(request(true));
+        }
+        Entry item = at(index);
         if (item.directory()) {
             if (parents.size() >= 16) {
                 return false;
             }
+            enterDirectory.accept(item);
             parents.addLast(directory);
             load(new Directory(item.key(), item.name()));
             return true;
@@ -577,24 +1427,46 @@ public class FilePicker implements View {
      * @return true if the entry was activated
      */
     @Override public boolean hit(int row, int column) {
-        if (!current() || resources.denied() || row < 1 || row > rows || row > count() - top) {
+        if (current() && row == 1 && headerRows() == 2 && column >= 0 && column < width) {
+            toggle(column < nameColumn() ? Column.NAME : column < width - dateColumn()
+                    ? Column.SIZE : Column.MODIFIED, Cause.POINTER);
+            return true;
+        }
+        if (!current() || resources.denied() || row < headerRows() || row >= rows + headerRows() || row - headerRows() >= count() - top) {
             return false;
         }
         // A successful acceptance can dismiss this dialog and detach the picker.
         Delivery owner = events.delivery();
         var prior = events.begin(Cause.POINTER);
         try {
+            int target = top + row - headerRows() + first();
+            if (target >= 0 && !available(target)) {
+                return false;
+            }
+            Entry clicked = target < 0 ? null : at(target);
             adopt();
-            int target = top + row - 1 + first();
             if (target < 0) {
                 highlight(target);
                 return ascend();
             }
-            if (target >= 0 && status != Status.READY) {
+            if (!usable() || !admissible()) {
                 return false;
             }
-            highlight(target);
-            return handle(new Input(Key.ENTER));
+            int position = target;
+            if (!available(position) || !at(position).equals(clicked)) {
+                position = -1;
+                for (int i = 0; i < visible.size(); i++) {
+                    if (visible.get(i).entry().equals(clicked)) {
+                        position = offset + i;
+                        break;
+                    }
+                }
+            }
+            if (position < 0) {
+                return false;
+            }
+            highlight(position);
+            return activate();
         } finally {
             owner.end(prior);
         }
@@ -607,6 +1479,16 @@ public class FilePicker implements View {
     @Override public void close() {
         listing.dispose();
         closed = true;
+        if (batch != null) {
+            batch.retire();
+        }
+        visible.clear();
+        provisional.clear();
+        if (paging != null) {
+            paging.dispose();
+        }
+        spinner.close();
+        redraw = () -> {};
         parents.clear();
         directory = null;
         committed = null;

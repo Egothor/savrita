@@ -77,6 +77,10 @@ final class Delivery {
         }
     }
 
+    boolean observing() {
+        return delivering;
+    }
+
     Cause cause() {
         return delivering && nesting == 0 ? Cause.PROGRAMMATIC : cause;
     }
@@ -188,7 +192,7 @@ final class Delivery {
             }
             if (entry == null) {
                 entry = new Registration<>(listener);
-                var copy = new java.util.ArrayList<>(listeners);
+                List<Registration<T>> copy = new java.util.ArrayList<>(listeners);
                 copy.add(entry);
                 listeners = List.copyOf(copy);
             }
@@ -196,7 +200,7 @@ final class Delivery {
             return () -> {
                 delivery.check();
                 if (listeners.stream().anyMatch(current -> current == registered)) {
-                    var copy = new java.util.ArrayList<>(listeners);
+                    List<Registration<T>> copy = new java.util.ArrayList<>(listeners);
                     copy.remove(registered);
                     listeners = List.copyOf(copy);
                 }

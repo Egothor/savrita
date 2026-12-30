@@ -1,5 +1,7 @@
 # Listeners and capabilities
 
+[Document listeners](listeners-documents.md) cover navigation, editing, search, clipboard and persistence.
+
 Subscribe to a specific control or root when another part of the application needs to react to a change. For example, update a status hint as a menu highlight moves. Keep the operation itself in the command. The [workbench](examples.md#modern-workbench-interaction) uses this pattern for help, dependent fields and guarded actions.
 
 ## What changed?
@@ -110,7 +112,7 @@ Each row names the registration or the upstream model to observe. The [signature
 | 22 | [Form/InputForm/Draft/generated forms](forms.md) | `FormChanges.observeForm` | DIRTY and DIAGNOSTICS changes, then actual validation, acceptance, submission, application, failure or cancellation milestones. Errors identify fields. Local success does not establish persistence. |
 | 23 | [TextTable](widgets/table.md) | `TextTable.observe` | Active cell, rectangle selection, edit start, commit or cancellation, insertion, columns and viewport. Stable row identity and bounded endpoints. |
 | 24 | [Local Tree](widgets/tree.md) | `Tree.observe` | Local selection, expansion, collapse and viewport. Selection identifies the active node. |
-| 25 | [FilePicker](widgets/file.md) | `FilePicker.observe` | Directory request, resolution or failure, listing, highlight, selection and acceptance failure. Observe the accepted generation. |
+| 25 | [FilePicker](widgets/file.md) | `FilePicker.observe`, `FilePicker.observeViewport`, `FilePicker.observeListing` | Directory request, discovery, sorting, filtering, presentation, page adoption, resolution or failure, highlight and selection. Observe the accepted generation. |
 | 26 | [File selection status](widgets/selection.md) | `FilePicker.observe` | Passive status follows the accepted name within its scope. Moving the highlight leaves it unchanged. |
 | 27 | [VirtualList](widgets/virtual-list.md) | `Virtual.observe`, `Virtual.Selection.observe` | Active entry, selection, viewport, page, query, scope, refresh and retry. Shared selection uses a stable key. Page state includes generation and position. |
 | 28 | [VirtualTable](widgets/virtual-table.md) | `Virtual.observe`, `Virtual.Selection.observe` | Shared paging and selection plus column metadata. Indexed seeks report requests and outcomes. Rows are read-only. |
@@ -225,3 +227,5 @@ The chapters use simple names from `org.egothor.savrita.ui` and `java.util.funct
 ## Component matrix
 
 [Find a widget, its state diagrams and its observation boundary](listeners-matrix.md#component-matrix).
+
+For rich documents, Markdown adoption and contextual help see [rich text and help listeners](listeners-rich.md).

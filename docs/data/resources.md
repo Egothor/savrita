@@ -63,6 +63,12 @@ Reads, pages and mutations share dispatch and queue capacity. Deadlines start at
 
 On the owner thread, `metrics()` reports active work, pending requests, live deadlines, posted callbacks, guards and cumulative terminal transitions. Compare `active()` with `timers()` when investigating abandoned work. A finished request can still be active while it has no live deadline. After close, `metrics()` returns the final accounting snapshot.
 
+### Directory storage lifetime
+
+`Read.load(query, source, Duration)` selects a positive deadline of at most one hour for that request. The session defaults still apply to ordinary reads. `Resources.releaseOnRetirement(Runnable)` reserves an owner handle for a worker cleanup. Closing that handle, retiring its scope or closing the session submits the operation once. At most eight reservations, including unfinished cleanups, share one serial drain on the existing worker executor. Exhaustion returns null. A release must be independent of UI state. Closing a handle does not wait for storage operations.
+
+Directory retirement invalidates the listing immediately. The cleanup worker waits for active capture, sorting or page work to leave the storage critical section before closing the store. A timeout or cancellation can therefore leave storage charged until the worker finishes. The [store's reference queue](../spill-store.md#abandoned-ownership) handles abandoned owners during later storage work. It uses no additional session worker or cleanup reservation.
+
 ## Change authorization scope
 
 Call `scope(newIdentity)` on the owner thread when the authorization identity changes. A different identity clears reads, page demand and selections, abandons outstanding work for the old scope and discards queued updates. The controller increments `epoch()` so views can recognize invalidated state. Passing the same identity has no effect.

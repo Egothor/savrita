@@ -1,5 +1,7 @@
 # Windows and modal dialogs
 
+Use `Window.onDismiss(Runnable)` to defer user dismissal until the application decides whether to [save or discard a document](../document-files.md). Call `window.close()` after the decision. Direct closure bypasses this callback.
+
 Use a modeless window for an inspector that operators can revisit while browsing. Use a modal dialog when they must decide whether to proceed. Both belong to the same `Root` and share the terminal, theme and session thread. Each has an independent view tree and local focus.
 
 ![Handover form with its confirmation dialog](../assets/screens/handover.webp)

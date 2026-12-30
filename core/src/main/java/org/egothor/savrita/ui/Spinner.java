@@ -180,6 +180,16 @@ public class Spinner extends AnimatedView {
             canvas.text(0, ready);
             return;
         }
+        String glyph = glyph(canvas);
+        if (canvas.legacy()) {
+            canvas.text(0, glyph + " " + label);
+        } else {
+            canvas.display(0, 0, 1, "bar").text(0, glyph);
+            canvas.text(0, 2, label);
+        }
+    }
+
+    String glyph(Canvas canvas) {
         String glyph;
         if (canvas.asciiGlyphs() || canvas.basicGlyphs() || style == Style.LINE
                 || canvas.legacy() && style == Style.BLOCKS) {
@@ -194,11 +204,6 @@ public class Spinner extends AnimatedView {
         } else {
             glyph = frames.get(phase % frames.size());
         }
-        if (canvas.legacy()) {
-            canvas.text(0, glyph + " " + label);
-        } else {
-            canvas.display(0, 0, 1, "bar").text(0, glyph);
-            canvas.text(0, 2, label);
-        }
+        return glyph;
     }
 }

@@ -38,9 +38,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import org.egothor.savrita.terminal.FunctionKey;
-import java.util.concurrent.CompletableFuture;
 import org.egothor.savrita.data.Resources;
-import org.egothor.savrita.data.Source;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.ui.Button;
 import org.egothor.savrita.ui.CheckBox;
@@ -104,17 +102,17 @@ final class WidgetGallery {
         table.widths(16, 16);
         Virtual.Selection selection = new Virtual.Selection(data);
         long fileScope = data.epoch();
-        FilePicker picker = new FilePicker(data, "Reports", "Reports", (key, context) ->
-                Source.Work.direct(CompletableFuture.completedFuture(List.of(
-                        new FilePicker.Entry("Daily.csv", "Daily.csv", false),
-                        new FilePicker.Entry("Weekly.csv", "Weekly.csv", false)))),
-                file -> chosen = file.name());
+        FilePicker picker = FilePicker.progressive(data, "Reports", "Reports", (key, context, publish) -> {
+            publish.accept(new FilePicker.Entry("Daily.csv", "Daily.csv", false));
+            publish.accept(new FilePicker.Entry("Weekly.csv", "Weekly.csv", false));
+        }, file -> chosen = file.name());
         String[] fileHelp = {"Loading reports"};
         picker.observe(change -> {
             if (change.kind() == FilePicker.Kind.LISTING) {
                 fileHelp[0] = switch (change.after().status()) {
                     case READY -> "Enter selects a report";
                     case LOADING -> "Loading reports";
+                    case PARTIAL -> "Enter selects a discovered report";
                     case EMPTY -> "No reports";
                     default -> "Reports unavailable";
                 };

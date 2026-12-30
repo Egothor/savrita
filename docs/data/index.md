@@ -16,6 +16,8 @@ Start with the queue monitor to set up the shared launcher. Each exercise runs i
 
 | Task | Guide |
 | --- | --- |
+| Capture compressed objects with a bounded lifetime | [Temporary storage](../spill-store.md) |
+| Order records and browse indexed results | [External sorting](spill-records.md) |
 | Choose a direct binding or an asynchronous read | [Resources and the session lifecycle](resources.md) |
 | Handle HTTP errors and validate a bounded response | [Loopback HTTP exercise](sources.md#exercise-a-loopback-http-read) |
 | Implement a worker adapter and handle deadlines | [Source contracts](sources.md) |

@@ -54,6 +54,14 @@ class JLineBackendTest {
     }
 
     @Test
+    void openRejectsMissingConfigurationAndNeverConfiguresAnUnavailableLease() {
+        JLineBackend backend = new JLineBackend(false);
+        assertThrows(NullPointerException.class, () -> backend.open(null));
+        IOException failure = assertThrows(IOException.class, () -> backend.open(screen -> fail("No lease")));
+        assertTrue(failure.getMessage().contains("TTY"));
+    }
+
+    @Test
     void rejectsNonInteractiveStreams() {
         JLineBackend backend = new JLineBackend(false);
         IOException failure = assertThrows(IOException.class, backend::open);

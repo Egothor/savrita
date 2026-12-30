@@ -10,10 +10,13 @@ Savrita gives your application a full-screen interface for the work that follows
 
 - **Live dashboards** that update charts and gauges as readings arrive. When a refresh fails, you can keep the last successful reading visible and mark it as stale.
 - **Record editors** with validated fields, keyboard shortcuts and confirmation dialogs. Optional annotations let you generate an editor from a Java record.
+- **Document workbenches** with local file selection, undo and redo, paragraph reflow and a read-only Markdown preview. Add contextual help with topics supplied by your application. [Try the Documents example](docs/documents.md).
 - **Large data browsers** with paged tables, lists and trees. Fetch visible rows on demand and jump directly to a known offset in an indexed source.
 - **Operator consoles** that track the outcome of a command. When a reply is lost, Savrita can guard against duplicate submission within the session while your application checks the original result.
 
 ## Built for the terminal
+
+Ctrl+C and Ctrl+V use the [session clipboard](docs/document-clipboard.md). Applications can explicitly enable system clipboard export.
 
 Compose reusable [widgets](docs/widgets/index.md) into layouts that adapt to window size. Style them with themes and choose Unicode or ASCII, color or monochrome. The Linux JLine adapter supports keyboard navigation and optional mouse input.
 
@@ -25,7 +28,9 @@ Test the same interface in memory. [Automation](docs/automation.md) lets you sen
 
 ## Build versions
 
-The root `VERSION` file supplies the development default. Use `./gradlew clean build` for a normal build and `./gradlew -q printVersion` to inspect its version. For a local release build, supply `-PreleaseVersion=MAJOR.MINOR.PATCH` to each Gradle invocation. The override leaves the file intact. Use three decimal components without leading zeros or suffixes.
+The root `VERSION` file supplies the default. Use `./gradlew clean build` for a normal build and `./gradlew -q printVersion` to inspect its version. For a local release build, supply `-PreleaseVersion=MAJOR.MINOR.PATCH` to each Gradle invocation. Use three decimal components without leading zeros or suffixes.
+
+The override leaves `VERSION` intact. It can replace a `-SNAPSHOT` default. For a release default, Gradle requires an exact match. For example, `-PreleaseVersion=0.9.2` conflicts with `VERSION` set to `0.9.1`. Before building or tagging 0.9.2, the owner must set `VERSION` to `0.9.2` or a valid snapshot version.
 
 After approving the clean release commit and publication, the owner can create an annotated `release@MAJOR.MINOR.PATCH` tag on that commit and push the tag. The release workflow checks the tag and commit, then passes the extracted version to the same Gradle override. The tag push initiates automatic Maven Central publication and a GitHub release. Ordinary branch builds do not run this workflow.
 

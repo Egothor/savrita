@@ -46,6 +46,7 @@ final class ControlEvents {
     private Delivery.Signal<?>[] signals;
     private Runnable changed;
     private Runnable detached;
+    private Runnable clipboard;
     private java.util.Set<InputForm> forms;
 
     // A user exception can contain secrets in its message, cause and suppressed exceptions.
@@ -57,6 +58,8 @@ final class ControlEvents {
 
     static ControlEvents of(View view) {
         return switch (view) {
+            case DocumentSurface document -> document.events;
+            case HelpBrowser browser -> browser.viewer.events;
             case Controls.Check check -> check.events;
             case Controls.Field field -> field.events;
             case Controls.Choice choice -> choice.events;
@@ -90,6 +93,7 @@ final class ControlEvents {
             }
         }
         changed = null;
+        clipboard = null;
         if (detached != null) {
             detached.run();
             detached = null;
@@ -127,6 +131,7 @@ final class ControlEvents {
         if (access != null && access.active()) {
             access.emit(new Observation.Access(target, enabled, readOnly, cause()));
         }
+        clipboardChanged();
     }
 
     Observation.Subscription observeViewport(java.util.function.Consumer<Observation.ListViewportChange> listener,
@@ -179,6 +184,17 @@ final class ControlEvents {
         }
         if (changed != null) {
             changed.run();
+        }
+        clipboardChanged();
+    }
+
+    void trackClipboard(Runnable update) {
+        clipboard = update;
+    }
+
+    void clipboardChanged() {
+        if (clipboard != null) {
+            clipboard.run();
         }
     }
 

@@ -60,6 +60,8 @@ Start the [workbench](getting-started.md#explore-the-demonstration) with its def
 
 Start a modern workbench and choose **Display → Reference form**. Enter a recipient. Tab to Delivery and press Down to preview Courier. The status shows the preview while Inbox remains committed. Escape restores the original highlight. Reopen the list and choose Courier with Enter or a click. The address becomes editable.
 
+Choosing **Reference form** again brings the open window to the front with its entries and focus intact. Closing it and choosing the command again starts a fresh form. If the workbench has no room for another form, close a window and retry.
+
 Press Enter with the address empty to see validation, then enter an address and press Enter again. The status reports local validation. The team accepts free text, the optional access key uses confidential input and the switch, spinner and slider update the status. Typing in Access key reports only **Access key changed** in the status bar. The form closes with Ctrl+G. **Display → Report options** opens the generated record editor with dependent units and F8 validation.
 
 ??? example "Show ReferenceForm.java"

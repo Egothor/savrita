@@ -61,6 +61,145 @@ class ContextHelpTest {
         return frame;
     }
 
+    private static void releaseReferenceForm(Root root) {
+        int heading = paint(root).row(1).indexOf("Display");
+        assertTrue(heading >= 0);
+        root.handle(new Screen.Input(Screen.Key.CLICK, heading, 1));
+        root.handle(new Screen.Input(Screen.Key.RELEASE, heading, 1));
+        Frame menu = paint(root);
+        int row = java.util.stream.IntStream.range(2, BOX.height())
+                .filter(y -> menu.row(y).contains("Reference form")).findFirst().orElseThrow();
+        int column = menu.row(row).indexOf("Reference form");
+        root.handle(new Screen.Input(Screen.Key.CLICK, column, row));
+        assertTrue(root.activeWindow().isEmpty());
+        root.handle(new Screen.Input(Screen.Key.RELEASE, column, row));
+    }
+
+    private static Root.Window openDisplayWindow(Root root, int index) {
+        paint(root);
+        root.openMenu("display");
+        root.handle(new Screen.Input(Screen.Key.HOME));
+        for (int step = 0; step < index; step++) {
+            root.handle(new Screen.Input(Screen.Key.DOWN));
+        }
+        root.handle(new Screen.Input(Screen.Key.ENTER));
+        Root.Window window = root.activeWindow().orElseThrow();
+        root.focusBase("table");
+        return window;
+    }
+
+    @Test
+    void referenceFormRaisesExistingWindowAtNodeCapacityOnMouseRelease() {
+        try (Resources data = new Resources("fixture");
+             Root root = new Workbench(data, null, false, true).root()) {
+            // These four windows leave room for only ten additional nodes.
+            openDisplayWindow(root, 14);
+            openDisplayWindow(root, 1);
+            openDisplayWindow(root, 2);
+            Root.Window form = openDisplayWindow(root, 18);
+            assertEquals(5, root.windows());
+            releaseReferenceForm(root);
+            assertSame(form, root.activeWindow().orElseThrow());
+            assertEquals(5, root.windows());
+            assertEquals("recipient", root.focused());
+        }
+    }
+
+    @Test
+    void referenceFormReportsCapacityAndOpensOnceSpaceIsReleased() {
+        try (Resources data = new Resources("fixture");
+             Root root = new Workbench(data, null, false, true).root()) {
+            Root.Window gallery = openDisplayWindow(root, 14);
+            Root.Window charts = openDisplayWindow(root, 8);
+            Root.Window inspector = openDisplayWindow(root, 2);
+            Root.Window pages = openDisplayWindow(root, 11);
+            Root.Window grid = openDisplayWindow(root, 6);
+            assertEquals(6, root.windows());
+            releaseReferenceForm(root);
+            assertEquals(6, root.windows());
+            assertTrue(root.activeWindow().isEmpty());
+            // Expose the base notice beneath the overlapping windows before the retry.
+            gallery.close();
+            charts.close();
+            inspector.close();
+            pages.close();
+            grid.close();
+            root.focusBase("table");
+            String notice = paint(root).row(4);
+            assertTrue(notice.contains("Reference form"), notice);
+            root.openMenu("display");
+            root.handle(new Screen.Input(Screen.Key.END));
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertTrue(paint(root).row(2).contains("Delivery preferences"));
+            assertEquals("recipient", root.focused());
+            assertEquals(2, root.windows());
+        }
+    }
+
+    @Test
+    void referenceFormOpensOnDisplayMouseReleaseAndReopensByKeyboard() {
+        try (Resources data = new Resources("fixture");
+             Root root = new Workbench(data, null, false, true).root()) {
+            releaseReferenceForm(root);
+            assertTrue(paint(root).row(2).contains("Delivery preferences"));
+            assertEquals("recipient", root.focused());
+            root.handle(new Screen.Input(Screen.Key.TEXT, "Alex"));
+            root.activeWindow().orElseThrow().close();
+            assertEquals("table", root.focused());
+            paint(root);
+            root.openMenu("display");
+            root.handle(new Screen.Input(Screen.Key.END));
+            root.handle(new Screen.Input(Screen.Key.ENTER));
+            assertTrue(paint(root).row(2).contains("Delivery preferences"));
+            assertEquals("recipient", root.focused());
+            assertFalse(paint(root).row(4).contains("Alex"));
+            root.activeWindow().orElseThrow().close();
+            assertEquals("table", root.focused());
+        }
+    }
+
+    @Test
+    void displayMenuInvokesEachAvailableCommandInAnIndependentWorkbench() throws Exception {
+        var commands = List.of("theme", "settings", "inspector", "switch", "context", "calendar",
+                "grid", "files", "charts", "outline", "source", "pages", "reportOptions", "documents",
+                "widgets", "about", "editor-options", "guide", "referenceForm");
+        var directory = Documents.fixture();
+        try {
+            for (String id : commands) {
+                try (Resources data = new Resources("fixture")) {
+                    var bench = new Workbench(data, null, false, true);
+                    try (Root root = bench.root()) {
+                        bench.documentDirectory(directory);
+                        paint(root);
+                        var events = new ArrayList<Observation.Activation>();
+                        root.observeCommands(events::add);
+                        root.openMenu("display");
+                        root.handle(new Screen.Input(Screen.Key.HOME));
+                        for (int step = 0; step < commands.indexOf(id); step++) {
+                            root.handle(new Screen.Input(Screen.Key.DOWN));
+                        }
+                        root.handle(new Screen.Input(Screen.Key.ENTER));
+                        if (id.equals("theme") || id.equals("editor-options")) {
+                            root.handle(new Screen.Input(Screen.Key.ENTER));
+                        }
+                        paint(root);
+                        String expected = switch (id) {
+                            case "theme" -> Workbench.CATALOGUE.entries().stream()
+                                    .filter(entry -> entry.displayName().equals(Workbench.SETTINGS_THEMES.getFirst()))
+                                    .findFirst().orElseThrow().id();
+                            case "editor-options" -> "wrap";
+                            default -> id;
+                        };
+                        assertTrue(events.stream().anyMatch(event -> event.commandId().equals(expected)
+                                && event.result() == Observation.Result.COMPLETED), id);
+                    }
+                }
+            }
+        } finally {
+            Documents.clean(directory);
+        }
+    }
+
     @Test
     void referenceFormUsesRealPreviewCommitValidationAndStatus() {
         try (Resources data = new Resources("fixture");
@@ -897,6 +1036,86 @@ class ContextHelpTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void documentMenuKeepsLogTargetAndDefersWindowDismissal() throws Exception {
+        var directory = Documents.fixture();
+        try (Resources data = new Resources("fixture")) {
+            var bench = new Workbench(data, null, false, true);
+            try (Root root = bench.root()) {
+                bench.documentDirectory(directory);
+                paint(root);
+                root.openMenu("display");
+                root.handle(new Screen.Input(Screen.Key.END));
+                for (int i = 0; i < 5; i++) {
+                    root.handle(new Screen.Input(Screen.Key.UP));
+                }
+                root.handle(new Screen.Input(Screen.Key.ENTER));
+                paint(root);
+                var docs = bench.documents();
+                assertTrue(docs.openWindow());
+                root.focus("documentLog");
+                paint(root);
+                root.openMenu("documentMenu");
+                paint(root);
+                for (int i = 0; i < 40; i++) {
+                    Frame frame = paint(root);
+                    boolean selected = false;
+                    for (int y = 0; y < BOX.height(); y++) {
+                        if (frame.row(y).contains("Wrap")) {
+                            int x = frame.row(y).indexOf("Wrap");
+                            root.click(x, y);
+                            selected = true;
+                            break;
+                        }
+                    }
+                    if (selected) {
+                        break;
+                    }
+                    root.handle(new Screen.Input(Screen.Key.DOWN));
+                }
+                assertTrue(docs.log.navigation().wrap());
+                assertFalse(docs.editor.navigation().wrap());
+                docs.editor.insert("changed");
+                root.handle(new Screen.Input(Screen.Key.ESCAPE));
+                assertTrue(root.activeScope().modal());
+                assertTrue(docs.openWindow());
+                root.handle(new Screen.Input(Screen.Key.ESCAPE));
+                assertTrue(docs.editor.dirty());
+                assertTrue(docs.openWindow());
+            }
+        } finally {
+            Documents.clean(directory);
+        }
+    }
+
+    @Test
+    void expiredDocumentGrantKeepsDirtyContentAndAllowsGuardedClose() throws Exception {
+        var directory = Documents.fixture();
+        try (Resources data = new Resources("fixture")) {
+            var bench = new Workbench(data, null, false, true);
+            try (Root root = bench.root()) {
+                bench.documentDirectory(directory);
+                paint(root);
+                var docs = bench.documents();
+                docs.editor.insert("dirty");
+                data.scope("new");
+                root.invalidate();
+                Frame frame = paint(root);
+                assertTrue(frame.row(18).contains("Grant expired"));
+                docs.close();
+                assertTrue(root.activeScope().modal());
+                root.handle(new Screen.Input(Screen.Key.ESCAPE));
+                assertTrue(docs.openWindow());
+                assertTrue(docs.editor.dirty());
+                docs.close();
+                root.handle(new Screen.Input(Screen.Key.ENTER));
+                assertFalse(docs.openWindow());
+            }
+        } finally {
+            Documents.clean(directory);
         }
     }
 }

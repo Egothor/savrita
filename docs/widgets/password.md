@@ -1,5 +1,7 @@
 # Password field
 
+[Session clipboard](../document-clipboard.md) commands are unavailable on confidential input.
+
 Use a confidential field for a single-line token. The gallery uses synthetic data. Each rendered mark represents a grapheme, so the display can reveal length.
 
 === "Modern Dark"

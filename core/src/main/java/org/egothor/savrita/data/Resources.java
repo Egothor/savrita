@@ -243,6 +243,9 @@ public final class Resources implements AutoCloseable {
     private final ExecutorService workers = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("savrita-data-", 0).factory());
     private final List<Read<?, ?>> reads = new ArrayList<>();
+    private final List<Release> releases = new ArrayList<>();
+    private final ArrayDeque<Release> retiring = new ArrayDeque<>();
+    private boolean releasing;
     private final List<PageSlot> pages = new ArrayList<>();
     private long epoch;
     private long capacity;
@@ -346,7 +349,81 @@ public final class Resources implements AutoCloseable {
         }
     }
 
+    /**
+     * Reserves a worker cleanup for a temporary resource owned by this scope.
+     * Closing the handle, changing scope or ending the session submits the
+     * cleanup once. At most eight reservations, including unfinished cleanups,
+     * share one serial drain on the existing worker executor.
+     *
+     * @param action worker-side release operation
+     * @return owner-thread handle or null if cleanup admission is exhausted
+     * @throws IllegalStateException if access is unavailable or the caller is not the owner
+     */
+    public Release releaseOnRetirement(Runnable action) {
+        requireAccess();
+        synchronized (retiring) {
+            if (releases.size() == READS) {
+                return null;
+            }
+            Release release = new Release(Objects.requireNonNull(action));
+            releases.add(release);
+            return release;
+        }
+    }
+
+    /** Single-use worker cleanup reservation. */
+    public final class Release implements AutoCloseable {
+        private final Runnable action;
+        private boolean queued;
+
+        private Release(Runnable action) {
+            this.action = action;
+        }
+
+        /** Enqueues cleanup without waiting for any worker or filesystem operation. */
+        @Override public void close() {
+            checkOwner();
+            synchronized (retiring) {
+                if (!queued) {
+                    queued = true;
+                    retiring.addLast(this);
+                    if (!releasing) {
+                        releasing = true;
+                        workers.execute(Resources.this::drainReleases);
+                    }
+                }
+            }
+        }
+    }
+
+    private void drainReleases() {
+        for (;;) {
+            Release next;
+            synchronized (retiring) {
+                next = retiring.pollFirst();
+                if (next == null) {
+                    releasing = false;
+                    return;
+                }
+            }
+            try {
+                next.action.run();
+            } catch (RuntimeException failure) {
+                LOG.warning(() -> "Resource release failed: " + failure.getClass().getName());
+            } finally {
+                synchronized (retiring) {
+                    releases.remove(next);
+                }
+            }
+        }
+    }
+
     private void invalidate() {
+        synchronized (retiring) {
+            for (Release release : releases) {
+                release.close();
+            }
+        }
         epoch++;
         capacity++;
         for (Read<?, ?> read : reads) {
@@ -765,6 +842,27 @@ public final class Resources implements AutoCloseable {
          * @throws NullPointerException for absent parameters
          */
         public void load(Q query, Source<Q, T> source) {
+            loadFor(query, source, readTimeout);
+        }
+
+        /**
+         * Starts a read with an explicit finite deadline without changing
+         * admission capacity or other reads' deadlines.
+         *
+         * @param query immutable query
+         * @param source bounded worker-side adapter
+         * @param timeout positive duration of at most one hour
+         * @throws IllegalArgumentException if the duration is outside that interval
+         * @throws IllegalStateException if the read is unavailable or the caller is not the owner
+         */
+        public void load(Q query, Source<Q, T> source, Duration timeout) {
+            if (timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofHours(1)) > 0) {
+                throw new IllegalArgumentException("Invalid read deadline");
+            }
+            loadFor(query, source, timeout.toNanos());
+        }
+
+        private void loadFor(Q query, Source<Q, T> source, long deadline) {
             live();
             Objects.requireNonNull(query);
             Objects.requireNonNull(source);
@@ -778,7 +876,7 @@ public final class Resources implements AutoCloseable {
             }
             revision++;
             long expected = generation;
-            current = submit(query, source, expected, readTimeout, () -> {}, (value, problem) -> {
+            current = submit(query, source, expected, deadline, () -> {}, (value, problem) -> {
                 if (generation != expected) {
                     return;
                 }

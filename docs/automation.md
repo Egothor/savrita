@@ -168,6 +168,8 @@ Escape dismisses the modal. Check the previous status before reopening it. Enter
 | `LEFT`, `RIGHT`, `HOME`, `END` | Place the caret at the start of a field and insert a prefix. |
 | `BACKSPACE`, `DELETE` | Remove the character before or at the caret and compare the remaining value. |
 | `UP`, `DOWN`, `PAGE_UP`, `PAGE_DOWN` | Navigate a collection, then use `ENTER` and check its selected key. |
+| `COPY`, `PASTE` | Copy the active selection and paste from the root’s session clipboard. |
+| `HOST_COPY`, `HOST_COPY_ALT` | Invoke the configured export shortcut on an explicitly enabled root. Use a controlled provider for simulated sessions. |
 | `PASTE_LIMIT` | Deliver the oversized-paste notification directly. Test actual byte limits with the terminal adapter. |
 | `QUIT` | End the session. Capture the final frame first. |
 
@@ -334,7 +336,7 @@ Send UTF-8 lines terminated by LF. Command names are case-sensitive. Use one spa
 | `MNEMONIC i` | `OK` after sending the inspector shortcut. Use one lowercase ASCII letter. |
 | `NEXT`, `PREVIOUS`, `ENTER`, `ESCAPE` | `OK` after the named key. Use these to traverse, activate or dismiss. |
 | `UP`, `DOWN`, `LEFT`, `RIGHT`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN` | `OK` after navigation. Inspect the new position with `SNAP`. |
-| `BACKSPACE`, `DELETE`, `PASTE_LIMIT` | `OK` after dispatching the editing or paste-limit event. |
+| `BACKSPACE`, `DELETE`, `COPY`, `PASTE`, `PASTE_LIMIT` | `OK` after dispatching the editing or paste-limit event. |
 | `CLICK 7 3`, `DRAG 8 3`, `RELEASE 8 3` | One `OK` per valid event. Choose cells from the current layout. |
 | `WHEEL_UP 5 10`, `WHEEL_DOWN 5 10` | `OK` after a wheel event at the specified cell. |
 | `QUIT` or end of input | Close the session without a reply. Read the process exit status. |

@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.ui;
 
+import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
@@ -50,6 +51,7 @@ final class Editor {
     private int maxLength = LIMIT;
     private int count;
     private int cursor;
+    private int anchor = -1;
     private Display display;
     String value = "";
     private final char[] secret;
@@ -136,7 +138,7 @@ final class Editor {
         lineLayout = null;
         revision++;
         count = 0;
-        var matcher = Cells.clusters(java.nio.CharBuffer.wrap(secret, 0, length));
+        Matcher matcher = Cells.clusters(java.nio.CharBuffer.wrap(secret, 0, length));
         while (matcher.find()) {
             widths[count] = 1;
             offsets[++count] = matcher.end();
@@ -173,6 +175,7 @@ final class Editor {
     }
 
     private void replace(String text, int position) {
+        anchor = -1;
         warning = null;
         if (!text.equals(value)) {
             display = null;
@@ -180,7 +183,7 @@ final class Editor {
             value = text;
             revision++;
             count = 0;
-            java.util.regex.Matcher matcher = Cells.clusters(text);
+            Matcher matcher = Cells.clusters(text);
             while (matcher.find()) {
                 widths[count] = (byte) Cells.width(text, matcher.start(), matcher.end(), false);
                 offsets[++count] = matcher.end();
@@ -194,6 +197,41 @@ final class Editor {
 
     int caret() {
         return cursor;
+    }
+
+    int anchor() {
+        return anchor;
+    }
+
+    boolean selected() {
+        return secret == null && anchor >= 0 && anchor != cursor;
+    }
+
+    String selection() {
+        return selected() ? value.substring(offsets[Math.min(anchor, cursor)], offsets[Math.max(anchor, cursor)]) : null;
+    }
+
+    boolean clipboardEdit(String text) {
+        if (secret != null) {
+            return false;
+        }
+        rejected = false;
+        if (text == null) {
+            anchor = 0;
+            cursor = count;
+            return true;
+        }
+        return insert(text);
+    }
+
+    void startSelection() {
+        if (secret == null) {
+            anchor = cursor;
+        }
+    }
+
+    void clearSelection() {
+        anchor = -1;
     }
 
     private boolean rejected;
@@ -227,8 +265,8 @@ final class Editor {
                 }
                 insert("\n");
             }
-            case BACKSPACE -> erase(Math.max(0, cursor - 1), cursor);
-            case DELETE -> erase(cursor, Math.min(count, cursor + 1));
+            case BACKSPACE -> eraseSelectionOr(Math.max(0, cursor - 1), cursor);
+            case DELETE -> eraseSelectionOr(cursor, Math.min(count, cursor + 1));
             case LEFT -> cursor = Math.max(0, cursor - 1);
             case RIGHT -> cursor = Math.min(count, cursor + 1);
             case HOME -> cursor = start(cursor);
@@ -247,19 +285,32 @@ final class Editor {
                 return false;
             }
         }
+        if (!rejected && input.key() != Key.PASTE_LIMIT) {
+            clearSelection();
+        }
         return true;
     }
 
-    private void insert(String text) {
-        if (text.length() > maxLength - value.length()) {
+    private boolean insert(String text) {
+        int first = offsets[selected() ? Math.min(cursor, anchor) : cursor];
+        int last = offsets[selected() ? Math.max(cursor, anchor) : cursor];
+        if (text.length() > maxLength - value.length() + last - first) {
             rejected = true;
             warning = "Input limit";
         } else if (text.indexOf('\r') >= 0 || !multiline && text.indexOf('\n') >= 0) {
             rejected = true;
             warning = "Invalid line break";
         } else {
-            int offset = offsets[cursor];
-            replace(value.substring(0, offset) + text + value.substring(offset), offset + text.length());
+            replace(value.substring(0, first) + text + value.substring(last), first + text.length());
+        }
+        return !rejected;
+    }
+
+    private void eraseSelectionOr(int from, int to) {
+        if (selected()) {
+            erase(Math.min(anchor, cursor), Math.max(anchor, cursor));
+        } else {
+            erase(from, to);
         }
     }
 
@@ -474,6 +525,37 @@ final class Editor {
             remaining -= width(index++, display.narrow);
         }
         cursor = index;
+    }
+
+    void paintSelection(View.Canvas canvas, int y, int x, int displayRow) {
+        if (selected() && display != null && displayRow < display.starts.length) {
+            int first = display.starts[displayRow];
+            int end = offsets[first] + display.lines[displayRow].length();
+            int last = first;
+            while (offsets[last] < end) {
+                last++;
+            }
+            paintSelection(canvas, y, x, first, last, display.narrow);
+        }
+    }
+
+    void paintMemoSelection(View.Canvas canvas, int row, int left, boolean narrow) {
+        if (selected()) {
+            int first = lineStart(row);
+            paintSelection(canvas, 0, -left, first, end(first), narrow);
+        }
+    }
+
+    private void paintSelection(View.Canvas canvas, int y, int x, int first, int last, boolean narrow) {
+        int start = Math.max(first, Math.min(anchor, cursor));
+        int stop = Math.min(last, Math.max(anchor, cursor));
+        int column = x + columns(first, start, narrow);
+        for (int i = start; i < stop; i++) {
+            if (i != cursor && column >= 0 && column + width(i, narrow) <= canvas.box().width()) {
+                canvas.caret(y, column);
+            }
+            column += width(i, narrow);
+        }
     }
 
     int lineCount() {

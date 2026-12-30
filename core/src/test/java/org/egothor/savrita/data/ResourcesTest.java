@@ -51,6 +51,53 @@ class ResourcesTest {
     private final Resources data = new Resources("alice", time::get, 10, 20);
     private final Resources.Read<String, String> read = data.resource();
 
+    @Test
+    void reservedCleanupRunsOnceOffOwnerEvenOnScopeChange() throws Exception {
+        var gate = new CountDownLatch(1);
+        var released = new CountDownLatch(8);
+        var owner = Thread.currentThread();
+        var onOwner = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            for (int i = 0; i < 8; i++) {
+                assertNotNull(data.releaseOnRetirement(() -> {
+                    if (Thread.currentThread() == owner) {
+                        onOwner.set(true);
+                    }
+                    try {
+                        gate.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    released.countDown();
+                }));
+            }
+            assertNull(data.releaseOnRetirement(() -> fail("Exceeded cleanup budget")));
+            data.scope("bob");
+            assertNull(data.releaseOnRetirement(() -> fail("Unfinished release admitted")));
+            data.close();
+            gate.countDown();
+            assertTrue(released.await(2, TimeUnit.SECONDS));
+            assertFalse(onOwner.get());
+        } finally {
+            gate.countDown();
+        }
+    }
+
+    @Test
+    void explicitReadDeadlineDoesNotChangeOtherReads() {
+        read.load("slow", (key, context) -> Source.Work.direct(new CompletableFuture<>()),
+                java.time.Duration.ofNanos(50));
+        time.set(10);
+        data.advance();
+        assertEquals(Resources.State.LOADING, read.snapshot().state());
+        time.set(50);
+        data.advance();
+        assertEquals(Resources.Problem.TIMEOUT, read.snapshot().problem());
+        assertThrows(IllegalArgumentException.class, () -> read.load("invalid", null, java.time.Duration.ZERO));
+        assertThrows(IllegalArgumentException.class,
+                () -> read.load("invalid", null, java.time.Duration.ofHours(2)));
+    }
+
     /**
      * A discarded post is notified exactly once and never executes.
      * The test observes disposal independently of callback execution.

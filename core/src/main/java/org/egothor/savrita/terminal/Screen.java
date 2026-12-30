@@ -266,7 +266,27 @@ public interface Screen extends TerminalBackend.Lease {
          * Requests termination of the session.
          * A screen also supplies this event when its input stream reaches EOF.
          */
-        QUIT
+        QUIT,
+        /**
+         * Requests a copy of the active selection to the session clipboard.
+         * The xterm profile maps Ctrl+C to this payload-free event.
+         */
+        COPY,
+        /**
+         * Requests insertion from the session clipboard at the active target.
+         * The xterm profile maps Ctrl+V to this event. Host paste uses TEXT.
+         */
+        PASTE,
+        /**
+         * Requests an authorized system clipboard export of the active selection.
+         * The xterm profile accepts Ctrl+Alt+C. The event carries no text.
+         */
+        HOST_COPY,
+        /**
+         * Requests the same export when the application selects the alternate shortcut.
+         * The xterm profile accepts Ctrl+Alt+Y. The event carries no text.
+         */
+        HOST_COPY_ALT
     }
 
     /**

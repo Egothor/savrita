@@ -38,7 +38,9 @@ The workbench starts in Modern Dark. Choose `--modern-light`, `--dark`, `--light
 | **Arrow keys**, **Home**, **End** | Move the cursor or navigate the focused control. |
 | **Backspace**, **Delete** | Erase text in an editor. In a collection, Backspace requests a retry. |
 | **Page Up**, **Page Down** | Move between pages in a collection or scroll a view that supports paging. |
-| **Ctrl+Q**, **Ctrl+C**, **Ctrl+D** | Request session exit. Resolve outstanding saves before quitting. |
+| **Ctrl+C**, **Ctrl+V** | Copy and paste in the session. |
+| **Ctrl+Alt+C** | [Copy to system clipboard](document-clipboard.md#copy-to-system-clipboard) if enabled. The menu displays the chosen shortcut. |
+| **Ctrl+Q**, **Ctrl+D** | Request session exit. Resolve outstanding saves before quitting. |
 
 For a long value, paste in smaller pieces. The adapter limits each bracketed paste to 1,024 UTF-8 bytes and replaces ISO control characters with question marks. The destination field may impose a shorter limit. Check the visible value before submitting.
 

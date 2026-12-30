@@ -72,7 +72,9 @@ See [keyboard and mouse input](keyboard.md) for the physical key mappings, paste
 | Tab, Shift+Tab | Traverse eligible controls. |
 | Enter | Activate a control or invoke the current window's default command. |
 | Ctrl+G | Send the logical Escape event. The workbench uses it to dismiss overlays or open its menu. |
-| Ctrl+Q, Ctrl+C, Ctrl+D | Request session exit. |
+| Ctrl+C, Ctrl+V | Copy and paste through the active root’s session clipboard. |
+| Ctrl+Alt+C or Ctrl+Alt+Y | [Optional host export](document-clipboard.md#copy-to-system-clipboard) when configured. |
+| Ctrl+Q, Ctrl+D | Request session exit. |
 | Arrow keys, Home, End, Page Up, Page Down | Navigate within the focused control or its enclosing regions. |
 | Alt+letter | Dispatch a mnemonic. A function key creates the corresponding mnemonic event. |
 | Primary press, drag, release and wheel | Interact with controls in a mouse-capable profile. |

@@ -1,5 +1,10 @@
 # Application configurations
 
+For a formatted report, press **F8** in Documents or choose **Edit → Markdown preview**. **F1** opens help for the current pane. See [rich text](rich-text.md), [Markdown](markdown.md), [context help](help-browser.md) and the [report example](rich-example.md).
+
+
+[Document examples](documents.md) show a standalone editor and a desktop log window with deferred exit and asynchronous file operations.
+
 Each program uses the same [session](sessions.md). Save a block as the named Java file in the project from [Getting Started](getting-started.md). Use its class name as the Gradle `mainClass` and run `gradle run` from a terminal. The examples use the default package. The existing handover example uses `demo.Handover`.
 
 A **command** names an action, tests availability and runs a handler. The handler owns the change. A [listener](listeners.md) observes the result, for example to update contextual help. It should never rerun the command. `Application.run` delegates to `Session.run`. The session reads input, advances resources, routes commands through the root, paints changed cells and closes its owners on return. Construct and use the application on the UI owner thread.
@@ -78,6 +83,10 @@ public final class DesktopApp {
 }
 ```
 
+### Directory selection
+
+Use the [progressive file picker](widgets/file.md#progressive-listings) for a directory service that may block. The worker streams entries through the session resources. A user can select a displayed entry while the spinner runs. In the [document chooser](document-files.md#choosing-a-target), type a filename and press Enter to check the target on a worker during discovery or after quota exhaustion. The check uses the current directory and does not restart discovery.
+
 ## Custom canvas
 
 Choose this when you own the complete screen. The content can be a single drawing surface or a composed tree. This one draws a crosshair and handles Enter through a command. There is no menu, status line or desktop.
@@ -102,6 +111,8 @@ public final class CanvasApp {
 ```
 
 ## Replace a system handler and defer Exit
+
+For optional host export, [configure the root](document-clipboard.md#configure-an-application) with the session's resources, provider and shortcut before opening the menu. The shared system heading exposes the command. The default configuration keeps clipboard editing local.
 
 The desktop uses [SystemMenu](widgets/menu.md#optional-system-heading) commands. Replace only the named handler. The example changes About and leaves theme, glyph and window actions available. Use `theme-modernDark`, `theme-modernLight` or `theme-` plus a catalogue ID for a theme choice. Glyph choices use `glyph-modern`, `glyph-basic`, `glyph-extended`, `glyph-ascii` and `glyph-legacy`. Window IDs are `nextWindow`, `previousWindow`, `maximize`, `restoreWindow` and `closeWindow`. An override owns the action it replaces. Use `selectTheme(id)` in a replacement handler to keep the catalogue label and marks current. Glyph choices follow the actual root glyph set.
 
@@ -141,7 +152,7 @@ public final class DeferredApp {
 }
 ```
 
-`exit()` requests application shutdown. The default policy completes immediately. An accepted completion calls `Root.requestExit()` after the modal closes. A stale decision returns false. Ctrl+Q, Ctrl+C and Ctrl+D use the same policy as the Exit command. An active modal blocks a new request. An outstanding request blocks duplicates. EOF or transport failure closes the session immediately. Direct Session use retains its original quit behavior. A session shutdown alone does not invent a dialog result.
+`exit()` requests application shutdown. The default policy completes immediately. An accepted completion calls `Root.requestExit()` after the modal closes. A stale decision returns false. Ctrl+Q and Ctrl+D use the same policy as the Exit command. Ctrl+C and Ctrl+V request local copy and paste. An active modal blocks a new request. An outstanding request blocks duplicates. EOF or transport failure closes the session immediately. Direct Session use retains its original quit behavior. A session shutdown alone does not invent a dialog result.
 
 ```mermaid
 stateDiagram-v2

@@ -347,6 +347,16 @@ public interface View extends AutoCloseable {
             return ScrollBar.inks(theme, style, legacy(), disabled(), focused);
         }
 
+        void richCell(int row, int column, int width, String glyph, int flags, boolean link) {
+            Ink base = ink;
+            if (link && color()) {
+                Theme.Style key = theme.resolve(new Theme.Node("surface", "", "shortcutKey", Set.of()), style);
+                base = Surface.ink(key);
+            }
+            Ink marked = new Ink(base.foreground(), base.background(), base.attributes() | flags, base.disabled());
+            frame.text(box.below(row).top(1).split(column)[1].split(width)[0], 0, glyph, marked);
+        }
+
         void scrollCell(int row, int column, String glyph, Ink style) {
             frame.text(box.below(row).top(1), column, glyph, style);
         }

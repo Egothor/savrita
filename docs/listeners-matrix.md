@@ -1,5 +1,7 @@
 # Widget coverage
 
+[Document listeners](listeners-documents.md) map the editor, viewer, clipboard, picker and file operations.
+
 [Event catalogue](listeners.md#event-catalogue) · [Delivery and lifetime](listeners.md#delivery-and-lifetime)
 
 ## Component matrix
@@ -8,6 +10,11 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 
 | Component | Rows | State diagrams | Observation boundary |
 | --- | --- | --- | --- |
+| HostClipboard, Provider, HostClipboards | D07 | [Host operations](document-clipboard.md#host-operations) | `HostClipboard.observe` and `Root.observeCommands`. Provider selection and transport are silent. |
+| RichTextViewer, HelpBrowser, RichText, Markdown | D01–D03, D07, D10–D12 | [Rich documents and help](listeners-rich.md) | Viewer navigation, presentation and rich operations. Browser help transitions. Immutable model, builder and pure parser are silent. |
+| DocumentSurface, DocumentEditor, DocumentViewer, Presentation, Display, TabStop and StatusField | D01–D06 | [Display and reflow](listeners-documents.md#presentation-and-reflow) | `DocumentSurface.observePresentation`, `DocumentSurface.observe`, `DocumentEditor.observeEdits`, `DocumentViewer.observeViewer`. Status text and ruler are passive. |
+| SpillableObjectStore, Handle, Reader, Blob and Reservation | Data | [Object lifetime](spill-store.md#object-lifetime) | Explicit worker-side operations and statistics. No UI observer. |
+| SpillableRecordStore, Codec, SortLimits, SortStats and PageSource adapter | Data | [Sort](data/spill-records.md#sort-a-captured-sequence) | Worker progress callback and explicit statistics. The virtual table owns observation. |
 | Generated actions, ActionSet, Window | 4–8 | [States and transitions](annotations/actions.md#states-listeners-and-transitions) | `Root.observeCommands`, `Root.observeWindows` · Standalone registry has no listener |
 | Generated bindings, @Secret, @BindField | 10–20, 22 | [States and transitions](annotations/bindings.md#states-listeners-and-transitions) | `FormChanges.observeForm`, `TextChanges.observeText`, `SecretChanges.observeSecret`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`, `BooleanValue.observeBoolean`, `IntValue.observeInt`, `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `Controls.Choice.observeValidation` · Read passive |
 | Generated regions, Compose, Node | 1, 2, 30, 31 | [States and transitions](annotations/composition.md#states-listeners-and-transitions) | `Root.observeNodes`, `Root.observeFocus`, `Root.observeTabs`, `Root.observeStack`, `Root.observeDivider`, `Root.observeScroll` · Composition passive |
@@ -32,7 +39,7 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 | Controls.combo, ChoiceField.Kind.COMBO, Controls.Choice | 16 | [States and transitions](widgets/combo.md#states-listeners-and-transitions) | `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess` |
 | Controls.combo, ChoiceField.Kind.EDITABLE, Controls.Choice | 17 | [States and transitions](widgets/editable.md#states-listeners-and-transitions) | `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `TextChanges.observeText`, `Controls.Choice.observeValidation` |
 | ErrorDisplay, Root.error | 36, 9, 30 | [States and transitions](widgets/error.md#states-listeners-and-transitions) | `ErrorDisplay.observeDetails`, `ScrollBar.ObservableModel.observeRange`, `Root.observeDialogs` |
-| FilePicker, FilePicker.Entry | 25 | [States and transitions](widgets/file.md#states-listeners-and-transitions) | `FilePicker.observe`, `FilePicker.observeViewport` |
+| FilePicker, Entry, Metadata, DirectorySource, MetadataSource, Options, browse and progressive factories | 25 | [States and transitions](widgets/file.md#states-listeners-and-transitions) | `FilePicker.observe`, `FilePicker.observeViewport`, `FilePicker.observeListing`. The source publishes entries to the picker. D08 relays milestones via `DocumentFiles.observePicker` and `DocumentFiles.observeListing`. Spinner frames are silent. |
 | TextChart.Kind.GAUGE, LineGauge, GaugeFormat | 33 | [States and transitions](widgets/gauge.md#states-listeners-and-transitions) | `TextChart.observeChart`, `IntValue.observeInt` · LineGauge and format passive |
 | Node.scroll horizontal | 30 | [States and transitions](widgets/horizontal.md#states-listeners-and-transitions) | `Root.observeScroll` |
 | View and factory overview | 1–39 | [States and transitions](widgets/index.md#states-listeners-and-transitions) | `Root.observeFocus`, `Root.observeNodes` · View has no general event |

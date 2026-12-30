@@ -246,6 +246,8 @@ A command takes an ID, a caption, an availability predicate and an action. Both 
 
 ## Optional system heading
 
+When the application enables [system clipboard export](../document-clipboard.md#copy-to-system-clipboard), the system heading includes **Copy to system clipboard** and its configured shortcut. Modal isolation still blocks the heading. The shortcut can act on the topmost modal's own selection.
+
 ![System menu with window actions and the Appearance submenu](../assets/screens/parts/system-appearance.webp)
 
 Place the system menu first in the existing menu bar. Supply an ordered list of ordinary commands. Omit entries freely or add application commands. The factory uses the current root supplied at invocation time, so the heading can be built before the root. Menu limits and unique IDs apply.

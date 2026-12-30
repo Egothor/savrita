@@ -1,5 +1,5 @@
 {
-  "source_sha256": "82ec647ab6facd42e0743c1b3d3be6deaba5eea3f0aef9c3182b18261b493ae9",
+  "source_sha256": "ed1f914983515319e0f1bd2f0f3061bcfb5d66f93df95a6d14eff2cc1fee18ff",
   "clock": "2026-12-29T09:30:00Z",
   "assets": [
     {
@@ -1203,6 +1203,1974 @@
       "sha256": "da28e132ddce1246031e648daf6f4578e4c5428b1becdf33a65f0a84718f4864"
     },
     {
+      "state": "directory/ascii-details",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "728a9faa8e309edcfae26acd2113c364d48fb01bfc572684e96e1357625bad65",
+      "asset": "docs/assets/screens/directory/ascii-details.webp",
+      "sha256": "b2508f5ae28402765471a5a2bd8aad3f996d33f95f359cd1a48f11c38ea02886"
+    },
+    {
+      "state": "directory/ascii-loading",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "a06be0a6414fa6bb79fd36498c6f15228d985d9a224a8b2490d9063b06502a97",
+      "asset": "docs/assets/screens/directory/ascii-loading.webp",
+      "sha256": "f719037a0cb07cc604e5c21de284d60efd79db5d95876695222b411bb2164ec8"
+    },
+    {
+      "state": "directory/ascii-narrow",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        24,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        24,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "f6792b462b817afb8e20a38664af06329c967b4e7b190d26b8a496e2960053c0",
+      "asset": "docs/assets/screens/directory/ascii-narrow.webp",
+      "sha256": "1ea8ec5492018caf020ebf77d9a1fb4a21a9e4a63866e9b2dfd14b543708b91c"
+    },
+    {
+      "state": "directory/ascii-partial",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "2ae098c675b5b8c1fb70fb7893514e89ea9d4dc409c430481eef4c02c277d1d0",
+      "asset": "docs/assets/screens/directory/ascii-partial.webp",
+      "sha256": "18a853093ae605bbfa2896ef830261002698f72a12fbd90f31af59261613b34c"
+    },
+    {
+      "state": "directory/ascii-ready",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "74b8a8673c1dc2cb8a4964551f4b9fabf8b6a93cc7ba1df8277f781202201187",
+      "asset": "docs/assets/screens/directory/ascii-ready.webp",
+      "sha256": "ea69f1a69afe718b69772d0d3862f07390a1e2e61d0670aa353da09c680ccf03"
+    },
+    {
+      "state": "directory/ascii-sorted",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "1706abad45e62672d6d85101b28b4e44ec805982e19bd9cbe7398d4bf819bf06",
+      "asset": "docs/assets/screens/directory/ascii-sorted.webp",
+      "sha256": "ea6186e4ad542a835b51a5b0a5d5101401250ade1e474fa02c2e9ef44a741bbc"
+    },
+    {
+      "state": "directory/ascii-sorting",
+      "fixture": "Workbench ascii Profile[columns=68, rows=7, ascii=true, palette=MONO, mouse=true]",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "97fbc931d31e37d875bbcf3057d1243eb6ce09b435c6fc6f120e7a3c66bdf47c",
+      "asset": "docs/assets/screens/directory/ascii-sorting.webp",
+      "sha256": "737889b1576a85e05b1b5c09a8b0bc6308fb18282535ee7e34c783bd940dec73"
+    },
+    {
+      "state": "directory/dark-details",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "c1418ad67710fc1f419c7cfe480617f6b9b16a42c0c4abfd232a58e0e4cdbd89",
+      "asset": "docs/assets/screens/directory/dark-details.webp",
+      "sha256": "a5b534d292c26a6bd65f87a2ff7c3043e0552eb0972c8f7233384adc7b704caf"
+    },
+    {
+      "state": "directory/dark-loading",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "b2c16b2eae4b5eb1c737484671fe273a5ae3aeb897e337ff07570b22ee39061d",
+      "asset": "docs/assets/screens/directory/dark-loading.webp",
+      "sha256": "e7ca45b9ee5bd42955ee0e3249c60df7d8989078b24d433fa2afd3e96df3fa26"
+    },
+    {
+      "state": "directory/dark-narrow",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        24,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        24,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "c97bbebcc708403276b280930a195a95cfae9ca5a7d97799ca389387c961d8d4",
+      "asset": "docs/assets/screens/directory/dark-narrow.webp",
+      "sha256": "c8df0705dcc898cf18e9aeef094f59bebcdef61e7b9eb286ff68daf9cc940f18"
+    },
+    {
+      "state": "directory/dark-partial",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "82d9d55744f97f52700007c4782ea29b8b7c56adcb89b1d46fc3aae8f6ef352c",
+      "asset": "docs/assets/screens/directory/dark-partial.webp",
+      "sha256": "714b9369d99790a96b931d38ed83f0e130ba2d46509dd3dd39461651ab6955ac"
+    },
+    {
+      "state": "directory/dark-ready",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "d7195d5d225110e660a6d6ce6adfec15e2784db7f95bf255f44870815433279a",
+      "asset": "docs/assets/screens/directory/dark-ready.webp",
+      "sha256": "5b681767d26e29f2d35045e9075b5f7d2abef275954a380c7a75257a9de0f724"
+    },
+    {
+      "state": "directory/dark-sorted",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "0586836420220d00d2b5ba09264a0802a61ceb094139fbd0ff7e8714f97975d0",
+      "asset": "docs/assets/screens/directory/dark-sorted.webp",
+      "sha256": "88170f616f6c22e73714b393f22d3bf995607784f322970edd37396871a935fc"
+    },
+    {
+      "state": "directory/dark-sorting",
+      "fixture": "Workbench dark Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "da9827321f5342d0165a9857e5fd3528f2d8a8009a62a524b7be21c7bc437042",
+      "asset": "docs/assets/screens/directory/dark-sorting.webp",
+      "sha256": "5954c456b0f118cee42983517cd7112be2e16e70a2860008854341e7fafa5a3c"
+    },
+    {
+      "state": "directory/light-details",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "1d3767d549da6fe7f9f8225429d223f971e263515e87784d841189440cfb9549",
+      "asset": "docs/assets/screens/directory/light-details.webp",
+      "sha256": "0887959d72826357ad131b8cc0b5f2dae5fa298897ac8ed6105cc57b35006393"
+    },
+    {
+      "state": "directory/light-loading",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "af10717afb931e8d3a280d0f566a20c17656fc6e7390ed02d55eebe1b5b08e0c",
+      "asset": "docs/assets/screens/directory/light-loading.webp",
+      "sha256": "ac7da28196e158781a0acbef8903e5f939797be4ed7a136284b16b718584461b"
+    },
+    {
+      "state": "directory/light-narrow",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        24,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        24,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "452c9c8aebd654749643a34f9ab49665ee491084ddb52c89403eb736cc0e2c7a",
+      "asset": "docs/assets/screens/directory/light-narrow.webp",
+      "sha256": "6365e0b8d441f534bbfccc89f05925d18bc63c1d297634b6035c675f44050d30"
+    },
+    {
+      "state": "directory/light-partial",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "cb38cb0bb16009738ca718be6c9489ede0c4e50b7c518a5ac84e1e7960b9329b",
+      "asset": "docs/assets/screens/directory/light-partial.webp",
+      "sha256": "0f9b3da888994e7d42d95ab13bff05b071ab89fe379bfd1fa063a54b59d14a58"
+    },
+    {
+      "state": "directory/light-ready",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "c584b716e42c76705288a6aa5f76ada0f3b59cc2f3f419f7f0256818523066e3",
+      "asset": "docs/assets/screens/directory/light-ready.webp",
+      "sha256": "db53476a6f23827c03a5f327ea9a9bf718f10aff1d6c2a487bab342159db239b"
+    },
+    {
+      "state": "directory/light-sorted",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "cc7a6258f2be0f6379802b5759fb6fb531153022f9d85b95634e7464a590bb21",
+      "asset": "docs/assets/screens/directory/light-sorted.webp",
+      "sha256": "beea5db21f6f29edd6c6c1c11ac0fee5d3bb8981819f3dc05d3579674fb97f23"
+    },
+    {
+      "state": "directory/light-sorting",
+      "fixture": "Workbench light Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "bd9fda2f98768624675ed53d2e5e15df785061b2a3a9560c42bca8c1779dfeee",
+      "asset": "docs/assets/screens/directory/light-sorting.webp",
+      "sha256": "711fa9fb42edb3ffcada24363df613b4f69e542f94f3e35b94279faddc547785"
+    },
+    {
+      "state": "directory/retro-details",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "8fe5452341d0c7c3545720534469236c8507c25c25f2d52e7cae4569fa2bd9b0",
+      "asset": "docs/assets/screens/directory/retro-details.webp",
+      "sha256": "695236fdbdfe2618dcc318e256559ae688b599b105e10bbecdea1818735058f5"
+    },
+    {
+      "state": "directory/retro-loading",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "4086b0403ab21ff3161d8eedba5467f4aa78ec07942b877396dce4d0af45a119",
+      "asset": "docs/assets/screens/directory/retro-loading.webp",
+      "sha256": "06567a43689b2fb8d6e37283baf01d1895e351c3c8566cfc351b91ec85960be4"
+    },
+    {
+      "state": "directory/retro-narrow",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        24,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        24,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "944dc8e46b11b997b4324de50636d11acb1a640eca62a486c75b881083cab89f",
+      "asset": "docs/assets/screens/directory/retro-narrow.webp",
+      "sha256": "7f0c0e8e492e8439495d5c9f431964d0a194dba3479e6d57c3fc2ecf3245e1a9"
+    },
+    {
+      "state": "directory/retro-partial",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "d4dceba66cec9c16fee30e7f9ddc48d757edad718f20056931feea4e2cecca61",
+      "asset": "docs/assets/screens/directory/retro-partial.webp",
+      "sha256": "c5a43f8ccedc2a7158dfb72c8f3b437b2b064fdf0b8e79fe08fa6581adda6b1b"
+    },
+    {
+      "state": "directory/retro-ready",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "4930cf73eeb7f1e5ae3a0d967551d758371183a46c827e23d2444fcc6ea03566",
+      "asset": "docs/assets/screens/directory/retro-ready.webp",
+      "sha256": "ea49a45e9c0cd68afa58bd73ccd0c566fef2bec00dca05c2394f25db2c3cf9c3"
+    },
+    {
+      "state": "directory/retro-sorted",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "ffea88634f0ac6f9fdc2110b6b7da9a389bc302dc9233f94e3f6bf5035464b69",
+      "asset": "docs/assets/screens/directory/retro-sorted.webp",
+      "sha256": "befde723af90dab37683896cac5c099da931e02a7caded85fa4d63bfd2d99423"
+    },
+    {
+      "state": "directory/retro-sorting",
+      "fixture": "Workbench retro Profile[columns=68, rows=7, ascii=false, palette=RGB, mouse=true]",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        68,
+        7
+      ],
+      "crop": [
+        0,
+        0,
+        68,
+        7
+      ],
+      "scale": 2,
+      "svg_sha256": "3a1236a08fbb29782c045b275aabe117c6d5161fb979bc01e5b9067d531d55cc",
+      "asset": "docs/assets/screens/directory/retro-sorting.webp",
+      "sha256": "2f98ad35f08b742519637816e1200159cbe27ef311aef3999f6c4683d7e09d73"
+    },
+    {
+      "state": "documents/ascii-dirty",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-dirty focus=actions",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "106d8d8cb29c882fe33a7f253be56fcdb639356144667cbab1d321a15ca27510",
+      "asset": "docs/assets/screens/documents/ascii-dirty.webp",
+      "sha256": "9c7aa96829a8968a161537f324108929e5b74938e644f4e0c6d9c6763e8c9df8"
+    },
+    {
+      "state": "documents/ascii-follow",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-follow focus=documentEditor",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "701c67d3237bf867724fd0751cf59a0f38baff22a1c28e3d340703f78b09c2fe",
+      "asset": "docs/assets/screens/documents/ascii-follow.webp",
+      "sha256": "15a3873d5abdf2053e700432440855b1b9d608a0bbfc93baac2e27e9f9196e39"
+    },
+    {
+      "state": "documents/ascii-help",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-help focus=documentHelp",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "ef1c67140d105fd5c73c6917c6e1f0b9da9c75f13287c489d3eade766f7b92ee",
+      "asset": "docs/assets/screens/documents/ascii-help.webp",
+      "sha256": "5f7b256fb839339f4bbd813dc4c00f2ff7649ae471eac71cd9a6304db3f1d1db"
+    },
+    {
+      "state": "documents/ascii-history",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-history focus=documentHelp",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "137b2f4d5ec3bb8282266f32749bb5b49efff8dab9a245c7d094be0ceb3ac5dd",
+      "asset": "docs/assets/screens/documents/ascii-history.webp",
+      "sha256": "cf8d2ed0f5d37ab857a108112e4bb85fce6647de285f0eecd08acb1c01fec5f2"
+    },
+    {
+      "state": "documents/ascii-invalid",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-invalid focus=name",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "5cdfab6cc3764af7feffb09e9724123242a5214257dcd533eaceeaf9a40b92de",
+      "asset": "docs/assets/screens/documents/ascii-invalid.webp",
+      "sha256": "43b8687af5aa8bcde88570a99b6388ec688c0efdf1a86a73ee700ddca2a41d7c"
+    },
+    {
+      "state": "documents/ascii-open",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-open focus=name",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "459c055b8753864eb405210b29dd3758a3df8a1feb757b09db252bae473732c5",
+      "asset": "docs/assets/screens/documents/ascii-open.webp",
+      "sha256": "41fe623886fa57251570fbcdc2baa606f62d95e6c509efde4198252a4f2aa49c"
+    },
+    {
+      "state": "documents/ascii-overwrite",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-overwrite focus=actions",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "8c57e1e042f2efb991fd806617700624eb0747147ea2befb0d9fd9d93f67c550",
+      "asset": "docs/assets/screens/documents/ascii-overwrite.webp",
+      "sha256": "a1082e522540dfb5eb892177fe7d7b0ec1bb7b5c14461434e4f99df89d6f25b7"
+    },
+    {
+      "state": "documents/ascii-preview",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-preview focus=markdownPreview",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "a62f66263d37b4ff18ae8740e4e2b9df685b178df07677ec13f15e3361c9f2f5",
+      "asset": "docs/assets/screens/documents/ascii-preview.webp",
+      "sha256": "d7de9a308af12d76d0d4fb717507429a9775300f46889dddf6f4c3620645ece7"
+    },
+    {
+      "state": "documents/ascii-results",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-results focus=documentHelp",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "f8a0f1561d937343a9dfec96b34b5f2f23d9f91ad4c68b5d5d4719897e8bd237",
+      "asset": "docs/assets/screens/documents/ascii-results.webp",
+      "sha256": "2aba88caeac4b36f1b458f3f6d00875e3b547c6a62b6ed28d13f2df7833dd252"
+    },
+    {
+      "state": "documents/ascii-rich",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-rich focus=report",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "f6cdcad65b2994c34a2159798f464a03a10cecc1e49116bff379bc607ba3c60e",
+      "asset": "docs/assets/screens/documents/ascii-rich.webp",
+      "sha256": "7c44da332294c6469c797c94b0e2d87069cc3ef175c9776b7a39936a1da88785"
+    },
+    {
+      "state": "documents/ascii-ruler",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-ruler focus=documentEditor",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "4a68ed10a20eefd289b25dc5120dc963a178fc746133f129c97119aa9201bb1f",
+      "asset": "docs/assets/screens/documents/ascii-ruler.webp",
+      "sha256": "14b33d59f79403ad96abf5453a78e4e11f5b9132b51838706ac09ec05c6ffd49"
+    },
+    {
+      "state": "documents/ascii-save-as",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-save-as focus=name",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "bd07c9d56e8f7a1ffe6e94fb537966e8f2e501aea1b10d343a3da7150d3f4b7b",
+      "asset": "docs/assets/screens/documents/ascii-save-as.webp",
+      "sha256": "89b9a4e55f3bbc8361eeeb247d1aaf7d0c518622a11e8a2b893cdeafc0b13add"
+    },
+    {
+      "state": "documents/ascii-selection",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] documents/ascii-selection focus=documentEditor",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "9b44ff45fee88bb1d015962dfc4dcd6b50479d7f981396b0d117cef6d88b415d",
+      "asset": "docs/assets/screens/documents/ascii-selection.webp",
+      "sha256": "487b23957b1e9d751608956c8ed6de310daab5024b0887ef1c78501566997240"
+    },
+    {
+      "state": "documents/dark-dirty",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-dirty focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "3b644fd8267b0a2d8143f562323168b156af58a613f34b93f9df56549ead8e68",
+      "asset": "docs/assets/screens/documents/dark-dirty.webp",
+      "sha256": "2b0088aac7ca25e3d2dd5fb513fb7a4a98b63e12f8d978f18e2060d09c0fcff4"
+    },
+    {
+      "state": "documents/dark-follow",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-follow focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "72db8d8f11c17d8c676ddc99493fbac7472f414737777243f33521cbc15d257b",
+      "asset": "docs/assets/screens/documents/dark-follow.webp",
+      "sha256": "989a8f1adf2d725ae62437ba9e7fa39a93e48ef264f2d7e52cdb5874eda9d338"
+    },
+    {
+      "state": "documents/dark-help",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-help focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "a92a7827d3719008e3d11f0ca993709db21efdaa2d79e00984fcc9933d20b88f",
+      "asset": "docs/assets/screens/documents/dark-help.webp",
+      "sha256": "cee8d3533d6e910eb2f9ec7e0140b6e4a2f823106ae0fff6d7f25816a7df8ca0"
+    },
+    {
+      "state": "documents/dark-history",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-history focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "ee93c0f19376f90745d853be71f8f0c5e2d6c75b0794e7b3c97f6171dfdf098e",
+      "asset": "docs/assets/screens/documents/dark-history.webp",
+      "sha256": "15120cd7e081bdda371225d82063198d207ba20bedc9c288f9217e8a1731ccfe"
+    },
+    {
+      "state": "documents/dark-invalid",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-invalid focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "60f977ada421f551f2a527f51044503ee0d59f9ef64798c12b08909ffeebaf35",
+      "asset": "docs/assets/screens/documents/dark-invalid.webp",
+      "sha256": "f3264889417161e8f105bea08ca71a0470c6de33f560b334f6b49bb872d6fdda"
+    },
+    {
+      "state": "documents/dark-narrow",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Narrow document window focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        2,
+        2,
+        42,
+        12
+      ],
+      "scale": 2,
+      "svg_sha256": "14dd48e55902cbf36c2191f6b5507d3b570de929c5729979f10d9ef39b858898",
+      "asset": "docs/assets/screens/documents/dark-narrow.webp",
+      "sha256": "6282723308064b0f8c2bc58f4d783939060f9d69185ff3300ba728b193280599"
+    },
+    {
+      "state": "documents/dark-narrow-preview",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-narrow-preview focus=markdownPreview",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "7fb754d8188ac48172493c2a1c4e914ec9d3c46d6c472ad75c5fff6ccd60e17c",
+      "asset": "docs/assets/screens/documents/dark-narrow-preview.webp",
+      "sha256": "28e7ff9b8258352a29faeebd1f838c2c6d179c9bb21a90572480289642467e65"
+    },
+    {
+      "state": "documents/dark-open",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-open focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "5660363370786709004af89ed86f504f8384ed5ee1067a118f97a4d91f22e5d6",
+      "asset": "docs/assets/screens/documents/dark-open.webp",
+      "sha256": "9fda2e11db3f6baa7c708c111a4337085d872e47f5e45f55bc86fa48d80f8120"
+    },
+    {
+      "state": "documents/dark-overwrite",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-overwrite focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "77b31f0c51e2878a50893ed7e5282d818798109e4867d64bb142024afbd41db1",
+      "asset": "docs/assets/screens/documents/dark-overwrite.webp",
+      "sha256": "1f52b6c2550e8a99352229d47fa75778875d10cffeb9178eccec7d193a42229a"
+    },
+    {
+      "state": "documents/dark-preview",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-preview focus=markdownPreview",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "9dd2dfc4db02bfb4b8d32a0289f6a7e1b7d1bb5b765205adb4a847eb7d8fda58",
+      "asset": "docs/assets/screens/documents/dark-preview.webp",
+      "sha256": "9a8f221a4f9d1ccaf7448f1fac1e45e96085c73e56fc2cdd26a8b350f00ef913"
+    },
+    {
+      "state": "documents/dark-results",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-results focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "14afbdfb0c36c1ac8028f295517ddb6969edc26c9fa2ce7ab4c47a316a4bb7cd",
+      "asset": "docs/assets/screens/documents/dark-results.webp",
+      "sha256": "33f0e567c592a9254079d2fde662993859b7e58b02ecbab9f2ceb9fe0c5bdb72"
+    },
+    {
+      "state": "documents/dark-rich",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-rich focus=report",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "23858fa7efeba271c548ab5d67fa1e9de9992e892d15ddac78f83296527bbdc1",
+      "asset": "docs/assets/screens/documents/dark-rich.webp",
+      "sha256": "df712f2fb25785718bfab0fbf3af644deb0225f03e7f3cedd68db5b82d15572c"
+    },
+    {
+      "state": "documents/dark-ruler",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-ruler focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "e76455a32a723fb25864fd46ab9a0c626afc99677bb39ee0113b634e40d171d5",
+      "asset": "docs/assets/screens/documents/dark-ruler.webp",
+      "sha256": "b384953c3fa684fffb77dd993047032ba9ef28f97b1e40c7e58569ec1f61ef22"
+    },
+    {
+      "state": "documents/dark-save-as",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-save-as focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "a57829bbe7efea61ac0db52ebcf5d0431c568a200d80f3bb12cd9481c5659de7",
+      "asset": "docs/assets/screens/documents/dark-save-as.webp",
+      "sha256": "b2728697e98095a7fddfb6ebab639c819861dd84c2c34b45f155fccfd92c65ed"
+    },
+    {
+      "state": "documents/dark-selection",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/dark-selection focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "cf06f69a410b9f95fc2c6b3fda78c4134dc2ba30317f00c4557e1c3bff7d4236",
+      "asset": "docs/assets/screens/documents/dark-selection.webp",
+      "sha256": "af38b0b6b633154be0ce224d10a7333af14f7456904d1cd553eab160aa14e6ec"
+    },
+    {
+      "state": "documents/light-dirty",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-dirty focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "e8c5150f705277992897f84f7a7b837184fcd39d03012dc4df5f43d6e8c3e108",
+      "asset": "docs/assets/screens/documents/light-dirty.webp",
+      "sha256": "89ddae629cf6c432c60ce0730179ab609f632cdbe91127393d08d1e9f654cdf1"
+    },
+    {
+      "state": "documents/light-follow",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-follow focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "5b13f99c1555d2a3e290424f1fef72293168fd595afb540bed56a179ab41a9f3",
+      "asset": "docs/assets/screens/documents/light-follow.webp",
+      "sha256": "bd86f1e1efcf543e275b323f6cf467814bbe99dc9daf7c2c4712a7d9bedfcba2"
+    },
+    {
+      "state": "documents/light-help",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-help focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "a5e37e36313cff8ed8f1f7d08d94bd2a9dad11c953677c5a11811d8455026f78",
+      "asset": "docs/assets/screens/documents/light-help.webp",
+      "sha256": "8b66464375e3405b9f26b52d258448f18a5bedcbe7ec03c9c6873397324c79ff"
+    },
+    {
+      "state": "documents/light-history",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-history focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "b7bb68a2cf0e2cf4172113cf88b2386c4d3a275eb96956812d181528bacd4d86",
+      "asset": "docs/assets/screens/documents/light-history.webp",
+      "sha256": "a939f3805c0388b1d755ace24f7edeb8204a85d4c7f719c450739e98493fe903"
+    },
+    {
+      "state": "documents/light-invalid",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-invalid focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "1a66cd3f99da7def2ace1254a41012fc4d59fbc36342e2e3f9b41d04056f87f6",
+      "asset": "docs/assets/screens/documents/light-invalid.webp",
+      "sha256": "22347f116714ce1187463f190c7160acd5907eb7da89b51d696d6307eb2c464d"
+    },
+    {
+      "state": "documents/light-open",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-open focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "acdd98d96d1664b8828f87a272520ccfa205c7b8f18dc3b099b16b9b2d4bf345",
+      "asset": "docs/assets/screens/documents/light-open.webp",
+      "sha256": "4216f301cfec731719d49e26f7d25cd82e4773375b6d8762e98c70fff8223da8"
+    },
+    {
+      "state": "documents/light-overwrite",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-overwrite focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "6dbde8a5d1b83b84c0f1d23528d3ea017475472f0d9f4bf1e4e3ffd01cd08315",
+      "asset": "docs/assets/screens/documents/light-overwrite.webp",
+      "sha256": "d1c879ddc6a91646204a2bc958346035e1ffb9acf697cf73a8515f5edcf9be4e"
+    },
+    {
+      "state": "documents/light-preview",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-preview focus=markdownPreview",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "f4ce73a793ac194c65bbb6133d980d3825918ed3e81bff8db5e1ac53cbe4d93a",
+      "asset": "docs/assets/screens/documents/light-preview.webp",
+      "sha256": "9019e3ce0dc3b245d2c5fbe16a9a80546c4a0e05af1ce62ecc8f0aaebb76c5b9"
+    },
+    {
+      "state": "documents/light-results",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-results focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "04c792f4266345b7932eae425f2a85d1c439726bf904f632e48a38f394eb6ebe",
+      "asset": "docs/assets/screens/documents/light-results.webp",
+      "sha256": "5fe680bc878336c091a0139f8e15207bd404147a9ff21b218e187d88600e80e7"
+    },
+    {
+      "state": "documents/light-rich",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-rich focus=report",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "98262d4b03bcb40216176098a770b56540c4badae8cc5236a583fe8c8546bf19",
+      "asset": "docs/assets/screens/documents/light-rich.webp",
+      "sha256": "b458b8edef1e1b89ccad369bbd9ecb10406f15498b7e2e1b2e64beb4a8bf7886"
+    },
+    {
+      "state": "documents/light-ruler",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-ruler focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "01989dfd6cb24d5ed90bb94860ccba0f16029b365b0608f5246f32b9f8dae9be",
+      "asset": "docs/assets/screens/documents/light-ruler.webp",
+      "sha256": "5f0630dd8bd3e34d075a93a9aa5d22d7de509d66ed0a88b363b5f03d309aaed8"
+    },
+    {
+      "state": "documents/light-save-as",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-save-as focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "21b422b37e05081050cceb7ee13cde0a725af4860c28c9bf79bcfb96f24c48c3",
+      "asset": "docs/assets/screens/documents/light-save-as.webp",
+      "sha256": "b1ae632f8b6b1cb4c70a260dcc14998fbca733e91b6e8dee9b822140f9804ea7"
+    },
+    {
+      "state": "documents/light-selection",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/light-selection focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "975a243f3033624780b1b211ad1b355fcb1a19fe919efaa251c220d0688e1394",
+      "asset": "docs/assets/screens/documents/light-selection.webp",
+      "sha256": "d43203483679b38a11a6b49dc12f37d7c592fafe984eb611e20624f9a9f68ec3"
+    },
+    {
+      "state": "documents/retro-dirty",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-dirty focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "341b601ab8209524d342fb634f9e6afdc0e3b4b0e20501670ad138bce7c16cb2",
+      "asset": "docs/assets/screens/documents/retro-dirty.webp",
+      "sha256": "4e83072d0928e6da5de45828c949b12e6153919b2b65771509674761218906ce"
+    },
+    {
+      "state": "documents/retro-follow",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-follow focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "1bf2081d5d39fbdd359d2e8f8e0776b9f538fa8638d458efa209d5ba9268b0b0",
+      "asset": "docs/assets/screens/documents/retro-follow.webp",
+      "sha256": "42a1f104cc92e322aee7f12b8857ed90d3d8e163c273efe58fe0c6811fda449e"
+    },
+    {
+      "state": "documents/retro-help",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-help focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "2acb96c5fac9002aea044b434d07e0bd199cc24b4f27628697732e582d6dd365",
+      "asset": "docs/assets/screens/documents/retro-help.webp",
+      "sha256": "37ae8bcc4fad3e5ddd23d4629bd3f8ea02af6a0962b065dc3d66bfa4d1011884"
+    },
+    {
+      "state": "documents/retro-history",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-history focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "90080a296347a4f2eaf3e9b937701240daaa14e151b1b5440e190dde82ba0dae",
+      "asset": "docs/assets/screens/documents/retro-history.webp",
+      "sha256": "8454bd43849031c34f6711d1d6ac9a95ae4e92ab631184e06838f805e9651374"
+    },
+    {
+      "state": "documents/retro-invalid",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-invalid focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "81732a7acb42243439097aa5b20bf8f092697cc019fd32cf56ae144cf49305e5",
+      "asset": "docs/assets/screens/documents/retro-invalid.webp",
+      "sha256": "f4a330d97381470efa0b8bb670284b09295da5c4bd8d395406a35b2f53128572"
+    },
+    {
+      "state": "documents/retro-open",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-open focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "00361d2af211842eefab188016a339a2212a81eda1d4e42a53ade97d15501b1d",
+      "asset": "docs/assets/screens/documents/retro-open.webp",
+      "sha256": "fd2aff4f74e2d8ce7df4863d04cdce0ff14c33a6a8c2823d961d197f84c43ad2"
+    },
+    {
+      "state": "documents/retro-overwrite",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-overwrite focus=actions",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "95c007097bb05a91619c1f23a672d064fc42129cc6b3bc8265625c00608da579",
+      "asset": "docs/assets/screens/documents/retro-overwrite.webp",
+      "sha256": "10065435d93154d33c5c7b38ee2cbc773d26acaa03f691f62cb9a08e4b942029"
+    },
+    {
+      "state": "documents/retro-preview",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-preview focus=markdownPreview",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "f6a50975930fc9f45a279c83fa540dbaa49374642da76a6a5f67dd7273727cd4",
+      "asset": "docs/assets/screens/documents/retro-preview.webp",
+      "sha256": "5a3b8bb6439a54a7564e077d4a0aa0ceef2bc56bd6195302f2d5c5e525c74db5"
+    },
+    {
+      "state": "documents/retro-results",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-results focus=documentHelp",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "a8edbef4c1d261a817cc0625967fadc595b7c88c99be5812a0de41d176e0932f",
+      "asset": "docs/assets/screens/documents/retro-results.webp",
+      "sha256": "90bc1ac575c1c8719d23f234cd458a5b5597a60869f3e854f3190bd6257cb1a3"
+    },
+    {
+      "state": "documents/retro-rich",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-rich focus=report",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "2e89c3bd1221f434fa644fc25e6208c72a6457dbbdbb25f620266d073aeb9b2a",
+      "asset": "docs/assets/screens/documents/retro-rich.webp",
+      "sha256": "6d7eaa99f703bf3344ba78f9fb86022532c733015e46aed46596a10c860158bb"
+    },
+    {
+      "state": "documents/retro-ruler",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-ruler focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "179337cc1bc28914c5b39c5604da10df69b2106d43b435137fab8ee4fcdf02cf",
+      "asset": "docs/assets/screens/documents/retro-ruler.webp",
+      "sha256": "9e53862cefa537ec1597fc3c95ae5add6c368de01374af2e0c525e3ed0cc82ec"
+    },
+    {
+      "state": "documents/retro-save-as",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-save-as focus=name",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "8aa81bdbce2d2a8ce60f2891cb7525560b7e8db34a85f0603f699ca7131c527a",
+      "asset": "docs/assets/screens/documents/retro-save-as.webp",
+      "sha256": "7c323a23a592ed2eb373def1f0aae112290d26165b91cecc2d39d22376890cac"
+    },
+    {
+      "state": "documents/retro-selection",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] documents/retro-selection focus=documentEditor",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "4023350fffc637b42ddc888fe394bd770295f01b1e56618850ea82d04bc1b000",
+      "asset": "docs/assets/screens/documents/retro-selection.webp",
+      "sha256": "81365fcd629a7b5a03e4bc2aa900843105618d595a43e349eddd5b0537161410"
+    },
+    {
       "state": "handover",
       "fixture": "Automation",
       "profile": {
@@ -1659,6 +3627,30 @@
       "sha256": "b62eae138945199da126790a4e9209a665f29433d728a047196d031fb052ad7a"
     },
     {
+      "state": "parts/actions",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": false,
+        "glyphs": "modern"
+      },
+      "screen": [
+        54,
+        9
+      ],
+      "crop": [
+        0,
+        0,
+        54,
+        9
+      ],
+      "scale": 2,
+      "svg_sha256": "5922d39091e9e34a48157ec3dd7f971046238359ecd3ce3a5d105b6fc6bba277",
+      "asset": "docs/assets/screens/parts/actions.webp",
+      "sha256": "24744ad1d9d805d3061bcde5a9d9c2c82f113f8b0e3950818efc3acda89abc83"
+    },
+    {
       "state": "parts/actions-help-count",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Count activated once focus=actions",
       "profile": {
@@ -1729,30 +3721,6 @@
       "svg_sha256": "3de3b0a787c9aa72712e02df21f7ad7db7861a6d14b678c9423a0528191892dc",
       "asset": "docs/assets/screens/parts/actions-vertical.webp",
       "sha256": "1e933d955426f2b4c446c7b5ccd0e898191305e9f13ae813521dfb9a7cd2b74e"
-    },
-    {
-      "state": "parts/actions",
-      "fixture": "Automation",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": false,
-        "glyphs": "modern"
-      },
-      "screen": [
-        54,
-        9
-      ],
-      "crop": [
-        0,
-        0,
-        54,
-        9
-      ],
-      "scale": 2,
-      "svg_sha256": "5922d39091e9e34a48157ec3dd7f971046238359ecd3ce3a5d105b6fc6bba277",
-      "asset": "docs/assets/screens/parts/actions.webp",
-      "sha256": "24744ad1d9d805d3061bcde5a9d9c2c82f113f8b0e3950818efc3acda89abc83"
     },
     {
       "state": "parts/ansi16",
@@ -2091,8 +4059,8 @@
       "sha256": "2a6dec7de6c89bc0fbb85c57fbadb7f3f4a9e4eecd25dc055f5a1490e4cffb96"
     },
     {
-      "state": "parts/button-dark-pressed",
-      "fixture": "Automation",
+      "state": "parts/button",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Button offset=0 focus=button",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -2100,19 +4068,19 @@
         "glyphs": "modern"
       },
       "screen": [
-        52,
-        9
+        100,
+        25
       ],
       "crop": [
-        0,
-        0,
-        52,
-        9
+        7,
+        7,
+        61,
+        2
       ],
       "scale": 2,
-      "svg_sha256": "197d33ca821bc5edce5aa271595b76b22b283eccdc5f563ec186792b32a6b3d2",
-      "asset": "docs/assets/screens/parts/button-dark-pressed.webp",
-      "sha256": "3ab372f65a8c27590f7c7d9a863ef5ae39fcded26c5f64f7e79081d9c6a2ada9"
+      "svg_sha256": "2822fe9067269786cd2d455606a2e156658472796bd8860a938ef0080f777408",
+      "asset": "docs/assets/screens/parts/button.webp",
+      "sha256": "174edf230cf54eeb0b44a99cd6f0627e2ab5397e1e5ad3b08caab47bb9590179"
     },
     {
       "state": "parts/button-dark",
@@ -2139,7 +4107,7 @@
       "sha256": "7c3415f02087a39dbca4d470eb1c23c9326445271057455fdc154a60d802274e"
     },
     {
-      "state": "parts/button-retro-pressed",
+      "state": "parts/button-dark-pressed",
       "fixture": "Automation",
       "profile": {
         "palette": "RGB",
@@ -2158,9 +4126,9 @@
         9
       ],
       "scale": 2,
-      "svg_sha256": "534a8a0812792bc69b2838a81b25d7a3da8649a5968f2437a018180485fbed95",
-      "asset": "docs/assets/screens/parts/button-retro-pressed.webp",
-      "sha256": "afc28c7a122a19c46e38c55e40a9a1b8b1b88d9fdbbc69cb6773f0a0cdce21f8"
+      "svg_sha256": "197d33ca821bc5edce5aa271595b76b22b283eccdc5f563ec186792b32a6b3d2",
+      "asset": "docs/assets/screens/parts/button-dark-pressed.webp",
+      "sha256": "3ab372f65a8c27590f7c7d9a863ef5ae39fcded26c5f64f7e79081d9c6a2ada9"
     },
     {
       "state": "parts/button-retro",
@@ -2187,8 +4155,32 @@
       "sha256": "a6fb54f9cd3005fc627450526f1e87b624cc80b1ff9d3029002e76339b2b1ca8"
     },
     {
-      "state": "parts/button",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Button offset=0 focus=button",
+      "state": "parts/button-retro-pressed",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        52,
+        9
+      ],
+      "crop": [
+        0,
+        0,
+        52,
+        9
+      ],
+      "scale": 2,
+      "svg_sha256": "534a8a0812792bc69b2838a81b25d7a3da8649a5968f2437a018180485fbed95",
+      "asset": "docs/assets/screens/parts/button-retro-pressed.webp",
+      "sha256": "afc28c7a122a19c46e38c55e40a9a1b8b1b88d9fdbbc69cb6773f0a0cdce21f8"
+    },
+    {
+      "state": "parts/calendar",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] DatePicker offset=58 focus=calendar",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -2203,12 +4195,12 @@
         7,
         7,
         61,
-        2
+        8
       ],
       "scale": 2,
-      "svg_sha256": "2822fe9067269786cd2d455606a2e156658472796bd8860a938ef0080f777408",
-      "asset": "docs/assets/screens/parts/button.webp",
-      "sha256": "174edf230cf54eeb0b44a99cd6f0627e2ab5397e1e5ad3b08caab47bb9590179"
+      "svg_sha256": "a0c9e8b387d0f0603a9ea903de756a2ecc05b0de4ac8f504567616ff03224b9f",
+      "asset": "docs/assets/screens/parts/calendar.webp",
+      "sha256": "e401642aebb2309c00c91cc35fe2d5d3e45321e92f2778b25f9be942eae238e7"
     },
     {
       "state": "parts/calendar-light",
@@ -2257,30 +4249,6 @@
       "svg_sha256": "c9d9314dc7589eaf863192a1906150bc087d21af278618c012fc481bb5578ceb",
       "asset": "docs/assets/screens/parts/calendar-retro.webp",
       "sha256": "098e5ab377b26bec8c1d3d61c3b891e456a39430a7056970706378182fc97cb8"
-    },
-    {
-      "state": "parts/calendar",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] DatePicker offset=58 focus=calendar",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        8
-      ],
-      "scale": 2,
-      "svg_sha256": "a0c9e8b387d0f0603a9ea903de756a2ecc05b0de4ac8f504567616ff03224b9f",
-      "asset": "docs/assets/screens/parts/calendar.webp",
-      "sha256": "e401642aebb2309c00c91cc35fe2d5d3e45321e92f2778b25f9be942eae238e7"
     },
     {
       "state": "parts/chart-0",
@@ -2427,6 +4395,30 @@
       "sha256": "1f0f4fbd8753adbd13459570afca5f1aa40cdd44ae8755b5e67b5af0c2f2d84b"
     },
     {
+      "state": "parts/charts",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tabs / TextChart offset=105 focus=charts",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        10
+      ],
+      "scale": 2,
+      "svg_sha256": "a9c2d8df676700b7ba1ceb6d3e59beac08f6a6ac346f8b9459368dc8ee2654ac",
+      "asset": "docs/assets/screens/parts/charts.webp",
+      "sha256": "c139f837dcc2ebfdaf3353f8e847f023b0cae5e58cd95d4d59ce3702d6abe09d"
+    },
+    {
       "state": "parts/charts-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tabs / TextChart offset=105 focus=charts",
       "profile": {
@@ -2475,8 +4467,8 @@
       "sha256": "6ef508c06e5b1375b33f27fde263620f8eb364f5c9b44bee5b39e955f85f9c9b"
     },
     {
-      "state": "parts/charts",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tabs / TextChart offset=105 focus=charts",
+      "state": "parts/check",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] CheckBox offset=11 focus=check",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -2491,12 +4483,12 @@
         7,
         7,
         61,
-        10
+        1
       ],
       "scale": 2,
-      "svg_sha256": "a9c2d8df676700b7ba1ceb6d3e59beac08f6a6ac346f8b9459368dc8ee2654ac",
-      "asset": "docs/assets/screens/parts/charts.webp",
-      "sha256": "c139f837dcc2ebfdaf3353f8e847f023b0cae5e58cd95d4d59ce3702d6abe09d"
+      "svg_sha256": "54f32567ed388659f9cbf43d3701dd85ef5479a435aff51505477d5b6767b760",
+      "asset": "docs/assets/screens/parts/check.webp",
+      "sha256": "45cc153f781ce468e1ef5196356e10f16bd92f5a4f811090141c704a7ced40ed"
     },
     {
       "state": "parts/check-light",
@@ -2547,8 +4539,8 @@
       "sha256": "b722ecfe33ed27a479843b0e21e4ddc34d908edad01285a73c107837bc879ddf"
     },
     {
-      "state": "parts/check",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] CheckBox offset=11 focus=check",
+      "state": "parts/combo",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Combo box offset=40 focus=combo",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -2566,9 +4558,9 @@
         1
       ],
       "scale": 2,
-      "svg_sha256": "54f32567ed388659f9cbf43d3701dd85ef5479a435aff51505477d5b6767b760",
-      "asset": "docs/assets/screens/parts/check.webp",
-      "sha256": "45cc153f781ce468e1ef5196356e10f16bd92f5a4f811090141c704a7ced40ed"
+      "svg_sha256": "c3624e456ee78c7278e521d1d53e90ebed4629793d9f8b9d8276b5d5a4e2f441",
+      "asset": "docs/assets/screens/parts/combo.webp",
+      "sha256": "1b3ead4f584b55f029cb0e1aa6b523caafe77a43a0d8957c133b4f249cc827c9"
     },
     {
       "state": "parts/combo-committed",
@@ -2617,30 +4609,6 @@
       "svg_sha256": "d86b033fdbf5970b178b9786cb32d17d2fa7526d13bfd84ef48005528102868d",
       "asset": "docs/assets/screens/parts/combo-preview.webp",
       "sha256": "9da2b28bf8926bdf505cd6830d06861af7aa7a0ffa68111b937543ca89ea020a"
-    },
-    {
-      "state": "parts/combo",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Combo box offset=40 focus=combo",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "c3624e456ee78c7278e521d1d53e90ebed4629793d9f8b9d8276b5d5a4e2f441",
-      "asset": "docs/assets/screens/parts/combo.webp",
-      "sha256": "1b3ead4f584b55f029cb0e1aa6b523caafe77a43a0d8957c133b4f249cc827c9"
     },
     {
       "state": "parts/compact-BARS",
@@ -2907,6 +4875,30 @@
       "sha256": "1caa3e8c2c4bb7ca8c85349dcf4bf52940ea161d368eb954b3a6b40f8a2f0d83"
     },
     {
+      "state": "parts/duplicate",
+      "fixture": "Published example",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": false,
+        "glyphs": "legacy"
+      },
+      "screen": [
+        120,
+        50
+      ],
+      "crop": [
+        0,
+        0,
+        84,
+        12
+      ],
+      "scale": 1,
+      "svg_sha256": "dcfb70a8bb1a3fb74e2fbe98343e57856b7f3c2f18040c667598aa75ca168bb3",
+      "asset": "docs/assets/screens/parts/duplicate.webp",
+      "sha256": "8c1a0f519d1422ab2e2e84ffe5f0262fc2986ec00aa1c4e1518ba73d0bccec0a"
+    },
+    {
       "state": "parts/duplicate-status",
       "fixture": "Published example",
       "profile": {
@@ -2931,28 +4923,28 @@
       "sha256": "e4183474aa9cc5ede3dec94c85d4f81f8d321b5393a04b7785d34fd0f633eb68"
     },
     {
-      "state": "parts/duplicate",
-      "fixture": "Published example",
+      "state": "parts/editable",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Editable combo offset=43 focus=editable",
       "profile": {
         "palette": "RGB",
         "ascii": false,
-        "mouse": false,
-        "glyphs": "legacy"
+        "mouse": true,
+        "glyphs": "modern"
       },
       "screen": [
-        120,
-        50
+        100,
+        25
       ],
       "crop": [
-        0,
-        0,
-        84,
-        12
+        7,
+        7,
+        61,
+        1
       ],
-      "scale": 1,
-      "svg_sha256": "dcfb70a8bb1a3fb74e2fbe98343e57856b7f3c2f18040c667598aa75ca168bb3",
-      "asset": "docs/assets/screens/parts/duplicate.webp",
-      "sha256": "8c1a0f519d1422ab2e2e84ffe5f0262fc2986ec00aa1c4e1518ba73d0bccec0a"
+      "scale": 2,
+      "svg_sha256": "b94442457c69f3fc1cd020ca7555a1ec1e1149d7bca4e75ff2f8f441e81f57d5",
+      "asset": "docs/assets/screens/parts/editable.webp",
+      "sha256": "cee9a55455dd05fa81f7b7380b0591b984066570858f65161877e0ff6aeb8d26"
     },
     {
       "state": "parts/editable-committed",
@@ -3051,30 +5043,6 @@
       "sha256": "1735b29a9b7d3269b51628a5973a9be65f583125fae1efdc95c1a980f8b53e72"
     },
     {
-      "state": "parts/editable",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Editable combo offset=43 focus=editable",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "b94442457c69f3fc1cd020ca7555a1ec1e1149d7bca4e75ff2f8f441e81f57d5",
-      "asset": "docs/assets/screens/parts/editable.webp",
-      "sha256": "cee9a55455dd05fa81f7b7380b0591b984066570858f65161877e0ff6aeb8d26"
-    },
-    {
       "state": "parts/enabled-menu",
       "fixture": "Automation",
       "profile": {
@@ -3097,6 +5065,30 @@
       "svg_sha256": "708ee56c9fbeae991477ce427008c6ea42f769b9e8d0274849ccacabbb0f61b4",
       "asset": "docs/assets/screens/parts/enabled-menu.webp",
       "sha256": "1c6081958372b2e3172eb581fe0e03208ec98edfd76a4ff99d848a53dad18d6a"
+    },
+    {
+      "state": "parts/error",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] ErrorDisplay offset=132 focus=error",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        3
+      ],
+      "scale": 2,
+      "svg_sha256": "8cf8d079f7e1634a6054d2f38b795bb5415967c738f3cfbe43c8c80100961759",
+      "asset": "docs/assets/screens/parts/error.webp",
+      "sha256": "2da60a99273f9cce222dee79eb97eb444a5150896d1414ae43cbfbe0991e60c4"
     },
     {
       "state": "parts/error-details",
@@ -3123,8 +5115,8 @@
       "sha256": "8ab276eb0ce16eb2807e3f0538b5f387299cb6bde8ea2ed392e1e59acc4fae6b"
     },
     {
-      "state": "parts/error",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] ErrorDisplay offset=132 focus=error",
+      "state": "parts/file",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] FilePicker offset=79 focus=file",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -3142,9 +5134,9 @@
         3
       ],
       "scale": 2,
-      "svg_sha256": "8cf8d079f7e1634a6054d2f38b795bb5415967c738f3cfbe43c8c80100961759",
-      "asset": "docs/assets/screens/parts/error.webp",
-      "sha256": "2da60a99273f9cce222dee79eb97eb444a5150896d1414ae43cbfbe0991e60c4"
+      "svg_sha256": "0ca77203e87c955dedfa074170586dbf45d540548e42a2838e132bb1673bc44e",
+      "asset": "docs/assets/screens/parts/file.webp",
+      "sha256": "d81d1e835de83be58fec5283b941c524f3eac30d1bfd75b2ce362e2a2c708bd4"
     },
     {
       "state": "parts/file-light",
@@ -3219,30 +5211,6 @@
       "sha256": "fd605eb582a22ce7f5142f2d2e392dba67bec029236d293813819cd69bbca101"
     },
     {
-      "state": "parts/file",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] FilePicker offset=79 focus=file",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        3
-      ],
-      "scale": 2,
-      "svg_sha256": "0ca77203e87c955dedfa074170586dbf45d540548e42a2838e132bb1673bc44e",
-      "asset": "docs/assets/screens/parts/file.webp",
-      "sha256": "d81d1e835de83be58fec5283b941c524f3eac30d1bfd75b2ce362e2a2c708bd4"
-    },
-    {
       "state": "parts/formats",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Volume (%) offset=172 focus=null",
       "profile": {
@@ -3315,30 +5283,6 @@
       "sha256": "d45798c4e17884c6dd0768d4db7e2de9aadc20d5ef0636f03932ae4ecf4acedc"
     },
     {
-      "state": "parts/horizontal-shift",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Horizontal offset 36 focus=horizontal",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        2
-      ],
-      "scale": 2,
-      "svg_sha256": "c83b63cc4bc0b39f51ccc5ae9b77a83a8d42417f5307864cf9be44f1169aca37",
-      "asset": "docs/assets/screens/parts/horizontal-shift.webp",
-      "sha256": "95cd3f6656f86b9438d696057232432469210a3a2099137d2c04d8a6f9a64675"
-    },
-    {
       "state": "parts/horizontal",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Horizontal scroll offset=120 focus=horizontal",
       "profile": {
@@ -3363,6 +5307,126 @@
       "sha256": "514ef3250a47ae8a1c998a635b5de32fa246d55abf6b394e4516e123df231f4a"
     },
     {
+      "state": "parts/horizontal-shift",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Horizontal offset 36 focus=horizontal",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        2
+      ],
+      "scale": 2,
+      "svg_sha256": "c83b63cc4bc0b39f51ccc5ae9b77a83a8d42417f5307864cf9be44f1169aca37",
+      "asset": "docs/assets/screens/parts/horizontal-shift.webp",
+      "sha256": "95cd3f6656f86b9438d696057232432469210a3a2099137d2c04d8a6f9a64675"
+    },
+    {
+      "state": "parts/host-clipboard-ascii",
+      "fixture": "Workbench ascii Profile[columns=100, rows=25, ascii=true, palette=MONO, mouse=true] System clipboard command focus=sample",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        1,
+        42,
+        12
+      ],
+      "scale": 2,
+      "svg_sha256": "f26d0627b8ef07def2d4d5016d29ac569570c4f8803d809cc3fc86eba6a2d49a",
+      "asset": "docs/assets/screens/parts/host-clipboard-ascii.webp",
+      "sha256": "62c0a2299cc025d55180c72198e66fd539228662ddd01ba073385f8a4b2159f7"
+    },
+    {
+      "state": "parts/host-clipboard-dark",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] System clipboard command focus=sample",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        1,
+        42,
+        12
+      ],
+      "scale": 2,
+      "svg_sha256": "366575af8f8c91bdea00964cc642d6def7992ce15d41fe570e3cf0da051efe90",
+      "asset": "docs/assets/screens/parts/host-clipboard-dark.webp",
+      "sha256": "d20610d36037b57e334c0a6f0b247e8ea62d547512c46bd0546b748578342078"
+    },
+    {
+      "state": "parts/host-clipboard-light",
+      "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] System clipboard command focus=sample",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        1,
+        42,
+        12
+      ],
+      "scale": 2,
+      "svg_sha256": "9d6a72b01090fa11f160b3b61ba9b356120f4b4ebc457e298223cb884fdd7fa4",
+      "asset": "docs/assets/screens/parts/host-clipboard-light.webp",
+      "sha256": "3a373a3dccd88ce3dda0e84e70c70d55b9a4ad7f4c8e43b927279f6c0306731b"
+    },
+    {
+      "state": "parts/host-clipboard-retro",
+      "fixture": "Workbench retro Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] System clipboard command focus=sample",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        1,
+        42,
+        12
+      ],
+      "scale": 2,
+      "svg_sha256": "7e2b96f084230cc8f8b79b75c2f99cfac8a4fd523615440786fc5940be87fc93",
+      "asset": "docs/assets/screens/parts/host-clipboard-retro.webp",
+      "sha256": "d0a8241dd4349d2f814b0da205403447d7e420757be9c7d968bddf0df700ba5e"
+    },
+    {
       "state": "parts/indicators",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Activity indicators offset=172 focus=null",
       "profile": {
@@ -3385,6 +5449,30 @@
       "svg_sha256": "c985878edea2295d52ea5a2e8d0535b027ea4bc296b74440c9890189766ba1fa",
       "asset": "docs/assets/screens/parts/indicators.webp",
       "sha256": "89115cfc8a8335cae42910aa4ce7f953dfde1fc67aaa2681b67c2235011daa5a"
+    },
+    {
+      "state": "parts/input",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] TextField offset=17 focus=input",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        1
+      ],
+      "scale": 2,
+      "svg_sha256": "fa659bf236d4e246a676b143d40c3cc5f8aea6b05d78d9218b7cc4b14a2a5665",
+      "asset": "docs/assets/screens/parts/input.webp",
+      "sha256": "ed565e0789b85c8adca30b0cae40d95a15ddaf747572679f89dd692f5bc56e35"
     },
     {
       "state": "parts/input-light",
@@ -3433,30 +5521,6 @@
       "svg_sha256": "3c3f85ea554ffe797e4a0e8c6e9473409499aa567545a1d37ce32b4cab1b1a13",
       "asset": "docs/assets/screens/parts/input-retro.webp",
       "sha256": "7412bed52261c1c0af3b8581db91215cc578c596175be8c94987ee52f7bd05c0"
-    },
-    {
-      "state": "parts/input",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] TextField offset=17 focus=input",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "fa659bf236d4e246a676b143d40c3cc5f8aea6b05d78d9218b7cc4b14a2a5665",
-      "asset": "docs/assets/screens/parts/input.webp",
-      "sha256": "ed565e0789b85c8adca30b0cae40d95a15ddaf747572679f89dd692f5bc56e35"
     },
     {
       "state": "parts/label",
@@ -3603,6 +5667,30 @@
       "sha256": "960a6b5d36642f70c23e26e33a6eff10a5c2555db98ac66ce1f74819a16dd179"
     },
     {
+      "state": "parts/list",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Multiple selection offset=35 focus=list",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        3
+      ],
+      "scale": 2,
+      "svg_sha256": "5529a770de96772518472e575da87d8301211eba4e244d97574d28a848cb85ab",
+      "asset": "docs/assets/screens/parts/list.webp",
+      "sha256": "62b27feca608aa9c6680cfac489e7b13bb2aa3d11ca33bc57adc0c2fc3845b8f"
+    },
+    {
       "state": "parts/list-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Multiple selection offset=35 focus=list",
       "profile": {
@@ -3651,30 +5739,6 @@
       "sha256": "25639d87192576a7702161d2b3038a5fc37f05e94a679bcdd1358dee46c53222"
     },
     {
-      "state": "parts/list",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Multiple selection offset=35 focus=list",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        3
-      ],
-      "scale": 2,
-      "svg_sha256": "5529a770de96772518472e575da87d8301211eba4e244d97574d28a848cb85ab",
-      "asset": "docs/assets/screens/parts/list.webp",
-      "sha256": "62b27feca608aa9c6680cfac489e7b13bb2aa3d11ca33bc57adc0c2fc3845b8f"
-    },
-    {
       "state": "parts/logo",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Logo offset=143 focus=menu",
       "profile": {
@@ -3697,6 +5761,30 @@
       "svg_sha256": "0ce9c12e26d412306810029788b28926a179690b11534856c6b7ff71054bd9ac",
       "asset": "docs/assets/screens/parts/logo.webp",
       "sha256": "a261aea18e789c2a379ebc869d27dd69e55f038d8a0950526eac3b3befc0fe81"
+    },
+    {
+      "state": "parts/memo",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Multiline text offset=23 focus=memo",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        5
+      ],
+      "scale": 2,
+      "svg_sha256": "a610e2cf3d89f4ec7d72fdf80870ea4321d4a21f2761967e38bcd2e472a70936",
+      "asset": "docs/assets/screens/parts/memo.webp",
+      "sha256": "cc904a4b380eb19d11f5f85bec6142c13cec47fe10bba98501c859fd8efbd021"
     },
     {
       "state": "parts/memo-light",
@@ -3747,8 +5835,8 @@
       "sha256": "00d00b58eec8f15fbf60a4c279720e4b23555cb9e123b263e5889dd0e6349df3"
     },
     {
-      "state": "parts/memo",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Multiline text offset=23 focus=memo",
+      "state": "parts/menu",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Menu offset=156 focus=menu",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -3763,12 +5851,12 @@
         7,
         7,
         61,
-        5
+        1
       ],
       "scale": 2,
-      "svg_sha256": "a610e2cf3d89f4ec7d72fdf80870ea4321d4a21f2761967e38bcd2e472a70936",
-      "asset": "docs/assets/screens/parts/memo.webp",
-      "sha256": "cc904a4b380eb19d11f5f85bec6142c13cec47fe10bba98501c859fd8efbd021"
+      "svg_sha256": "a590a27354a757cc4ee0d5cd65fa32d90a45aa34ff6f60d033d0806604319762",
+      "asset": "docs/assets/screens/parts/menu.webp",
+      "sha256": "20b7d653168eadbcded996c550e23c72cef58293b26a53d61c5b6188b1a96700"
     },
     {
       "state": "parts/menu-editor-both",
@@ -3790,9 +5878,9 @@
         25
       ],
       "scale": 2,
-      "svg_sha256": "89722a4a208d1460c5844610055eae1077a776ed7881c040d0ffeeb7cc9afd75",
+      "svg_sha256": "282b92a6b54c5ab84dec14d09b9362d8154492e7515adaabf284b9a6f01a083e",
       "asset": "docs/assets/screens/parts/menu-editor-both.webp",
-      "sha256": "037d2c3ed1d3cdc1700e4ddcd992a87e9f000b8a9045f15c48bea41a3561a1cf"
+      "sha256": "94fae2433eefba40888738c9010495e5622ce5d0ef53a0f36cae98478658a9ba"
     },
     {
       "state": "parts/menu-editor-checks",
@@ -3814,9 +5902,9 @@
         25
       ],
       "scale": 2,
-      "svg_sha256": "50912ca073c31ba1f9417a2a62b01cfbab10383d96d165744915760c61e0a5a1",
+      "svg_sha256": "8570b92478073d74142c2296f64e2e479aaaac54342598640dc1a6fef703176f",
       "asset": "docs/assets/screens/parts/menu-editor-checks.webp",
-      "sha256": "fd856bf7c6dd63ff69932d768143cab0efedd2e78f21f3503848ebd2cff1605d"
+      "sha256": "7e3c80a70d246e44d762d37306dfdbf48a2ea618a697f18b638f9119f16c5a19"
     },
     {
       "state": "parts/menu-export",
@@ -3910,33 +5998,9 @@
         25
       ],
       "scale": 2,
-      "svg_sha256": "52def9f2d405a1b7e8f5f6e95824bc3a513b71cf202ccefa4c74b583ea67efd3",
+      "svg_sha256": "618cb7535d212c98f7b3d8a6ca4163a0a9cb13bfa4728145b9f53852c03dec7f",
       "asset": "docs/assets/screens/parts/menu-theme-radio.webp",
-      "sha256": "a620bc0ceacda51c724a5796af0e973ed0d52de28e12fa236edf8380c5218526"
-    },
-    {
-      "state": "parts/menu",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Menu offset=156 focus=menu",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "a590a27354a757cc4ee0d5cd65fa32d90a45aa34ff6f60d033d0806604319762",
-      "asset": "docs/assets/screens/parts/menu.webp",
-      "sha256": "20b7d653168eadbcded996c550e23c72cef58293b26a53d61c5b6188b1a96700"
+      "sha256": "2007453b617917194e308cb2e427ec8b0138a78ced988ea6a6f9e5192e117256"
     },
     {
       "state": "parts/mixed",
@@ -4107,6 +6171,30 @@
       "sha256": "339724195ee0591e507cb16cee9d7a59b0e2e92f84ed002f5801cc2f1d339020"
     },
     {
+      "state": "parts/paragraph",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Paragraph offset=124 focus=error",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        2
+      ],
+      "scale": 2,
+      "svg_sha256": "8468eae87e1a09790866bf1bbc5fbbead439a6a8131eb337b289bd2446a0f4b8",
+      "asset": "docs/assets/screens/parts/paragraph.webp",
+      "sha256": "c5d647b88f6e323e6375ce4c7a15aec955f0cc23306653a6be2d147d651ffd62"
+    },
+    {
       "state": "parts/paragraph-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Paragraph offset=124 focus=error",
       "profile": {
@@ -4155,8 +6243,8 @@
       "sha256": "b01ec383e3dcf0eaf1836c2b152f013c27a012c94de6ea9ab8be5f31bd0dd701"
     },
     {
-      "state": "parts/paragraph",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Paragraph offset=124 focus=error",
+      "state": "parts/password",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Password offset=20 focus=password",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -4171,12 +6259,12 @@
         7,
         7,
         61,
-        2
+        1
       ],
       "scale": 2,
-      "svg_sha256": "8468eae87e1a09790866bf1bbc5fbbead439a6a8131eb337b289bd2446a0f4b8",
-      "asset": "docs/assets/screens/parts/paragraph.webp",
-      "sha256": "c5d647b88f6e323e6375ce4c7a15aec955f0cc23306653a6be2d147d651ffd62"
+      "svg_sha256": "bc16dc52e9bcba5d868b11104d7ad34f6e8b3d37949e4eb2a68d6be091340b31",
+      "asset": "docs/assets/screens/parts/password.webp",
+      "sha256": "77437720ffe370c5bb9c8965901876c6ac81f70cd7ec9d2269732729f8b825bb"
     },
     {
       "state": "parts/password-light",
@@ -4227,30 +6315,6 @@
       "sha256": "d6bbf0005f1c70241ced4a59ecc1166faecac8d2b2cf253830f2bcb19441b666"
     },
     {
-      "state": "parts/password",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Password offset=20 focus=password",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "bc16dc52e9bcba5d868b11104d7ad34f6e8b3d37949e4eb2a68d6be091340b31",
-      "asset": "docs/assets/screens/parts/password.webp",
-      "sha256": "77437720ffe370c5bb9c8965901876c6ac81f70cd7ec9d2269732729f8b825bb"
-    },
-    {
       "state": "parts/progress",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Progress offset=55 focus=calendar",
       "profile": {
@@ -4273,6 +6337,30 @@
       "svg_sha256": "23ecf31debaa1f58f3400b70bc6d9f7c41893d1b6fd7488b03d1c6cc976831d0",
       "asset": "docs/assets/screens/parts/progress.webp",
       "sha256": "764874e20cc58c5813e445f13816f85a62eca205e450b2fc4bc58c267b62c453"
+    },
+    {
+      "state": "parts/radio",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Radio buttons offset=30 focus=radio",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        3
+      ],
+      "scale": 2,
+      "svg_sha256": "1f2ee86948030ab1655fa2aa149b5a634f81a9ccbfb95d5d5d4a35e2a497db7c",
+      "asset": "docs/assets/screens/parts/radio.webp",
+      "sha256": "d28ed0fdca9a48ef739222ea2ad530d0434092963348b98769d4787f233ec478"
     },
     {
       "state": "parts/radio-light",
@@ -4323,28 +6411,28 @@
       "sha256": "147dafa120aadeb796de94c38c886a6186b082b2b5d00aa438ee9ac3da66f603"
     },
     {
-      "state": "parts/radio",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Radio buttons offset=30 focus=radio",
+      "state": "parts/reconciled",
+      "fixture": "Published example",
       "profile": {
         "palette": "RGB",
         "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
+        "mouse": false,
+        "glyphs": "legacy"
       },
       "screen": [
-        100,
-        25
+        120,
+        50
       ],
       "crop": [
-        7,
-        7,
-        61,
-        3
+        0,
+        0,
+        84,
+        8
       ],
-      "scale": 2,
-      "svg_sha256": "1f2ee86948030ab1655fa2aa149b5a634f81a9ccbfb95d5d5d4a35e2a497db7c",
-      "asset": "docs/assets/screens/parts/radio.webp",
-      "sha256": "d28ed0fdca9a48ef739222ea2ad530d0434092963348b98769d4787f233ec478"
+      "scale": 1,
+      "svg_sha256": "e58af4d36bf52ebee8b97cd2ac1f232a331d23ef525f8b502d056caa78ec992d",
+      "asset": "docs/assets/screens/parts/reconciled.webp",
+      "sha256": "b2d7242e639b60cfe4d18fc18fec862b302d4d95195aa2c5e155eadefc14de0e"
     },
     {
       "state": "parts/reconciled-status",
@@ -4371,28 +6459,28 @@
       "sha256": "cd7f8db23eae8dcd391da7821ee903159e8459062a14050267543d7852c8ac16"
     },
     {
-      "state": "parts/reconciled",
-      "fixture": "Published example",
+      "state": "parts/reference",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference focus=team",
       "profile": {
         "palette": "RGB",
         "ascii": false,
-        "mouse": false,
-        "glyphs": "legacy"
+        "mouse": true,
+        "glyphs": "modern"
       },
       "screen": [
-        120,
-        50
+        100,
+        25
       ],
       "crop": [
         0,
         0,
-        84,
-        8
+        100,
+        25
       ],
-      "scale": 1,
-      "svg_sha256": "e58af4d36bf52ebee8b97cd2ac1f232a331d23ef525f8b502d056caa78ec992d",
-      "asset": "docs/assets/screens/parts/reconciled.webp",
-      "sha256": "b2d7242e639b60cfe4d18fc18fec862b302d4d95195aa2c5e155eadefc14de0e"
+      "scale": 2,
+      "svg_sha256": "952239c5022be64937b9c2c10ef1fe91a5676dadf0e3919250cea22c4b63b7e9",
+      "asset": "docs/assets/screens/parts/reference.webp",
+      "sha256": "31a0b265b78de8f32bb64f23a162a60e645e3176032a6a691fd0356c69e77b48"
     },
     {
       "state": "parts/reference-access",
@@ -4417,6 +6505,30 @@
       "svg_sha256": "390c2a9b2ec2f8e61a716d2ed9938f9705b02a831bae756394e5a24957fb3a3c",
       "asset": "docs/assets/screens/parts/reference-access.webp",
       "sha256": "eef6fe33e4d7e5aaeba9750f8d8444e2f77f8e3efcd8b5a07c720192a24ebe8c"
+    },
+    {
+      "state": "parts/reference-commit",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-commit focus=delivery",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "85c3decfd8d07b685b8c3508dca804d6e7df0f77afd077a3f158e52221c63cfb",
+      "asset": "docs/assets/screens/parts/reference-commit.webp",
+      "sha256": "e1eb71ccb4ef1ec1ec30909b802155b66d20b934b6139b3bd8a7b6ff9801d3c8"
     },
     {
       "state": "parts/reference-commit-ansi16",
@@ -4611,30 +6723,6 @@
       "sha256": "53763d5414e103c0bb1b9983b3240fb85277fe5a8d73a18f3e10a1014d899d75"
     },
     {
-      "state": "parts/reference-commit",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-commit focus=delivery",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        0,
-        0,
-        100,
-        25
-      ],
-      "scale": 2,
-      "svg_sha256": "85c3decfd8d07b685b8c3508dca804d6e7df0f77afd077a3f158e52221c63cfb",
-      "asset": "docs/assets/screens/parts/reference-commit.webp",
-      "sha256": "e1eb71ccb4ef1ec1ec30909b802155b66d20b934b6139b3bd8a7b6ff9801d3c8"
-    },
-    {
       "state": "parts/reference-disabled",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-disabled focus=delivery",
       "profile": {
@@ -4705,6 +6793,30 @@
       "svg_sha256": "169699fb5aec479255f1b4b74c37edb407845a9edb84c10f88885ba98310daad",
       "asset": "docs/assets/screens/parts/reference-modal.webp",
       "sha256": "3da984ec89b1af412b3c36f0fa9e19546f17ceee215c74609341fee5f021e08d"
+    },
+    {
+      "state": "parts/reference-preview",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-preview focus=delivery",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "16cdc7190d835c72c1ad9417b817bce91eb44116bf0594c8ecd11264b764c9a5",
+      "asset": "docs/assets/screens/parts/reference-preview.webp",
+      "sha256": "7d63a96ceed8a72f9d9943973ae602a13d1adea99d860bdf08548f8bf48c4cd4"
     },
     {
       "state": "parts/reference-preview-ansi16",
@@ -4899,30 +7011,6 @@
       "sha256": "ea3d5907a63a1b718c37df707cb82dbcba40dbe6971fb88e241a702a3193c204"
     },
     {
-      "state": "parts/reference-preview",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-preview focus=delivery",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        0,
-        0,
-        100,
-        25
-      ],
-      "scale": 2,
-      "svg_sha256": "16cdc7190d835c72c1ad9417b817bce91eb44116bf0594c8ecd11264b764c9a5",
-      "asset": "docs/assets/screens/parts/reference-preview.webp",
-      "sha256": "7d63a96ceed8a72f9d9943973ae602a13d1adea99d860bdf08548f8bf48c4cd4"
-    },
-    {
       "state": "parts/reference-validation",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference-validation focus=address",
       "profile": {
@@ -4969,30 +7057,6 @@
       "svg_sha256": "c769672bb32a0487630577ef3630871bdfd018085f45d29c5db24d00606e3a34",
       "asset": "docs/assets/screens/parts/reference-windows.webp",
       "sha256": "38344fa2319ae6d3107f565abb2bd4edd14dd9994318e4d558ccf46adac2d71c"
-    },
-    {
-      "state": "parts/reference",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/reference focus=team",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        0,
-        0,
-        100,
-        25
-      ],
-      "scale": 2,
-      "svg_sha256": "952239c5022be64937b9c2c10ef1fe91a5676dadf0e3919250cea22c4b63b7e9",
-      "asset": "docs/assets/screens/parts/reference.webp",
-      "sha256": "31a0b265b78de8f32bb64f23a162a60e645e3176032a6a691fd0356c69e77b48"
     },
     {
       "state": "parts/scatter-basic",
@@ -5163,6 +7227,30 @@
       "sha256": "81407e8cf8636fd3b0130ef12c7a67a9c864e0a1ecfb40e186352eeffafb11e4"
     },
     {
+      "state": "parts/slider",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Slider offset=52 focus=slider",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        1
+      ],
+      "scale": 2,
+      "svg_sha256": "ce5bd69120e5aceeb09052d8235987d6cb3d2e7252f990fd8fd1769a51351f0e",
+      "asset": "docs/assets/screens/parts/slider.webp",
+      "sha256": "6bd835ef508617a7795dad61128821138d6a886c5ddc019c69077d30df2f60db"
+    },
+    {
       "state": "parts/slider-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Slider offset=52 focus=slider",
       "profile": {
@@ -5209,30 +7297,6 @@
       "svg_sha256": "49a126ff73ef3684da688b11f0b324e9a08c3ec56b9e738275a310aa29c5d9e8",
       "asset": "docs/assets/screens/parts/slider-retro.webp",
       "sha256": "8a0453d50816112d8e71b478d8bb96ac698aa8e8929c3ec16f069193c001b5e4"
-    },
-    {
-      "state": "parts/slider",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Slider offset=52 focus=slider",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        1
-      ],
-      "scale": 2,
-      "svg_sha256": "ce5bd69120e5aceeb09052d8235987d6cb3d2e7252f990fd8fd1769a51351f0e",
-      "asset": "docs/assets/screens/parts/slider.webp",
-      "sha256": "6bd835ef508617a7795dad61128821138d6a886c5ddc019c69077d30df2f60db"
     },
     {
       "state": "parts/spark",
@@ -5427,6 +7491,30 @@
       "sha256": "1aeea625a13b3e1d1f0304e1b82c0dbfe752525245f747297af3cd93e17f338f"
     },
     {
+      "state": "parts/system",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/system focus=system",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        0,
+        0,
+        100,
+        25
+      ],
+      "scale": 2,
+      "svg_sha256": "d327dd1072e394abeec8f2db692802ece15fd5e1e42663b984edb68e9b6dac04",
+      "asset": "docs/assets/screens/parts/system.webp",
+      "sha256": "1541900fdd2dd182068f4f237becd54a8224be4266a1c1834bbbe8222ce73488"
+    },
+    {
       "state": "parts/system-appearance",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/system-appearance focus=system",
       "profile": {
@@ -5451,8 +7539,8 @@
       "sha256": "5c577d8e49c6f06e2788289a2d584d93b4b2649a8878ac1e262362e4dff938bd"
     },
     {
-      "state": "parts/system",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] parts/system focus=system",
+      "state": "parts/table",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] TextTable offset=68 focus=table",
       "profile": {
         "palette": "RGB",
         "ascii": false,
@@ -5464,15 +7552,15 @@
         25
       ],
       "crop": [
-        0,
-        0,
-        100,
-        25
+        7,
+        7,
+        61,
+        4
       ],
       "scale": 2,
-      "svg_sha256": "d327dd1072e394abeec8f2db692802ece15fd5e1e42663b984edb68e9b6dac04",
-      "asset": "docs/assets/screens/parts/system.webp",
-      "sha256": "1541900fdd2dd182068f4f237becd54a8224be4266a1c1834bbbe8222ce73488"
+      "svg_sha256": "1b91aa8c08a509de6988605cc5e0c6a773fa50e52edbf6843ac461fe28aa8896",
+      "asset": "docs/assets/screens/parts/table.webp",
+      "sha256": "bf84d6d0e4f76aa83e7ba4bdfc81cfbb2b14d76bbf35e721bae4f33689ce533e"
     },
     {
       "state": "parts/table-light",
@@ -5521,30 +7609,6 @@
       "svg_sha256": "113c50353198127f17dfe810a6db08d8ec4654d5e8b40748ed928ef994703e1c",
       "asset": "docs/assets/screens/parts/table-retro.webp",
       "sha256": "df25af5c842d499ec0be2572367177d4bbbb457c3e377d2eee4d3f15d93fa7f1"
-    },
-    {
-      "state": "parts/table",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] TextTable offset=68 focus=table",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        4
-      ],
-      "scale": 2,
-      "svg_sha256": "1b91aa8c08a509de6988605cc5e0c6a773fa50e52edbf6843ac461fe28aa8896",
-      "asset": "docs/assets/screens/parts/table.webp",
-      "sha256": "bf84d6d0e4f76aa83e7ba4bdfc81cfbb2b14d76bbf35e721bae4f33689ce533e"
     },
     {
       "state": "parts/tabs-first",
@@ -5643,6 +7707,30 @@
       "sha256": "9c4d33eac29d4b9335f15a49d736d1b0cbbf12f4f41281a8aaa0ab4dbac4f433"
     },
     {
+      "state": "parts/tree",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tree / ScrollBar offset=74 focus=tree",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        3
+      ],
+      "scale": 2,
+      "svg_sha256": "93c8f95f4a19c430d08c92d3967bb7a530260d557dc46d200f9e21352ef4ac9a",
+      "asset": "docs/assets/screens/parts/tree.webp",
+      "sha256": "f3be5f238b77027979092e25b437572f7f172e3c3b1a5b3e0ae8201b4e50e24f"
+    },
+    {
       "state": "parts/tree-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tree / ScrollBar offset=74 focus=tree",
       "profile": {
@@ -5689,30 +7777,6 @@
       "svg_sha256": "8779816ca54257bce41a5d09a5e6bf8cdf91ca0986f3b895df6941468f71c8eb",
       "asset": "docs/assets/screens/parts/tree-retro.webp",
       "sha256": "04ab45d9997b443653c0c1db704168c8994db558297824af759a375728c2d8e1"
-    },
-    {
-      "state": "parts/tree",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Tree / ScrollBar offset=74 focus=tree",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        3
-      ],
-      "scale": 2,
-      "svg_sha256": "93c8f95f4a19c430d08c92d3967bb7a530260d557dc46d200f9e21352ef4ac9a",
-      "asset": "docs/assets/screens/parts/tree.webp",
-      "sha256": "f3be5f238b77027979092e25b437572f7f172e3c3b1a5b3e0ae8201b4e50e24f"
     },
     {
       "state": "parts/value",
@@ -5787,6 +7851,30 @@
       "sha256": "44c06ba6a7351a45fdb6a38ed08af44b4b428bba02954aea676063f075468353"
     },
     {
+      "state": "parts/virtualTable",
+      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Virtual table offset=93 focus=virtualTable",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        100,
+        25
+      ],
+      "crop": [
+        7,
+        7,
+        61,
+        4
+      ],
+      "scale": 2,
+      "svg_sha256": "b6e1fb3536836ca6de652d057c760ef84e0dc68989723919a3bba9116f36d972",
+      "asset": "docs/assets/screens/parts/virtualTable.webp",
+      "sha256": "0db852f257d3792c727eb77b401e920ddbb3f0bb3754d83fbbf48ea6f9fd61b8"
+    },
+    {
       "state": "parts/virtualTable-light",
       "fixture": "Workbench light Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Virtual table offset=93 focus=virtualTable",
       "profile": {
@@ -5835,30 +7923,6 @@
       "sha256": "5328afe3459dd7c62824ec8d789172ccc79e6d046f318d72b88615cd957ec472"
     },
     {
-      "state": "parts/virtualTable",
-      "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Virtual table offset=93 focus=virtualTable",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        100,
-        25
-      ],
-      "crop": [
-        7,
-        7,
-        61,
-        4
-      ],
-      "scale": 2,
-      "svg_sha256": "b6e1fb3536836ca6de652d057c760ef84e0dc68989723919a3bba9116f36d972",
-      "asset": "docs/assets/screens/parts/virtualTable.webp",
-      "sha256": "0db852f257d3792c727eb77b401e920ddbb3f0bb3754d83fbbf48ea6f9fd61b8"
-    },
-    {
       "state": "parts/virtualTree",
       "fixture": "Workbench dark Profile[columns=100, rows=25, ascii=false, palette=RGB, mouse=true] Virtual tree offset=99 focus=virtualTree",
       "profile": {
@@ -5905,6 +7969,30 @@
       "svg_sha256": "013ae9d86ff983bf858bd04bbbcf5ec9ee302b35f89c6d6165032195a266ebfd",
       "asset": "docs/assets/screens/parts/wave.webp",
       "sha256": "f72ac4ce10d68549c6bfab84b8e2f09b94f8654a28d029015b587027c5cecd5a"
+    },
+    {
+      "state": "parts/window",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        60,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        60,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "f326be38b92fda02503b2ddd683c50cf4a9c87d195bb8f5211e2c06ebd32fd57",
+      "asset": "docs/assets/screens/parts/window.webp",
+      "sha256": "76072797eccc1819e6ad9d726272e496f00e4a51f352523896f485cb1eefb457"
     },
     {
       "state": "parts/window-dark",
@@ -5977,30 +8065,6 @@
       "svg_sha256": "5b096c4e7c489badbbff5b475f0e5a8e378148b2de4936e51519c46e47c0a80a",
       "asset": "docs/assets/screens/parts/window-retro.webp",
       "sha256": "99be0910308d1ee912ac80271cdfd54f09971e5c6080da1e359583b104b15ef2"
-    },
-    {
-      "state": "parts/window",
-      "fixture": "Automation",
-      "profile": {
-        "palette": "RGB",
-        "ascii": false,
-        "mouse": true,
-        "glyphs": "modern"
-      },
-      "screen": [
-        60,
-        16
-      ],
-      "crop": [
-        0,
-        0,
-        60,
-        16
-      ],
-      "scale": 2,
-      "svg_sha256": "f326be38b92fda02503b2ddd683c50cf4a9c87d195bb8f5211e2c06ebd32fd57",
-      "asset": "docs/assets/screens/parts/window.webp",
-      "sha256": "76072797eccc1819e6ad9d726272e496f00e4a51f352523896f485cb1eefb457"
     },
     {
       "state": "retro-0",

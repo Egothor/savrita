@@ -79,6 +79,80 @@ class FilePickerTest {
         return frame;
     }
 
+    @Test void streamedAdaptersShareTheFinitePolicyAndSortWithoutRereading() {
+        var calls = new AtomicInteger();
+        FilePicker.DirectorySource entries = (key, context, publish) -> {
+            calls.incrementAndGet();
+            FILES.forEach(publish);
+        };
+        FilePicker.MetadataSource metadata = (key, context, publish) ->
+                entries.enumerate(key, context, entry -> publish.accept(new FilePicker.Metadata(entry, null, null)));
+        var options = FilePicker.Options.defaults();
+        assertThrows(IllegalArgumentException.class,
+                () -> new FilePicker.Options(null, options.limits(), java.time.Duration.ZERO));
+        try (var data = new Resources("fixture");
+             var plain = FilePicker.progressive(data, "root", "Documents", entries, ignored -> {})) {
+            drain(data, plain);
+            assertEquals(FILES.size(), plain.listing().found());
+            try (var picker = FilePicker.browse(data, "root", "Documents",
+                    (key, context, publish) -> metadata.enumerate(key, context, publish), options, ignored -> {})) {
+                var changes = new ArrayList<FilePicker.ListingChange>();
+                picker.observeListing(changes::add);
+                drain(data, picker);
+                picker.presentation(FilePicker.Presentation.DETAILS);
+                picker.sort(FilePicker.Column.NAME, true);
+                drain(data, picker);
+                assertEquals(2, calls.get());
+                assertEquals(FilePicker.Presentation.DETAILS, picker.listing().presentation());
+                assertTrue(picker.listing().descending());
+                assertTrue(changes.stream().anyMatch(change -> change.kind() == Kind.SORT));
+            }
+        }
+    }
+
+    @Test void refreshingACachedListKeepsCancellationAndFailureObservable() {
+        var requests = new AtomicInteger();
+        var gate = new CompletableFuture<List<Entry>>();
+        var changes = new ArrayList<FilePicker.Change>();
+        try (var data = new Resources("fixture");
+             var picker = new FilePicker(data, "root", (query, context) -> {
+                 int turn = requests.incrementAndGet();
+                 if (turn == 2) {
+                     return Source.Work.direct(gate);
+                 }
+                 if (turn == 3) {
+                     throw new Source.Failure(Resources.Problem.UNAVAILABLE);
+                 }
+                 return Source.Work.direct(CompletableFuture.completedFuture(FILES));
+             }, ignored -> fail("Stale selection"))) {
+            drain(data, picker);
+            picker.observe(changes::add);
+            picker.refresh();
+            long deadline = System.nanoTime() + 2_000_000_000L;
+            while (requests.get() < 2) {
+                data.advance();
+                assertTrue(System.nanoTime() < deadline);
+                Thread.yield();
+            }
+            picker.update(BOX);
+            assertEquals(FilePicker.Status.LOADING, picker.state().status());
+            assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
+            picker.cancel();
+            assertEquals(FilePicker.Status.STALE, picker.state().status());
+            gate.complete(FILES);
+            drain(data, picker);
+            assertEquals(FilePicker.Status.STALE, picker.state().status());
+            picker.refresh();
+            drain(data, picker);
+            assertEquals(FilePicker.Status.STALE, picker.state().status());
+            assertEquals(FilePicker.Kind.FAILED, changes.get(changes.size() - 2).kind());
+            assertEquals(FilePicker.Kind.LISTING, changes.getLast().kind());
+            picker.refresh();
+            drain(data, picker);
+            assertEquals(FilePicker.Status.READY, picker.state().status());
+        }
+    }
+
     @Test void viewportReportsAdoptionAndScrollingWithoutRetrievalOrRetiredEvents() {
         var requests = new AtomicInteger();
         var changes = new ArrayList<Observation.ListViewportChange>();
@@ -247,16 +321,21 @@ class FilePickerTest {
                          file -> fail("Unexpected selection"))) {
                 picker.observe(changes::add);
                 drain(data, picker);
-                assertEquals(size < 0 || size > 256 ? Kind.FAILED : Kind.RESOLVED, changes.getFirst().kind());
+                assertEquals(size < 0 ? Kind.FAILED : Kind.RESOLVED, changes.stream().filter(c -> c.kind() == Kind.FAILED || c.kind() == Kind.RESOLVED).findFirst().orElseThrow().kind());
                 assertEquals(switch (size) {
                     case 0 -> FilePicker.Status.EMPTY;
                     case 256 -> FilePicker.Status.READY;
-                    case 257 -> FilePicker.Status.TOO_MANY;
+                    case 257 -> FilePicker.Status.READY;
                     default -> FilePicker.Status.FAILED;
                 }, picker.state().status());
-                assertEquals(size == 256 ? 3 : 2, changes.size());
+                if (size != 257) {
+                    assertEquals(size == 256 ? 3 : 2, changes.size());
+                } else {
+                    assertEquals(257, picker.discovered());
+                    assertTrue(changes.stream().anyMatch(c -> c.kind() == Kind.PROGRESS));
+                }
                 assertFalse(changes.toString().contains("private"));
-                if (size != 256) {
+                if (size <= 0) {
                     assertFalse(picker.handle(new Screen.Input(Screen.Key.ENTER)));
                     assertFalse(picker.hit(1, 0));
                 }

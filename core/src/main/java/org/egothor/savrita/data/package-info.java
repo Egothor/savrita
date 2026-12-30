@@ -43,5 +43,14 @@
  * <p>Use {@link Resources#resource()} for individual values and {@link Resources#page(PageSource, PageSource.Request)}
  * for bounded collections. Close each page lease when its view stops displaying the page.
  * Changing the authorization scope clears retained values and invalidates selections.
+ *
+ * <p>For local temporary collections, create a {@link SpillableObjectStore} with
+ * shared memory and disk limits. A {@link SpillableRecordStore} appends typed records,
+ * exposes bounded pages, and produces independent sorted snapshots. Storage and
+ * sorting are synchronous worker operations. Release page leases, record stores
+ * and then the shared object store in that order. Keep each active owner reachable
+ * throughout its work. Abandoned leases can be reclaimed on later admission or
+ * writes, without a deadline. Spilling requires verified owner-only access at
+ * creation. A zero disk budget keeps the store in RAM. Compression provides no secrecy.
  */
 package org.egothor.savrita.data;

@@ -47,9 +47,12 @@ import java.util.List;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.ThemeCatalogue;
+import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.terminal.adapter.HostClipboards;
 import org.egothor.savrita.terminal.adapter.JLineBackend;
 import org.egothor.savrita.ui.Automation;
 import org.egothor.savrita.ui.Form;
+import org.egothor.savrita.ui.HostClipboard;
 import org.egothor.savrita.ui.Session;
 import org.egothor.savrita.ui.Root;
 
@@ -62,6 +65,7 @@ import org.egothor.savrita.ui.Root;
  */
 public final class Example {
     private static final Logger LOG = Logger.getLogger("org.egothor.savrita");
+    private static final String HOST = "--host-clipboard=";
 
     private Example() {}
 
@@ -71,6 +75,9 @@ public final class Example {
      * Use {@code --form} for the greeting form or {@code --automation} for the line protocol.
      * The form excludes {@code --http}, {@code --mouse} and automation. Automation accepts one
      * {@code --capture=disabled}, {@code --capture=internal} or {@code --capture=external} option.
+     * The modern interactive workbench accepts one explicit {@code --host-clipboard=auto}
+     * or provider option. Only {@code --host-clipboard=osc52} authorizes terminal export.
+     * Use {@code --host-shortcut=ctrl-alt-y} to replace the default Ctrl+Alt+C.
      * The process exits with status 2 for invalid options or 1 for a startup or session failure.
      *
      * @param args non-null command-line options, including optional {@code --ascii}, {@code --http},
@@ -86,19 +93,28 @@ public final class Example {
         List<String> overrides = options.stream().filter(colors::containsKey).toList();
         boolean automated = options.contains("--automation");
         List<String> captures = options.stream().filter(s -> s.startsWith("--capture=")).toList();
+        List<String> hosts = options.stream().filter(s -> s.startsWith(HOST)).toList();
+        boolean alternate = options.contains("--host-shortcut=ctrl-alt-y");
         List<String> appearance = options.stream()
                 .filter(s -> s.equals("--legacy") || Workbench.CATALOGUE.entries().stream()
                         .anyMatch(entry -> option(entry).equals(s))).toList();
-        if (appearance.size() > 1 || !appearance.isEmpty() && options.contains("--form")
+        if (hosts.size() > 1 || !hosts.isEmpty() && (automated || options.contains("--form")
+                || options.contains("--legacy") || !List.of("disabled", "auto", "wayland", "x11", "macos",
+                "windows", "osc52").contains(hosts.getFirst().substring(HOST.length())))
+                || alternate && (hosts.isEmpty() || hosts.contains(HOST + "disabled"))
+                || appearance.size() > 1 || !appearance.isEmpty() && options.contains("--form")
                 || captures.size() > 1 || !captures.isEmpty() && !automated || automated && options.contains("--form")
                 || captures.stream().anyMatch(s -> !List.of("--capture=disabled", "--capture=internal",
                         "--capture=external").contains(s)) || overrides.size() > 1 || options.contains("--form") && (options.contains("--http") || options.contains("--mouse"))
                 || options.stream().anyMatch(arg -> !arg.equals("--ascii") && !arg.equals("--http")
                         && !arg.equals("--mouse") && !arg.equals("--form") && !arg.equals("--automation")
-                        && !appearance.contains(arg) && !captures.contains(arg) && !colors.containsKey(arg))) {
+                        && !appearance.contains(arg) && !captures.contains(arg) && !colors.containsKey(arg)
+                        && !hosts.contains(arg) && !arg.equals("--host-shortcut=ctrl-alt-y"))) {
             System.err.println("Usage: Example [--ascii] [--http|--form] [--mouse] [--mono|--16|--256|--rgb] "
                     + "[" + String.join("|", Workbench.CATALOGUE.entries().stream().map(Example::option).toList())
-                    + "|--legacy] [--automation [--capture=disabled|internal|external]]");
+                    + "|--legacy] [--automation [--capture=disabled|internal|external]]"
+                    + " [--host-clipboard=disabled|auto|wayland|x11|macos|windows|osc52]"
+                    + " [--host-shortcut=ctrl-alt-y]");
             System.exit(2);
         }
         Palette palette = overrides.isEmpty() ? Palette.ANSI256 : colors.get(overrides.getFirst());
@@ -160,8 +176,12 @@ public final class Example {
                 try (Loopback loopback = options.contains("--http") ? new Loopback() : null;
                      Resources resources = new Resources("fixture")) {
                     boolean modern = !options.contains("--legacy");
-                    var workbench = new Workbench(resources, loopback, palette == Palette.MONO, modern);
+                    Workbench workbench = new Workbench(resources, loopback, palette == Palette.MONO, modern);
+                    Path documents = modern ? Documents.fixture() : null;
                     try (Root root = workbench.root()) {
+                        if (modern) {
+                            workbench.documentDirectory(documents);
+                        }
                         Workbench.CATALOGUE.entries().stream().filter(entry -> options.contains(option(entry)))
                                 .findFirst().ifPresent(workbench::applyTheme);
                         if (automated) {
@@ -172,8 +192,11 @@ public final class Example {
                             Scenario.run(root, resources, palette, options.contains("--ascii"), policy);
                         } else {
                             stage = "open terminal and run workbench";
-                            Session.run(backend.open(), resources, root);
+                            Session.run(backend.open(screen -> configureHostClipboard(options, workbench, screen)),
+                                    resources, root);
                         }
+                    } finally {
+                        Documents.clean(documents);
                     }
                 }
             }
@@ -193,6 +216,17 @@ public final class Example {
             handler.close();
             LOG.setLevel(previousLevel);
             LOG.setUseParentHandlers(previousParent);
+        }
+    }
+
+    private static void configureHostClipboard(List<String> options, Workbench workbench, Screen.Timed screen) {
+        String selection = options.stream().filter(option -> option.startsWith(HOST))
+                .findFirst().orElse(HOST + "disabled").substring(HOST.length());
+        HostClipboards.Mode mode = HostClipboards.Mode.valueOf(selection.toUpperCase(java.util.Locale.ROOT));
+        if (mode != HostClipboards.Mode.DISABLED) {
+            HostClipboard.Provider provider = HostClipboards.provider(mode, mode == HostClipboards.Mode.OSC52, screen);
+            workbench.hostClipboard(provider, options.contains("--host-shortcut=ctrl-alt-y")
+                    ? Screen.Key.HOST_COPY_ALT : Screen.Key.HOST_COPY);
         }
     }
 }

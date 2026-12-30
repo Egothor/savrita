@@ -1,4 +1,4 @@
-# Savrita 0.9.1
+# Savrita 0.9.2
 
 Savrita provides a compositional Java 25 API for terminal applications. Build an event-driven menu, guide a user through sequential dialogs, start with a desktop shell or supply a custom canvas. These configurations share the session loop and rendering pipeline. The optional system menu supports application-defined handlers and deferred graceful exit.
 
@@ -7,12 +7,24 @@ Savrita provides a compositional Java 25 API for terminal applications. Build an
 - Observe committed transitions with typed listeners. The widget reference documents payloads, ordering, subscription lifetime and state diagrams.
 - Use asynchronous resources and paged lists, tables and trees for bounded retrieval. Charts, gauges and activity indicators display live and stale readings.
 
+## Changes since 0.9.1
+
+- [System clipboard export](docs/document-clipboard.md#copy-to-system-clipboard) is opt-in. The active selection can be exported through a native helper or an authorized OSC 52 transport. The local clipboard remains independent.
+
+- [Documents](docs/documents.md) combines local file operations, search, selection, an internal clipboard, undo and redo, and paragraph reflow. The editor tracks unsaved changes. The [document viewer](docs/document-viewer.md) supports read-only text and log browsing.
+- The [file picker](docs/widgets/file.md) loads directory entries progressively. Switch between List and Details and sort by typed columns.
+- [Spillable storage](docs/spill-store.md) supports temporary objects and [sorted records](docs/data/spill-records.md) under configured limits. Choose a trusted scratch directory.
+- [RichText](docs/rich-text.md) supports structured read-only documents. The [Markdown subset](docs/markdown.md) produces a preview on request. Link activation passes the target to application code.
+- [HelpBrowser](docs/help-browser.md) provides contextual help, search and navigation history over application-supplied topics.
+
 ## Compatibility and security
+
+Ctrl+C now copies a selection within the session. Ctrl+V pastes from that session. Use Ctrl+Q or Ctrl+D to request exit. The terminal input enum adds `COPY` and `PASTE`. Update exhaustive switches over `Screen.Key` when recompiling. [Keyboard and mouse input](docs/keyboard.md) covers emulator paste.
 
 Password fields reject both String value operations with `IllegalStateException`. Use `setSecret`, `copySecret` and `clearSecret`. Clear caller-owned arrays after use. Framework clearing covers its own buffers. Other copies may exist in the application, JVM, terminal or operating system. See [confidential input](docs/widgets/password.md).
 
 ## Qualification boundaries
 
-The terminal adapter was qualified on Linux. Other platforms remain unverified. Unicode widths and Braille depend on the emulator and font. Use a supported full-screen terminal and choose a suitable [profile](docs/sessions.md). Disabled controls in Retro and Legacy can have reduced contrast. The review establishes no accessibility-standard certification.
+The terminal adapter targets Linux. Other platforms remain unverified. Unicode widths and Braille depend on the emulator and font. Use a supported full-screen terminal and choose a suitable [profile](docs/sessions.md). Disabled controls in Retro and Legacy can have reduced contrast. The review establishes no accessibility-standard certification.
 
 The two runtime artifacts are `savrita-core` and `savrita-terminal` under `org.egothor`. The existing `savrita-processor` artifact is for compilation. See [Getting Started](docs/getting-started.md).

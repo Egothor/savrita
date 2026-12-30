@@ -14,6 +14,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.layout.Surface;
@@ -102,7 +104,7 @@ final class DocumentationFrames {
                 root.update(screen, profile.palette());
                 Frame frame = new Frame(profile);
                 root.paint(frame, screen);
-                var metrics = data.metrics();
+                Resources.Metrics metrics = data.metrics();
                 if (metrics.active() + metrics.pending() + metrics.posts() == 0) {
                     return frame;
                 }
@@ -138,7 +140,7 @@ final class DocumentationFrames {
         }
 
         private Map<String, Integer> headings(Rect window) {
-            var rows = new java.util.HashMap<String, Integer>();
+            Map<String, Integer> rows = new java.util.HashMap<String, Integer>();
             int previous = -1;
             for (int offset = 0; ; offset += window.height() - 3) {
                 scroll(offset);
@@ -156,12 +158,130 @@ final class DocumentationFrames {
             }
         }
 
+        // The provider may discover a different first entry on each run.
+        // Set the cursor explicitly for the settled dialog examples.
+        private void firstEntry() {
+            paint();
+            focus("files");
+            key(Key.HOME);
+            focus("name");
+        }
+
+        private void documents() throws IOException {
+            Path directory = Documents.fixture();
+            try {
+                app.documentDirectory(directory);
+                Documents docs = app.documents();
+                paint();
+                String prefix = "documents/" + mode + "-";
+                save(prefix + "follow");
+                if (mode.equals("dark")) {
+                    root.activeWindow().orElseThrow().place(new Rect(2, 2, 42, 12));
+                    save(prefix + "narrow", new Rect(2, 2, 42, 12), "Narrow document window");
+                    root.activeWindow().orElseThrow().place(new Rect(2, 2, 84, 18));
+                    paint();
+                }
+                docs.log.jump(0);
+                docs.log.search("ready", false);
+                docs.editor.select(1, 10, 1, 11);
+                docs.editor.insert("5");
+                docs.editor.select(0, 10, 0, 17);
+                save(prefix + "selection");
+                docs.files.closeDocument(() -> {});
+                save(prefix + "dirty");
+                key(Key.ESCAPE);
+                docs.editor.undo();
+                docs.files.open();
+                firstEntry();
+                save(prefix + "open");
+                key(Key.ESCAPE);
+                docs.files.saveAs();
+                firstEntry();
+                root.handle(new Input(Key.TEXT, "settings.txt"));
+                save(prefix + "save-as");
+                key(Key.ENTER);
+                if (docs.files.state().phase() != DocumentFiles.Phase.OVERWRITE) {
+                    throw new IllegalStateException("Expected overwrite confirmation");
+                }
+                save(prefix + "overwrite");
+                key(Key.ESCAPE);
+                key(Key.ESCAPE);
+                docs.files.saveAs();
+                firstEntry();
+                root.handle(new Input(Key.TEXT, "../outside"));
+                key(Key.ENTER);
+                save(prefix + "invalid");
+                key(Key.ESCAPE);
+                docs.editor.select(0, 0, 0, 0);
+                docs.editor.insert("Day\tCount\tTotal\nMon\t12\t780\n");
+                docs.editor.presentation(new DocumentSurface.Presentation(32, true, List.of(
+                        new DocumentSurface.TabStop(9, DocumentSurface.Alignment.LEFT),
+                        new DocumentSurface.TabStop(17, DocumentSurface.Alignment.CENTER),
+                        new DocumentSurface.TabStop(27, DocumentSurface.Alignment.RIGHT)), true));
+                focus("documentEditor");
+                save(prefix + "ruler");
+                structured(docs, prefix);
+            } finally {
+                Documents.clean(directory);
+            }
+        }
+
+        private void structured(Documents docs, String prefix) throws IOException {
+            RichText report = RichText.builder()
+                    .heading(1, "Morning shift")
+                    .paragraph("Bay 3 received six packages.")
+                    .paragraph("See: ")
+                    .link("Counting rules", "count").build();
+            RichTextViewer viewer = new RichTextViewer(report);
+            root.open(Node.leaf("report", viewer).style("surface", "main"), "report",
+                    new Rect(10, 4, 60, 10), false).title("Report");
+            paint();
+            viewer.focusLink(1);
+            save(prefix + "rich");
+            key(Key.ESCAPE);
+            String source = """
+                    # Daily reports
+                    **Ready** for review. Check *today's* totals.
+                    - Export the `daily.csv` file.
+                    - Review the [report log](log).
+                    > Keep an archive copy.
+                    ---
+                    | Report | Count |
+                    | --- | --- |
+                    | Sales | 42 |
+                    | Returns | 5 |
+                    """;
+            if (!docs.editor.load(source.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                throw new IllegalStateException("Expected valid editor input");
+            }
+            paint();
+            root.handle(FunctionKey.F8.input());
+            save(prefix + "preview");
+            if (mode.equals("dark")) {
+                root.activeWindow().orElseThrow().place(new Rect(12, 4, 22, 16));
+                save(prefix + "narrow-preview");
+            }
+            key(Key.ESCAPE);
+            root.handle(FunctionKey.F1.input());
+            save(prefix + "help");
+            root.handle(new Input(Key.TEXT, "/"));
+            root.handle(new Input(Key.TEXT, "report"));
+            key(Key.ENTER);
+            save(prefix + "results");
+            root.handle(new Input(Key.TEXT, "["));
+            paint();
+            root.handle(new Input(Key.TEXT, "n"));
+            paint();
+            key(Key.ENTER);
+            save(prefix + "history");
+        }
+
         private void gallery() throws IOException {
             app.widgets();
             paint();
             Rect window = root.activeWindow().orElseThrow().bounds();
             Map<String, Integer> rows = headings(window);
-            var anchors = List.of("Button", "TextField", "Radio buttons", "Select", "Slider",
+            List<String> anchors = List.of("Button", "TextField", "Radio buttons", "Select", "Slider",
                     "TextTable", "FilePicker", "Virtual table", "Virtual tree", "Horizontal scroll",
                     "Horizontal scroll", "Spinner", "Separator");
             int[] names = {0, 16, 30, 44, 52, 66, 76, 92, 100, 118, 120, 136, 150};
@@ -179,7 +299,7 @@ final class DocumentationFrames {
         }
 
         private void parts(Map<String, Integer> rows, Rect window) throws IOException {
-            var sections = List.of("Button", "Label / Value", "Action bar", "CheckBox", "Toggle",
+            List<String> sections = List.of("Button", "Label / Value", "Action bar", "CheckBox", "Toggle",
                     "TextField", "Password", "Multiline text", "Radio buttons", "Multiple selection",
                     "Combo box", "Editable combo", "Select", "Number spinner", "Slider", "Progress",
                     "DatePicker", "TextTable", "Tree / ScrollBar", "FilePicker", "Status",
@@ -187,14 +307,14 @@ final class DocumentationFrames {
                     "Horizontal scroll", "Paragraph", "SyntaxHighlighter", "ErrorDisplay", "Spinner",
                     "WaveText", "Logo", "Separator", "Status bar", "Menu", "Partial selection", "Read only",
                     "Disabled", "Activity", "Last known state", "Volume (%)", "Activity indicators");
-            var names = List.of("button", "value", "actions", "check", "toggle", "input", "password",
+            List<String> names = List.of("button", "value", "actions", "check", "toggle", "input", "password",
                     "memo", "radio", "list", "combo", "editable", "select", "number", "slider", "progress",
                     "calendar", "table", "tree", "file", "selection", "virtualList", "virtualTable",
                     "virtualTree", "charts", "spark", "horizontal", "paragraph", "syntax", "error",
                     "spinner", "wave", "logo", "separator", "statusbar", "menu", "mixed", "summary", "disabled", "busy", "stale", "formats", "indicators");
             int[] heights = {2, 1, 2, 1, 1, 1, 1, 5, 3, 3, 1, 1, 1, 1, 1, 1, 8, 4, 3,
                     3, 1, 4, 4, 4, 10, 1, 2, 2, 2, 3, 1, 1, 5, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5};
-            var variants = Set.of("input", "password", "memo", "check", "radio", "list", "editable",
+            Set<String> variants = Set.of("input", "password", "memo", "check", "radio", "list", "editable",
                     "slider", "calendar", "table", "tree", "virtualTable", "file", "paragraph", "charts");
             for (int i = 0; i < names.size(); i++) {
                 String id = names.get(i);
@@ -285,6 +405,20 @@ final class DocumentationFrames {
             save("parts/file-parent", bounds, "Reports / Archive, parent highlighted");
         }
 
+        private void hostClipboard() throws IOException {
+            // The menu preview uses an in-memory provider and never invokes an external helper.
+            app.hostClipboard((text, context) -> () -> HostClipboard.Outcome.UNAVAILABLE,
+                    Key.HOST_COPY);
+            root.open(Node.leaf("sample", Controls.input("Title")), "sample",
+                    new Rect(50, 5, 38, 6), false).title("Report");
+            paint();
+            root.handle(new Input(Key.TEXT, "Daily report"));
+            root.clipboard().selectAll().invoke();
+            root.openSystemMenu("system");
+            key(Key.END);
+            save("parts/host-clipboard-" + mode, new Rect(0, 1, 42, 12), "System clipboard command");
+        }
+
         private void reference() throws IOException {
             root.openSystemMenu("system");
             save("parts/system");
@@ -314,7 +448,7 @@ final class DocumentationFrames {
             root.activeWindow().orElseThrow().close();
             root.openMenu("display");
             key(Key.END);
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 key(Key.UP);
             }
             key(Key.ENTER);
@@ -363,11 +497,96 @@ final class DocumentationFrames {
         }
     }
 
+    /**
+
+     * Capture the same directory before, during and after a controlled listing.
+
+     */
+    private static void directories(String mode) throws IOException {
+        boolean ascii = mode.equals("ascii");
+        Profile profile = new Profile(68, 7, ascii, ascii ? Palette.MONO : Palette.RGB, true);
+        Theme theme = switch (mode) {
+            case "retro" -> RETRO;
+            case "light", "ascii" -> Theme.modernLight();
+            default -> DARK;
+        };
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch first = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        Resources resources = new Resources("directory");
+        FilePicker picker = FilePicker.browse(resources, "archive", "Reports", (key, context, publish) -> {
+            start.await();
+            publish.accept(new FilePicker.Metadata(new FilePicker.Entry("Daily.csv", "daily", false),
+                    1200L, CLOCK.instant()));
+            first.countDown();
+            finish.await();
+            publish.accept(new FilePicker.Metadata(new FilePicker.Entry("Archive", "old", true), null, null));
+            publish.accept(new FilePicker.Metadata(new FilePicker.Entry("Weekly.csv", "weekly", false),
+                    8200L, CLOCK.instant().minusSeconds(86400)));
+        }, FilePicker.Options.defaults(), entry -> {});
+        Root root = new Root(Node.leaf("files", picker), "files", 20, 4, theme);
+        root.glyphs(ascii ? GlyphSet.ASCII : GlyphSet.MODERN);
+        String prefix = "directory/" + mode + "-";
+        String fixture = "Workbench " + mode + " " + profile;
+        Rect crop = new Rect(0, 0, 0, 0);
+        try (Automation ui = new Automation(profile, resources, root, Automation.Capture.INTERNAL)) {
+            write(prefix + "loading", ui.screenshot(), fixture, crop);
+            start.countDown();
+            if (!first.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                throw new IOException("No first directory entry");
+            }
+            ui.tick();
+            if (picker.state().status() != FilePicker.Status.PARTIAL) {
+                throw new IOException("Missing partial listing");
+            }
+            write(prefix + "partial", ui.screenshot(), fixture, crop);
+            finish.countDown();
+            if (!ui.settle(2000) || picker.state().status() != FilePicker.Status.READY) {
+                throw new IOException("Directory did not settle");
+            }
+            key(ui, Key.HOME);
+            key(ui, Key.DOWN);
+            write(prefix + "ready", ui.screenshot(), fixture, crop);
+            ui.send(new Input(Key.TEXT, "d"));
+            write(prefix + "details", ui.screenshot(), fixture, crop);
+            // Hold the existing two worker slots until the pending sort is captured.
+            CompletableFuture<String> gate = new CompletableFuture<String>();
+            for (int i = 0; i < 2; i++) {
+                Resources.Read<Integer, String> busy = resources.resource();
+                busy.load(i, (key, context) -> org.egothor.savrita.data.Source.Work.direct(gate));
+            }
+            ui.send(new Input(Key.TEXT, "s"));
+            if (picker.state().status() != FilePicker.Status.SORTING) {
+                throw new IOException("Missing pending sort");
+            }
+            write(prefix + "sorting", ui.screenshot(), fixture, crop);
+            gate.complete("released");
+            if (!ui.settle(2000)) {
+                throw new IOException("Sort did not settle");
+            }
+            ui.send(new Input(Key.TEXT, "s"));
+            if (!ui.settle(2000)) {
+                throw new IOException("Descending sort did not settle");
+            }
+            key(ui, Key.HOME);
+            key(ui, Key.DOWN);
+            write(prefix + "sorted", ui.screenshot(), fixture, crop);
+            ui.resize(24, 7);
+            write(prefix + "narrow", ui.screenshot(), fixture, crop);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(interrupted);
+        } finally {
+            start.countDown();
+            finish.countDown();
+        }
+    }
+
     private static void charts() throws IOException {
         int[] first = {10, 30, 45, 80, 60, 35, 40, 55, 85, 100, 70, 50};
         int[] second = {20, 45, 30, 15, 25, 55, 65, 50, 30, 15, 10, 5};
-        for (var kind : TextChart.Kind.values()) {
-            var chart = new TextChart(kind, kind == TextChart.Kind.GAUGE ? new int[]{70}
+        for (TextChart.Kind kind : TextChart.Kind.values()) {
+            TextChart chart = new TextChart(kind, kind == TextChart.Kind.GAUGE ? new int[]{70}
                     : kind == TextChart.Kind.BARS ? new int[]{20, 40, 65, 95} : first);
             if (kind == TextChart.Kind.DUAL || kind == TextChart.Kind.MIRROR) {
                 chart.second(second);
@@ -375,22 +594,22 @@ final class DocumentationFrames {
             if (kind == TextChart.Kind.LINE || kind == TextChart.Kind.SCATTER) {
                 chart.axes("08:00", "19:00").braille(true);
             }
-            var root = new Root(Node.rows("panel", Node.leaf("chart", chart),
+            Root root = new Root(Node.rows("panel", Node.leaf("chart", chart),
                     line("close", Controls.button(new Command("close", "Close", () -> true, () -> {})), 1)),
                     "close", 8, 2, DARK);
             root.glyphs(GlyphSet.MODERN);
-            try (var ui = new Automation(new Profile(42, 10, true, Palette.RGB), root)) {
+            try (Automation ui = new Automation(new Profile(42, 10, true, Palette.RGB), root)) {
                 write("parts/ascii-" + kind, ui.screenshot(), "ASCII RGB " + kind, new Rect(0, 0, 42, 9));
                 ui.resize(16, 6);
                 write("parts/compact-" + kind, ui.screenshot(), "ASCII RGB " + kind, new Rect(0, 0, 16, 5));
             }
         }
-        var slider = Controls.slider("Load", 0, 100, 70);
+        Controls.NumberField slider = Controls.slider("Load", 0, 100, 70);
         Node content = Node.rows("panel", line("input", slider, 1),
                 line("progress", Controls.progress(slider::value), 1),
                 line("stored", new TextChart(TextChart.Kind.GAUGE, 70), 1),
                 line("live", new LineGauge(slider::value), 1));
-        try (var ui = panel(content, "input", 42, 4)) {
+        try (Automation ui = panel(content, "input", 42, 4)) {
             save(ui, "parts/gauge-first");
             key(ui, Key.END);
             save(ui, "parts/gauge-last");
@@ -398,19 +617,19 @@ final class DocumentationFrames {
     }
 
     private static void activity() throws IOException {
-        var spinner = new Spinner("Loading", () -> true, "Ready");
-        var wave = new WaveText("Savrita", () -> true);
+        Spinner spinner = new Spinner("Loading", () -> true, "Ready");
+        WaveText wave = new WaveText("Savrita", () -> true);
         wave.intervalMillis(160);
-        var root = new Root(Node.rows("activity", line("spinner", spinner, 1), line("gap", Controls.text(() -> ""), 1),
+        Root root = new Root(Node.rows("activity", line("spinner", spinner, 1), line("gap", Controls.text(() -> ""), 1),
                 line("wave", wave, 1), line("close", Controls.input("Close"), 1)), "close", 1, 1, DARK);
         root.glyphs(GlyphSet.MODERN);
-        var profile = new Profile(14, 4, false, Palette.RGB);
-        var screen = new Rect(0, 0, 14, 4);
+        Profile profile = new Profile(14, 4, false, Palette.RGB);
+        Rect screen = new Rect(0, 0, 14, 4);
         try (root) {
             root.updateProfile(profile);
             for (int frame = 0; frame < 20; frame++) {
                 root.update(screen, Palette.RGB);
-                var output = new Frame(profile);
+                Frame output = new Frame(profile);
                 root.paint(output, screen);
                 write("motion/%02d".formatted(frame), FrameExport.svg(output), "Manual " + frame * 100 + " ms",
                         new Rect(0, 0, 14, 3));
@@ -425,32 +644,32 @@ final class DocumentationFrames {
     private static void controls() throws IOException {
         for (boolean editable : List.of(false, true)) {
             String name = editable ? "editable" : "combo";
-            var choice = Controls.combo("Period", List.of("Daily", "Weekly", "Monthly"), editable);
-            try (var ui = panel(Node.leaf("choice", choice), "choice", 36, 6)) {
+            Controls.Choice choice = Controls.combo("Period", List.of("Daily", "Weekly", "Monthly"), editable);
+            try (Automation ui = panel(Node.leaf("choice", choice), "choice", 36, 6)) {
                 key(ui, Key.DOWN);
                 save(ui, "parts/" + name + "-preview");
                 key(ui, Key.ENTER);
                 save(ui, "parts/" + name + "-committed");
             }
         }
-        try (var ui = panel(Node.leaf("error", new ErrorDisplay("Import failed", "The file is unavailable.")),
+        try (Automation ui = panel(Node.leaf("error", new ErrorDisplay("Import failed", "The file is unavailable.")),
                 "error", 44, 4)) {
             key(ui, Key.ENTER);
             save(ui, "parts/error-details");
         }
-        var tabs = Node.tabs("reports", Node.leaf("daily", Controls.input("Daily total")).tabCaption("Daily"),
+        Node tabs = Node.tabs("reports", Node.leaf("daily", Controls.input("Daily total")).tabCaption("Daily"),
                 Node.leaf("weekly", Controls.input("Weekly total")).tabCaption("Weekly"));
-        try (var ui = panel(tabs, "reports", 36, 3)) {
+        try (Automation ui = panel(tabs, "reports", 36, 3)) {
             save(ui, "parts/tabs-first");
             key(ui, Key.RIGHT);
             key(ui, Key.NEXT);
             save(ui, "parts/tabs-second");
         }
         int[] count = {0};
-        var menu = Controls.menu("Actions", List.of(new Controls.Group("Counter", List.of(
+        Controls.Menu menu = Controls.menu("Actions", List.of(new Controls.Group("Counter", List.of(
                 new Command("increment", "Count", () -> true, () -> count[0]++),
                 new Command("reset", "Reset", () -> count[0] > 0, () -> count[0] = 0)))));
-        try (var ui = panel(Node.leaf("actions", menu), "actions", 36, 6)) {
+        try (Automation ui = panel(Node.leaf("actions", menu), "actions", 36, 6)) {
             key(ui, Key.ENTER);
             save(ui, "parts/open-menu");
             key(ui, Key.ENTER);
@@ -458,19 +677,19 @@ final class DocumentationFrames {
             key(ui, Key.DOWN);
             save(ui, "parts/enabled-menu");
         }
-        try (var ui = panel(Node.rows("panel", line("label", Controls.label("Import queue"), 1),
+        try (Automation ui = panel(Node.rows("panel", line("label", Controls.label("Import queue"), 1),
                 line("text", Controls.text(() -> "860 pending jobs"), 1),
                 line("input", Controls.input("Team"), 2)), "input", 32, 4)) {
             write("parts/label", ui.screenshot(), "Import queue", new Rect(0, 0, 32, 1));
             write("parts/text", ui.screenshot(), "Pending jobs", new Rect(0, 1, 32, 1));
         }
-        var routes = new Node[12];
+        Node[] routes = new Node[12];
         for (int i = 0; i < routes.length; i++) {
             routes[i] = line("row" + i, Controls.label("Route R" + (10 + i)), 1);
         }
-        var root = new Root(Node.scroll("routes", false, routes), "routes", 16, 4, DARK);
+        Root root = new Root(Node.scroll("routes", false, routes), "routes", 16, 4, DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(22, 5, false, Palette.RGB), root)) {
+        try (Automation ui = new Automation(new Profile(22, 5, false, Palette.RGB), root)) {
             root.scroll("routes", 3);
             ui.tick();
             save(ui, "parts/vertical");
@@ -482,7 +701,7 @@ final class DocumentationFrames {
     }
 
     private static void menus(boolean retro) throws IOException {
-        var menu = Controls.menu("File", List.of(new Controls.Group("File", List.of(command("Open", true),
+        Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File", List.of(command("Open", true),
                 command("Edit", false), command("Export", true), command("Exit", true)))))
                 .belowHeading().showGroups(false).bordered(true).separatorBefore("exit")
                 .shortcuts(Map.of("open", "F2", "edit", "Ctrl-A", "exit", "Alt-X"));
@@ -498,10 +717,10 @@ final class DocumentationFrames {
                 };
             }
         });
-        var root = new Root(Node.rows("panel", line("file", menu, 1), Node.leaf("report", Controls.input("Report")),
+        Root root = new Root(Node.rows("panel", line("file", menu, 1), Node.leaf("report", Controls.input("Report")),
                 line("help", Controls.text(() -> help[0]), 1)), "file", 1, 1, retro ? RETRO : DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(72, 12, false, Palette.RGB), root)) {
+        try (Automation ui = new Automation(new Profile(72, 12, false, Palette.RGB), root)) {
             key(ui, Key.ENTER);
             if (!retro) {
                 save(ui, "parts/menu-open");
@@ -514,19 +733,19 @@ final class DocumentationFrames {
     }
 
     private static void status() throws IOException {
-        var file = Controls.menu("File", List.of(new Controls.Group("File", List.of(command("Open", true),
+        Controls.Menu file = Controls.menu("File", List.of(new Controls.Group("File", List.of(command("Open", true),
                 command("Close", false))))).showGroups(false).bordered(true);
-        var clock = new StatusBar.Text("clock", () -> "09:30:00");
-        var bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, command("Save", true)),
+        StatusBar.Text clock = new StatusBar.Text("clock", () -> "09:30:00");
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, command("Save", true)),
                 new StatusBar.Popup("file", FunctionKey.F8, file, () -> true)), List.of(clock)));
-        var root = new Root(Node.rows("screen", Node.leaf("input", Controls.input("Report")),
+        Root root = new Root(Node.rows("screen", Node.leaf("input", Controls.input("Report")),
                 line("status", bar, 1).style("surface", "footer")), "input", 1, 1, DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(52, 9, false, Palette.RGB), root)) {
+        try (Automation ui = new Automation(new Profile(52, 9, false, Palette.RGB), root)) {
             ui.send(FunctionKey.F8.input());
             save(ui, "parts/status-menu");
             key(ui, Key.ESCAPE);
-            var context = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, command("Help", true)),
+            StatusBar.Layout context = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, command("Help", true)),
                     new StatusBar.Text("hint", () -> "| Enter a report name")), List.of(clock));
             root.open(Node.rows("dialog", Node.leaf("name", Controls.input("Name"))).style("split", "dialog"),
                     "name", new Rect(3, 1, 38, 4), true).title("New report").statusBar(context);
@@ -536,11 +755,11 @@ final class DocumentationFrames {
     }
 
     private static void windows(boolean retro) throws IOException {
-        var root = new Root(Node.leaf("query", Controls.input("Query")), "query", 50, 15, retro ? RETRO : DARK);
+        Root root = new Root(Node.leaf("query", Controls.input("Query")), "query", 50, 15, retro ? RETRO : DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(60, 16, false, Palette.RGB, true), root)) {
-            var close = command("Close", true);
-            var inspector = root.open(Node.rows("details", Node.leaf("note", Controls.input("Note")),
+        try (Automation ui = new Automation(new Profile(60, 16, false, Palette.RGB, true), root)) {
+            Command close = command("Close", true);
+            Root.Window inspector = root.open(Node.rows("details", Node.leaf("note", Controls.input("Note")),
                     line("button", Controls.button(close), 2)).style("split", "window"),
                     "note", new Rect(4, 3, 40, 8), false).title("Inspector")
                     .frame(retro ? Surface.Border.THICK : Surface.Border.PLAIN).footer("F7 Close").defaultButton(close);
@@ -557,11 +776,11 @@ final class DocumentationFrames {
     }
 
     private static void buttons(boolean retro) throws IOException {
-        var root = new Root(Node.leaf("query", Controls.input("Query")), "query", 1, 1, retro ? RETRO : DARK);
+        Root root = new Root(Node.leaf("query", Controls.input("Query")), "query", 1, 1, retro ? RETRO : DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(52, 9, false, Palette.RGB, true), root)) {
-            var save = command("Save", true);
-            var bar = Controls.bar(List.of(save, command("Cancel", true), command("Apply", false)));
+        try (Automation ui = new Automation(new Profile(52, 9, false, Palette.RGB, true), root)) {
+            Command save = command("Save", true);
+            View bar = Controls.bar(List.of(save, command("Cancel", true), command("Apply", false)));
             root.open(Node.rows("report", line("name", Controls.input("Report"), 2), line("actions", bar, 2))
                     .style("split", "window"), "actions", new Rect(2, 1, 48, 7), false)
                     .title("Report").defaultButton(save);
@@ -573,17 +792,17 @@ final class DocumentationFrames {
             ui.send(new Input(Key.RELEASE, 0, 0));
         }
         if (!retro) {
-            for (var orientation : Controls.Orientation.values()) {
-                var save = command("Save", true);
-                var bar = Controls.bar(List.of(save, command("Reset", false), command("Cancel", true)), orientation);
+            for (Controls.Orientation orientation : Controls.Orientation.values()) {
+                Command save = command("Save", true);
+                View bar = Controls.bar(List.of(save, command("Reset", false), command("Cancel", true)), orientation);
                 Node form = Node.rows("form", line("team", Controls.input("Team"), 2),
                         line("period", Controls.combo("Period", List.of("Daily", "Weekly"), false), 1));
                 boolean vertical = orientation == Controls.Orientation.VERTICAL;
                 Node content = vertical ? Node.columns("panel", form, line("actions", bar, 14))
                         : Node.rows("panel", form, line("actions", bar, 2));
-                var app = new Root(Node.leaf("base", Controls.input("Query")), "base", 1, 1, DARK);
+                Root app = new Root(Node.leaf("base", Controls.input("Query")), "base", 1, 1, DARK);
                 app.glyphs(GlyphSet.MODERN);
-                try (var ui = new Automation(new Profile(54, 9, false, Palette.RGB), app)) {
+                try (Automation ui = new Automation(new Profile(54, 9, false, Palette.RGB), app)) {
                     app.open(content.style("split", "window"), "team", new Rect(0, 0, 54, 9), false)
                             .title("Report").defaultButton(save);
                     ui.tick();
@@ -594,13 +813,13 @@ final class DocumentationFrames {
     }
 
     private static void settings() throws IOException {
-        var field = new TextField("Team");
+        TextField field = new TextField("Team");
         field.value("Operations");
-        var check = new CheckBox("Include archived", false);
-        var toggle = new Toggle("Notifications", true);
-        var list = Controls.list("Period", List.of("Daily", "Weekly", "Monthly"), 3);
-        var slider = Controls.slider("Volume", 0, 100, 30);
-        var theme = new Theme("""
+        CheckBox check = new CheckBox("Include archived", false);
+        Toggle toggle = new Toggle("Notifications", true);
+        Controls.Choice list = Controls.list("Period", List.of("Daily", "Weekly", "Monthly"), 3);
+        Controls.NumberField slider = Controls.slider("Volume", 0, 100, 30);
+        Theme theme = new Theme("""
                 :root { background-color: #122541; color: #e1edf9 }
                 split { separation: none }
                 .panel { padding: 1; border-style: line; border-color: #6695ad }
@@ -608,11 +827,11 @@ final class DocumentationFrames {
                 :focus { reverse: true }
                 :disabled { dim: true }
                 """);
-        var root = new Root(Node.rows("panel", line("input", field, 2), line("check", check, 1),
+        Root root = new Root(Node.rows("panel", line("input", field, 2), line("check", check, 1),
                 line("toggle", toggle, 1), line("period", list, 3), line("volume", slider, 1),
                 line("meter", Controls.progress(slider::value), 1)).style("split", "panel"), "input", 30, 10, theme);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(58, 14, false, Palette.RGB), root)) {
+        try (Automation ui = new Automation(new Profile(58, 14, false, Palette.RGB), root)) {
             save(ui, "settings-initial");
             field.readOnly(true);
             check.checked(true);
@@ -629,14 +848,14 @@ final class DocumentationFrames {
             ui.tick();
             save(ui, "settings-validation");
         }
-        var table = new TextTable(List.of("Queue", "Owner"), List.of(
+        TextTable table = new TextTable(List.of("Queue", "Owner"), List.of(
                 List.of("Imports", "Operations"), List.of("Exports", "Support")));
         table.widths(16, 16);
-        var text = new Paragraph("All jobs completed.");
-        var second = new Root(Node.rows("panel", line("table", table, 4), line("text", text, 2))
+        Paragraph text = new Paragraph("All jobs completed.");
+        Root second = new Root(Node.rows("panel", line("table", table, 4), line("text", text, 2))
                 .style("split", "panel"), "table", 30, 6, theme);
         second.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(58, 10, false, Palette.RGB), second)) {
+        try (Automation ui = new Automation(new Profile(58, 10, false, Palette.RGB), second)) {
             save(ui, "table-initial");
             table.widths(8, 24);
             text.align(Paragraph.Alignment.CENTER);
@@ -647,9 +866,9 @@ final class DocumentationFrames {
     }
 
     private static void automation() throws IOException {
-        var profile = new Profile(60, 16, false, Palette.RGB, true);
-        var review = new Input(Key.MNEMONIC, "s");
-        try (var ui = new Automation(profile, new Handover().view())) {
+        Profile profile = new Profile(60, 16, false, Palette.RGB, true);
+        Input review = new Input(Key.MNEMONIC, "s");
+        try (Automation ui = new Automation(profile, new Handover().view())) {
             save(ui, "automation/initial");
             ui.send(review);
             save(ui, "automation/validation");
@@ -670,24 +889,24 @@ final class DocumentationFrames {
             ui.resize(72, 18);
             save(ui, "automation/resized");
         }
-        try (var ui = new Automation(new Profile(46, 13, false, Palette.RGB), new Handover().view())) {
+        try (Automation ui = new Automation(new Profile(46, 13, false, Palette.RGB), new Handover().view())) {
             ui.send(new Input(Key.TEXT, "Operations"));
             ui.send(review);
             save(ui, "handover");
             key(ui, Key.ENTER);
             save(ui, "accepted");
         }
-        var resources = new Resources("docs");
+        Resources resources = new Resources("docs");
         Resources.Read<String, String> read = resources.resource();
-        var root = new Root(Node.rows("screen", Node.leaf("state", Controls.text(() -> read.snapshot().state().name())),
+        Root root = new Root(Node.rows("screen", Node.leaf("state", Controls.text(() -> read.snapshot().state().name())),
                 Node.leaf("editor", Controls.input("Team"))), "editor", 20, 4, DARK);
         root.glyphs(GlyphSet.MODERN);
-        try (var ui = new Automation(new Profile(48, 6, false, Palette.RGB), resources, root, Automation.Capture.INTERNAL)) {
+        try (Automation ui = new Automation(new Profile(48, 6, false, Palette.RGB), resources, root, Automation.Capture.INTERNAL)) {
             resources.post(() -> read.bind("probe", "Local OK"));
             save(ui, "automation/posted");
             ui.tick();
             save(ui, "automation/tick");
-            var result = new java.util.concurrent.CompletableFuture<String>();
+            CompletableFuture<String> result = new CompletableFuture<String>();
             resources.post(() -> read.load("next", (key, ctx) -> org.egothor.savrita.data.Source.Work.direct(result)));
             ui.tick();
             save(ui, "automation/loading");
@@ -702,10 +921,21 @@ final class DocumentationFrames {
     /**
      * Renders the documentation fixtures into the prepared build directory.
      *
-     * @param args unused command-line arguments
+     * @param args optional documents or host-clipboard selector for scoped workbench recapture
      * @throws IOException if a frame or its metadata cannot be written
      */
     public static void main(String[] args) throws IOException {
+        if (args.length == 1 && args[0].equals("host-clipboard")) {
+            hostProfiles();
+            return;
+        }
+        if (args.length == 1 && args[0].equals("documents")) {
+            for (String mode : List.of("dark", "light", "retro", "ascii")) {
+                documentProfile(mode);
+            }
+            return;
+        }
+        hostProfiles();
         automation();
         settings();
         controls();
@@ -718,9 +948,9 @@ final class DocumentationFrames {
             buttons(retro);
         }
         for (String mode : List.of("dark", "light", "retro", "ascii")) {
-            var profile = new Profile(100, 25, mode.equals("ascii"), Palette.RGB, true);
-            var glyphs = mode.equals("ascii") ? GlyphSet.ASCII : GlyphSet.MODERN;
-            try (var bench = new Bench(mode, profile, glyphs)) {
+            Profile profile = new Profile(100, 25, mode.equals("ascii"), Palette.RGB, true);
+            GlyphSet glyphs = mode.equals("ascii") ? GlyphSet.ASCII : GlyphSet.MODERN;
+            try (Bench bench = new Bench(mode, profile, glyphs)) {
                 bench.save("workbench-" + mode);
                 if (mode.equals("light") || mode.equals("ascii")) {
                     bench.preview(mode);
@@ -728,14 +958,18 @@ final class DocumentationFrames {
                 bench.gallery();
             }
         }
-        var tall = new Profile(100, 32, false, Palette.RGB, true);
-        try (var bench = new Bench("dark", tall, GlyphSet.MODERN)) {
+        for (String mode : List.of("dark", "light", "retro", "ascii")) {
+            directories(mode);
+            documentProfile(mode);
+        }
+        Profile tall = new Profile(100, 32, false, Palette.RGB, true);
+        try (Bench bench = new Bench("dark", tall, GlyphSet.MODERN)) {
             for (String id : List.of("list", "tree")) {
                 bench.root.click(bench.paint().row(6).indexOf("R0", id.equals("list") ? 40 : 75), 6);
                 bench.save("parts/panel-" + id, new Rect(43, 5, 57, 26), "Local records R0–R15");
             }
         }
-        try (var bench = new Bench("retro", RGB, GlyphSet.MODERN)) {
+        try (Bench bench = new Bench("retro", RGB, GlyphSet.MODERN)) {
             bench.app.settings();
             bench.paint();
             Rect settings = bench.root.activeWindow().orElseThrow().bounds();
@@ -755,13 +989,13 @@ final class DocumentationFrames {
             bench.root.confirm(new Rect(20, 6, 48, 7), "Save settings?", () -> {});
             bench.save("parts/confirm-retro", new Rect(20, 6, 48, 7), "Confirm");
         }
-        try (var bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
+        try (Bench bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
             bench.reference();
         }
-        try (var bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
+        try (Bench bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
             bench.parentDirectory();
         }
-        try (var bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
+        try (Bench bench = new Bench("dark", RGB, GlyphSet.MODERN)) {
             bench.menus();
         }
         for (String mode : List.of("legacy", "limited", "ansi16", "ansi256", "mono", "narrow")) {
@@ -771,10 +1005,10 @@ final class DocumentationFrames {
                 case "mono" -> Palette.MONO;
                 default -> Palette.RGB;
             };
-            var glyphs = mode.equals("legacy") ? GlyphSet.LEGACY : GlyphSet.MODERN;
-            var profile = mode.equals("narrow") ? new Profile(40, 12, false, palette, true)
+            GlyphSet glyphs = mode.equals("legacy") ? GlyphSet.LEGACY : GlyphSet.MODERN;
+            Profile profile = mode.equals("narrow") ? new Profile(40, 12, false, palette, true)
                     : new Profile(100, 25, false, palette, true);
-            try (var bench = new Bench(mode, profile, glyphs)) {
+            try (Bench bench = new Bench(mode, profile, glyphs)) {
                 bench.save("parts/" + mode);
                 if (palette != Palette.RGB) {
                     bench.preview(mode);
@@ -782,7 +1016,7 @@ final class DocumentationFrames {
             }
         }
         for (String glyphs : List.of("basic", "extended", "custom")) {
-            try (var bench = new Bench(glyphs, RGB, GlyphSet.MODERN)) {
+            try (Bench bench = new Bench(glyphs, RGB, GlyphSet.MODERN)) {
                 bench.selectGlyphs(List.of("modern", "basic", "extended", "custom").indexOf(glyphs));
                 bench.preview(glyphs);
                 bench.app.charts();
@@ -792,6 +1026,24 @@ final class DocumentationFrames {
                 bench.root.select("charts", 3);
                 bench.save("parts/scatter-" + glyphs);
             }
+        }
+    }
+
+    private static void hostProfiles() throws IOException {
+        for (String mode : List.of("dark", "light", "retro", "ascii")) {
+            boolean ascii = mode.equals("ascii");
+            Profile profile = new Profile(100, 25, ascii, ascii ? Palette.MONO : Palette.RGB, true);
+            try (Bench bench = new Bench(mode, profile, ascii ? GlyphSet.ASCII : GlyphSet.MODERN)) {
+                bench.hostClipboard();
+            }
+        }
+    }
+
+    private static void documentProfile(String mode) throws IOException {
+        boolean ascii = mode.equals("ascii");
+        Profile profile = new Profile(100, 25, ascii, ascii ? Palette.MONO : Palette.RGB, true);
+        try (Bench bench = new Bench(mode, profile, ascii ? GlyphSet.ASCII : GlyphSet.MODERN)) {
+            bench.documents();
         }
     }
 }
