@@ -129,7 +129,7 @@ public final class FormProcessor extends AbstractProcessor {
      * @return true to claim the supported annotations, including rounds with diagnostics
      */
     @Override public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
-        new DeclarationsGenerator(processingEnv).process(round);
+        Set<TypeElement> invalidRegions = new DeclarationsGenerator(processingEnv).process(round);
         Set<Element> temporary = new HashSet<>();
         for (Element element : round.getElementsAnnotatedWith(BindForm.class)) {
             TypeElement form = (TypeElement) element;
@@ -144,7 +144,7 @@ public final class FormProcessor extends AbstractProcessor {
                 error(form, "Expected a non-generic record model");
                 continue;
             }
-            new BindingPlan(form, model, temporary).generate();
+            new BindingPlan(form, model, temporary, !invalidRegions.contains(form)).generate();
         }
         for (Element secret : round.getElementsAnnotatedWith(Secret.class)) {
             if (!temporary.contains(secret)) {
@@ -214,12 +214,12 @@ public final class FormProcessor extends AbstractProcessor {
         private final List<String> checks = new ArrayList<>();
         private final List<String> writes = new ArrayList<>();
         private final List<String> validation = new ArrayList<>();
-        private final Set<String> ids = new HashSet<>();
-        private boolean valid = true;
+        private boolean valid;
 
         private final Set<Element> temporary;
 
-        BindingPlan(TypeElement form, TypeElement model, Set<Element> temporary) {
+        BindingPlan(TypeElement form, TypeElement model, Set<Element> temporary, boolean validRegion) {
+            this.valid = validRegion;
             this.temporary = temporary;
             this.form = form;
             this.model = model;
@@ -238,14 +238,9 @@ public final class FormProcessor extends AbstractProcessor {
                 reject(region, "Recursive or excessively deep form");
                 return;
             }
-            String regionId = region.getAnnotation(Region.class).id();
             if (!region.getModifiers().contains(Modifier.PUBLIC)) {
                 reject(region, "Expected a public region");
             }
-            if (!ids.add(regionId)) {
-                reject(region, "Duplicate region ID: " + regionId);
-            }
-            Set<Integer> positions = new HashSet<>();
             List<VariableElement> fields = new ArrayList<>(ElementFilter.fieldsIn(region.getEnclosedElements()));
             fields.sort(Comparator.comparingInt(field -> {
                 Part part = field.getAnnotation(Part.class);
@@ -269,9 +264,6 @@ public final class FormProcessor extends AbstractProcessor {
                     reject(field, "Expected a public instance part");
                     continue;
                 }
-                if (part.order() < 0 || !positions.add(part.order())) {
-                    reject(field, "Expected a unique nonnegative part order: " + part.order());
-                }
                 String name = field.getSimpleName().toString();
                 String target = path + "." + name;
                 if (field.getAnnotation(Secret.class) != null) {
@@ -283,9 +275,6 @@ public final class FormProcessor extends AbstractProcessor {
                 Element type = processingEnv.getTypeUtils().asElement(field.asType());
                 boolean leaf = accepts(field.asType(), "org.egothor.savrita.ui.View");
                 if (type instanceof TypeElement nested && nested.getAnnotation(Region.class) != null) {
-                    if (leaf || !part.id().isEmpty() || part.tab() != -1) {
-                        reject(field, "Nested region must supply its own ID and cannot be a view");
-                    }
                     if (binding != null || rule != null) {
                         reject(field, "Bind individual controls inside a region");
                     }
@@ -293,18 +282,12 @@ public final class FormProcessor extends AbstractProcessor {
                     continue;
                 }
                 if (!leaf) {
-                    if (!accepts(field.asType(), "org.egothor.savrita.ui.Node")) {
-                        reject(field, "Expected View, Node or @Region part");
-                    } else if (binding != null || rule != null || !part.id().isEmpty()
-                            || part.tab() != -1 || !part.style().isEmpty()) {
+                    if (binding != null || rule != null) {
                         reject(field, "A Node part supplies its own ID and style and cannot be bound");
                     }
                     continue;
                 }
                 String id = part.id().isEmpty() ? name : part.id();
-                if (!ids.add(id)) {
-                    reject(field, "Duplicate leaf ID: " + id);
-                }
                 if (binding != null) {
                     bind(field, target, binding.value().isEmpty() ? name : binding.value(), binding.trim());
                 }

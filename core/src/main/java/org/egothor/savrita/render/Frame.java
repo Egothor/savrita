@@ -36,8 +36,10 @@ package org.egothor.savrita.render;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Matcher;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen.Profile;
 import org.egothor.savrita.terminal.Screen;
@@ -450,8 +452,8 @@ public final class Frame {
         }
         int spanIndex = 0;
         List<String> cached = text.length() <= 128 ? clusters(text) : null;
-        var matcher = cached == null ? Cells.clusters(text) : null;
-        var cursor = cached == null ? null : cached.iterator();
+        Matcher matcher = cached == null ? Cells.clusters(text) : null;
+        Iterator<String> cursor = cached == null ? null : cached.iterator();
         while (x < end && (cursor == null ? matcher.find() : cursor.hasNext())) {
             String glyph = cursor == null ? Cells.safe(matcher.group(), profile.ascii(), glyphSet.extended())
                     : cursor.next();
@@ -502,8 +504,8 @@ public final class Frame {
         if (cached != null) {
             return cached;
         }
-        var result = new java.util.ArrayList<String>();
-        var matcher = Cells.clusters(text);
+        List<String> result = new java.util.ArrayList<>();
+        Matcher matcher = Cells.clusters(text);
         while (matcher.find()) {
             String original = matcher.group();
             String safe = Cells.safe(original, profile.ascii(), glyphSet.extended());
@@ -531,7 +533,51 @@ public final class Frame {
      * @throws NullPointerException for a null argument
      */
     public void repeat(Rect box, String glyph, Ink ink) {
-        Ink style = effective(ink);
+        repeatCell(box, glyph, effective(ink));
+    }
+
+    /**
+     * Fills exposed desktop cells with a decorative shade over the existing
+     * background. The texture has no text contrast requirement. A restricted
+     * profile, a blank symbol or unknown colors leave the fill untouched.
+     *
+     * @param box absolute workspace bounds
+     * @param role one of the three workspace shading roles
+     * @param base theme colors of the workspace
+     * @throws IllegalArgumentException for another role or an unsupported cell
+     * @throws IllegalStateException for a sealed frame
+     * @throws NullPointerException for a null argument
+     */
+    public void workspace(Rect box, GlyphSet.Role role, Ink base) {
+        Objects.requireNonNull(box);
+        Objects.requireNonNull(base);
+        String symbol = switch (role) {
+            case WORKSPACE_LIGHT, WORKSPACE_MEDIUM, WORKSPACE_DARK -> glyph(role);
+            default -> throw new IllegalArgumentException("Expected a workspace role");
+        };
+        if (sealed) {
+            throw new IllegalStateException("Frame sealed");
+        }
+        if (profile.palette() != Palette.RGB || glyphSet.ascii(profile) || glyphSet.basic()
+                || glyphSet.legacy() || base.background() < 0 || base.foreground() < 0
+                || " ".equals(symbol)) {
+            return;
+        }
+        // Blend one eighth of the theme ink into its background.
+        int tint = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int background = base.background() >> shift & 255;
+            int foreground = base.foreground() >> shift & 255;
+            tint |= (background + (foreground - background) / 8) << shift;
+        }
+        Ink texture = new Ink(tint, base.background(), 0);
+        int bottom = Math.min(profile.rows(), box.y() + box.height());
+        for (int y = box.y(); y < bottom; y++) {
+            repeatCell(new Rect(box.x(), y, box.width(), 1), symbol, texture);
+        }
+    }
+
+    private void repeatCell(Rect box, String glyph, Ink style) {
         if (glyph.isEmpty() || glyph.length() > 8 || Cells.width(glyph, false) != 1
                 || !glyph.equals(Cells.safe(glyph, profile.ascii(), glyphSet.extended()))) {
             throw new IllegalArgumentException("Expected a supported single-cell glyph");

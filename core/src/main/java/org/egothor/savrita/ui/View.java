@@ -339,6 +339,12 @@ public interface View extends AutoCloseable {
             return frame.glyph(role);
         }
 
+        void workspace(GlyphSet.Role role) {
+            if (role != null) {
+                frame.workspace(box, role, ink);
+            }
+        }
+
         void repeat(int row, int column, int width, String glyph) {
             frame.repeat(box.below(row).top(1).split(column)[1].split(width)[0], glyph, ink);
         }

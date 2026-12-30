@@ -45,22 +45,53 @@ theme:
 
 nav:
   - Home: index.md
-  - Programming guide:
-      - Build your first application: getting-started.md
-      - Application configurations: applications.md
+  - Learn:
+      - First application: getting-started.md
+      - Listen and edit a record: counter-form.md
+      - Direct Java: direct.md
+      - Choose an application: applications.md
+      - Processor setup: annotations/processor.md
+  - Tutorials:
+      - Annotated applications: annotations/applications.md
+      - Menus and actions: annotations/actions.md
+      - Compose a region: annotations/composition.md
+      - Windows and dialogs: widgets/window.md
+      - Generate a form: annotations/forms.md
+      - Bind a custom editor: annotations/bindings.md
+      - Typed listeners: annotations/listeners.md
+      - Shared values and timers: annotations/live.md
+      - Validate a handover: handover.md
+      - Edit and preview documents: documents.md
+      - Report and help: rich-example.md
+      - Data grids:
+          - Monitor a dispatch queue: data/monitoring.md
+          - Maintain a route directory: data/crud.md
+          - Acknowledge an incident: data/control.md
+      - Desktop appearance: workspace.md
+      - Test a session: automation.md
+  - Concepts:
+      - Terminal sessions: sessions.md
+      - Layout and focus: layout.md
+      - Forms and dialogs: forms.md
+      - Commands and observations: listeners.md
+      - Resource lifecycle: data/resources.md
+      - Live delivery: data/live.md
+  - Reference:
+      - Java API and migration: api.md
+      - Annotations:
+          - annotations/index.md
+          - Declaration reference: annotations/reference.md
+      - Terminal:
+          - Keyboard and mouse: keyboard.md
+          - Themes and profiles: themes.md
       - Documents:
-          - Editing and examples: documents.md
           - Plain text and logs: document-viewer.md
           - Open and save: document-files.md
           - Session clipboard: document-clipboard.md
           - Rich text: rich-text.md
           - Markdown syntax: markdown.md
           - Context help: help-browser.md
-          - Report example: rich-example.md
-      - Terminal sessions: sessions.md
-      - Keyboard and mouse: keyboard.md
-      - Listeners and capabilities:
-          - Overview and delivery: listeners.md
+      - Listener signatures:
           - Root, layout and windows: listeners-layout.md
           - Commands, menus and status: listeners-commands.md
           - Fields, choices and forms: listeners-fields.md
@@ -70,97 +101,81 @@ nav:
           - Document listeners: listeners-documents.md
           - Rich text and help listeners: listeners-rich.md
           - Component matrix: listeners-matrix.md
-      - Layout and focus: layout.md
-      - Forms and dialogs: forms.md
-      - Themes and profiles: themes.md
-      - Automation: automation.md
-  - Widgets:
-      - widgets/index.md
-      - Gallery previews: gallery.md
-      - Commands and windows:
-          - Button: widgets/button.md
-          - Action bar: widgets/actions.md
-          - Menu: widgets/menu.md
-          - Status bar: widgets/statusbar.md
-          - Windows and modal dialogs: widgets/window.md
-      - Text and form fields:
-          - Single-line text field: widgets/input.md
-          - Password field: widgets/password.md
-          - Multiline text field: widgets/memo.md
-          - CheckBox: widgets/check.md
-          - Toggle: widgets/toggle.md
-          - Radio buttons: widgets/radio.md
-          - Selection list: widgets/list.md
-          - Fixed combo box: widgets/combo.md
-          - Editable combo box: widgets/editable.md
-          - Inline selector: widgets/select.md
-          - Number spinner: widgets/number.md
-          - Slider: widgets/slider.md
-          - DatePicker: widgets/calendar.md
-      - Collections:
-          - Editable text table: widgets/table.md
-          - Local tree: widgets/tree.md
-          - File picker: widgets/file.md
-          - File selection status: widgets/selection.md
-          - Virtual list: widgets/virtual-list.md
-          - Virtual table: widgets/virtual-table.md
-          - Virtual tree: widgets/virtual-tree.md
-      - Navigation:
-          - Scroll bar: widgets/scroll-bar.md
-          - Horizontal scrolling: widgets/horizontal.md
-          - Vertical scrolling: widgets/scroll-vertical.md
-          - Tabs: widgets/tabs.md
-      - Charts and gauges:
-          - Dual trend: widgets/chart-trend.md
-          - Horizontal bar chart: widgets/chart-bars.md
-          - Line chart: widgets/chart-line.md
-          - Scatter chart: widgets/chart-scatter.md
-          - Column chart: widgets/chart-columns.md
-          - Mirrored columns: widgets/chart-mirror.md
-          - Sparkline: widgets/spark.md
-          - Percentage gauges: widgets/gauge.md
-          - Progress indicator: widgets/progress.md
-      - Text and activity:
-          - Label: widgets/label.md
-          - Plain text: widgets/text.md
-          - Labelled value: widgets/value.md
-          - Paragraph: widgets/paragraph.md
-          - Syntax highlighting: widgets/syntax.md
-          - Error display: widgets/error.md
-          - Busy indicator: widgets/busy.md
-          - Spinner: widgets/spinner.md
-          - Wave text: widgets/wave.md
-          - Logo: widgets/logo.md
-          - Separator: widgets/separator.md
-      - Compare control states: widgets/states.md
-      - Widget styles: widgets/styling.md
-  - Data:
-      - data/index.md
-      - Temporary object storage: spill-store.md
-      - Records and external sorting: data/spill-records.md
-      - Monitor a dispatch queue: data/monitoring.md
-      - Maintain a route directory: data/crud.md
-      - Acknowledge an incident: data/control.md
-      - Resource lifecycle: data/resources.md
-      - Source contracts: data/sources.md
-      - Page sources: data/collections.md
-      - Guarded mutations: data/mutations.md
-      - Live delivery: data/live.md
-      - Workbench demonstration: data/workbench.md
-  - Annotations:
-      - annotations/index.md
-      - Processor setup: annotations/processor.md
-      - Compose a region: annotations/composition.md
-      - Generated forms: annotations/forms.md
-      - Record bindings: annotations/bindings.md
-      - Windows and actions: annotations/actions.md
-      - Shared values and timers: annotations/live.md
-      - Annotation reference: annotations/reference.md
-      - Example sources: examples.md
-  - Operator guide: operator.md
-  - Administrator guide:
+      - Data:
+          - data/index.md
+          - Source contracts: data/sources.md
+          - Page sources: data/collections.md
+          - Guarded mutations: data/mutations.md
+          - Temporary object storage: spill-store.md
+          - Records and external sorting: data/spill-records.md
+      - Widgets:
+          - widgets/index.md
+          - Commands and windows:
+              - Button: widgets/button.md
+              - Action bar: widgets/actions.md
+              - Menu: widgets/menu.md
+              - Status bar: widgets/statusbar.md
+              - Windows and modal dialogs: widgets/window.md
+          - Text and form fields:
+              - Single-line text field: widgets/input.md
+              - Password field: widgets/password.md
+              - Multiline text field: widgets/memo.md
+              - CheckBox: widgets/check.md
+              - Toggle: widgets/toggle.md
+              - Radio buttons: widgets/radio.md
+              - Selection list: widgets/list.md
+              - Fixed combo box: widgets/combo.md
+              - Editable combo box: widgets/editable.md
+              - Inline selector: widgets/select.md
+              - Number spinner: widgets/number.md
+              - Slider: widgets/slider.md
+              - DatePicker: widgets/calendar.md
+          - Collections:
+              - Editable text table: widgets/table.md
+              - Local tree: widgets/tree.md
+              - File picker: widgets/file.md
+              - File selection status: widgets/selection.md
+              - Virtual list: widgets/virtual-list.md
+              - Virtual table: widgets/virtual-table.md
+              - Virtual tree: widgets/virtual-tree.md
+          - Navigation:
+              - Scroll bar: widgets/scroll-bar.md
+              - Horizontal scrolling: widgets/horizontal.md
+              - Vertical scrolling: widgets/scroll-vertical.md
+              - Tabs: widgets/tabs.md
+          - Charts and gauges:
+              - Dual trend: widgets/chart-trend.md
+              - Horizontal bar chart: widgets/chart-bars.md
+              - Line chart: widgets/chart-line.md
+              - Scatter chart: widgets/chart-scatter.md
+              - Column chart: widgets/chart-columns.md
+              - Mirrored columns: widgets/chart-mirror.md
+              - Sparkline: widgets/spark.md
+              - Percentage gauges: widgets/gauge.md
+              - Progress indicator: widgets/progress.md
+          - Text and activity:
+              - Label: widgets/label.md
+              - Plain text: widgets/text.md
+              - Labelled value: widgets/value.md
+              - Paragraph: widgets/paragraph.md
+              - Syntax highlighting: widgets/syntax.md
+              - Error display: widgets/error.md
+              - Busy indicator: widgets/busy.md
+              - Spinner: widgets/spinner.md
+              - Wave text: widgets/wave.md
+              - Logo: widgets/logo.md
+              - Separator: widgets/separator.md
+          - Compare control states: widgets/states.md
+          - Widget styles: widgets/styling.md
+  - Demos:
+      - Example and Workbench: examples.md
+      - Widget gallery: gallery.md
+      - Data explorer: data/workbench.md
+  - Operations:
+      - Operator guide: operator.md
       - Deployment and recovery: admin.md
       - Logging and diagnostics: logging.md
+      - Development checkout: development-build.md
       - Build and verify the documentation: documentation.md
 
 markdown_extensions:

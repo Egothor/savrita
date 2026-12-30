@@ -41,17 +41,17 @@ import java.lang.annotation.Target;
 import org.egothor.savrita.ui.Node;
 
 /**
- * Includes a public instance field in the composition of a {@link Region}.
+ * Includes an accessible instance field or no-argument accessor in a {@link Region}.
  *
- * <p>Declare the field as a {@link org.egothor.savrita.ui.View}, a {@link Node} or a nested
- * {@link Region} type. Supply a fresh, non-null instance for each tree. The composer
+ * <p>Supply a {@link org.egothor.savrita.ui.View}, a {@link Node} or a nested
+ * {@link Region} type. Return a fresh, non-null instance for each tree. The generated companion
  * orders siblings by {@link #order()} and rejects duplicate positions or node IDs.
  */
-@Target(ElementType.FIELD)
-@Retention(RetentionPolicy.RUNTIME)
+@Target({ElementType.FIELD, ElementType.METHOD})
+@Retention(RetentionPolicy.SOURCE)
 public @interface Part {
     /**
-     * Determines the position of this field among its siblings.
+     * Determines the position of this part among its siblings.
      *
      * @return the unique nonnegative position among the parts of the declaring region
      */
@@ -60,7 +60,7 @@ public @interface Part {
     /**
      * Names the generated leaf for focus and invalidation.
      *
-     * @return the leaf ID, or an empty string to use the field name. Leave this empty for a supplied
+     * @return the leaf ID, or an empty string to use the field or method name. Leave this empty for a supplied
      *         node or nested region
      */
     String id() default "";

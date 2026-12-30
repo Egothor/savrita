@@ -1,5 +1,7 @@
 # Listeners and capabilities
 
+Try a [typed listener in Counter](counter-form.md) to observe a completed command.
+
 [Document listeners](listeners-documents.md) cover navigation, editing, search, clipboard and persistence.
 
 Subscribe to a specific control or root when another part of the application needs to react to a change. For example, update a status hint as a menu highlight moves. Keep the operation itself in the command. The [workbench](examples.md#modern-workbench-interaction) uses this pattern for help, dependent fields and guarded actions.
@@ -66,7 +68,9 @@ The default observation methods on older third-party implementations of `Boolean
 
 ## Delivery and lifetime
 
-Register, mutate and close on the UI owner thread. New typed observers return an `Observation.Subscription`. Read the current state explicitly because registration has no replay. Equal callbacks share one registration. Closing either handle removes it. Repeated close is safe. Detachment or owner closure retires the affected registrations. A retired page generation cannot deliver a late result. Standalone Form registrations live until closed. Virtual.Selection is shared across views, so close its subscription explicitly. Closing one view does not remove a shared model listener.
+Register, mutate and close on the UI owner thread. New typed observers return an `Observation.Subscription`. Read the current state explicitly because registration has no replay. Most typed signals combine equal callbacks into one registration. Closing either handle removes it. Each typed status subscription instead has independent ownership. Repeated close is safe. Detachment or owner closure retires the affected registrations. A retired page generation cannot deliver a late result. Standalone Form registrations live until closed. Virtual.Selection is shared across views, so close its subscription explicitly. Closing one view does not remove a shared model listener.
+
+Use [declarative listeners](annotations/listeners.md) for compile-time registration. The generated view bindings use `root.own(view, supplier)` to validate the current attachment before registering. A direct status subscription survives detachment until closed unless transferred to the attachment. Use `root.own(handle)` or `window.own(handle)` for session or window ownership of a shared model listener.
 
 An actual transition captures the current listeners in registration order. Adding or removing one during delivery affects later snapshots. A batched transition completes before its notices run. If a callback changes another value, nested notices follow in FIFO order before the next external input. Read the event snapshot for the original transition. Live state may already have advanced. Runtime exceptions from a typed observer are logged by class and remaining callbacks continue. The mutation budget limits causal depth to 16, observer-induced admissions to 128 and pending admissions at 1,024 queued notices.
 
@@ -76,7 +80,7 @@ Typed callbacks return void. They cannot consume input, veto a transition or cha
 
 ### Compatibility listeners
 
-Existing add/remove callbacks remain synchronous and can propagate exceptions. Button, action selection, menu and status registrations deduplicate. Window geometry and frame listeners permit duplicate registrations and remove one at a time. Button press precedes the command and release reports the result. A menu delivers origin before ancestors. A successful leaf dismisses its hierarchy before invocation, then reports activation. Compatibility callbacks are removed with the matching remove method and the same callback. Keep their lifetime within that of the owner. The status bar reports its initial or changed line before removed items in previous order and added or changed items in current order. A clock update affects the item only.
+Existing add/remove callbacks remain synchronous and can propagate exceptions. Button, action selection, menu and legacy status registrations deduplicate. Window geometry and frame listeners permit duplicate registrations and remove one at a time. Button press precedes the command and release reports the result. A menu delivers origin before ancestors. A successful leaf dismisses its hierarchy before invocation, then reports activation. Compatibility callbacks are removed with the matching remove method and the same callback. Keep their lifetime within that of the owner. The status bar reports its initial or changed line before removed items in previous order and added or changed items in current order. A clock update affects the item only.
 
 ### Confidential data
 
@@ -95,7 +99,7 @@ Each row names the registration or the upstream model to observe. The [signature
 | 5 | [Button](widgets/button.md) | `Button.addListener` | PRESSED precedes invocation. RELEASED_WITH_ACTION or RELEASED_WITHOUT_ACTION carries the source and reason. A thrown command reports FAILED then propagates. |
 | 6 | [ActionBar](widgets/actions.md) | `ActionBar.addSelectionListener`, `ActionBar.observeActivation` | Selection changes after assignment, including unavailable commands. Activation reports actual invocation or capture cancellation. |
 | 7 | [Menu/submenu](widgets/menu.md) | `Menu.observeInteractions`, `Menu.observeItems` | Level, ID, old and new highlight, opening, closure, dismissal and activation. Item sampling reports effective availability and check or radio changes. Opening a submenu does not run its parent. |
-| 8 | [StatusBar](widgets/statusbar.md) | `StatusBar.addLineListener`, `StatusBar.addItemListener` | Line mode and layout, item text and availability. ADDED, CHANGED, REMOVED, ACTIVATED, MENU_OPENED and MENU_CLOSED. |
+| 8 | [StatusBar](widgets/statusbar.md) | `StatusBar.observeLine`, `StatusBar.observeItem` | Line mode and layout, item text and availability. ADDED, CHANGED, REMOVED, ACTIVATED, MENU_OPENED and MENU_CLOSED. |
 | 9 | [Message/confirmation/error dialog](widgets/window.md), [error](widgets/error.md) | `Root.observeDialogs` | Confirmed, cancelled or dismissed at removal. A confirmation action runs once after dismissal. |
 | 10 | [Single-line](widgets/input.md) and [multiline](widgets/memo.md) text fields | `TextChanges.observeText`, `Field.observeValidation`, `Field.observeAccess` | Text, grapheme caret, line and cell viewport, validation and access. Enter can defer to the window. No independent selection range. |
 | 11 | [Password field](widgets/password.md) | `SecretChanges.observeSecret`, `Field.observeValidation`, `Field.observeAccess` | Redacted change, safe validation code, enabled and read-only state. Generic text observation is unavailable. |
@@ -129,6 +133,8 @@ Each row names the registration or the upstream model to observe. The [signature
 | 39 | [Separator](widgets/separator.md) | Theme | Passive decoration without a focus or activation event. |
 
 ## Listener signatures and examples
+
+Jump to [layout and windows](listeners-layout.md), [commands and status](listeners-commands.md), [fields and forms](listeners-fields.md), [collections](listeners-collections.md), [displays](listeners-displays.md), [generated controls](listeners-generated.md), [documents](listeners-documents.md) or [rich text](listeners-rich.md). For desktop selection see [workspace changes](workspace.md#observe-selection).
 
 The chapters use simple names from `org.egothor.savrita.ui` and `java.util.function.Consumer`. Each example wraps a caller-supplied operation and removes the listener even if the operation fails. Use an operation that includes the relevant update or layout. In a long-running session, keep the subscription until the owner closes. The [delivery rules](#delivery-and-lifetime) apply to every scoped registration. The legacy add/remove pairs use synchronous callbacks. A target includes its scope, node ID and attachment generation. A null target means standalone use. Causes include keyboard, pointer, programmatic, binding, layout, lifecycle and unknown origin.
 

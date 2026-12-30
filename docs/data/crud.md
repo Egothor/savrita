@@ -127,7 +127,7 @@ public final class Crud {
 
 ## Edit a route
 
-Rebuild with `gradle installDist` and launch `./build/install/handover/bin/handover --interactive` in a terminal. To capture the scripted update at 120 by 50 cells, run `./build/install/handover/bin/handover > crud.svg` separately. The script sets the draft destination to South dock and sends the update mnemonic.
+Rebuild with `gradle installDist` and launch `./build/install/counter/bin/counter --interactive` in a terminal. To capture the scripted update at 120 by 50 cells, run `./build/install/counter/bin/counter > crud.svg` separately. The script sets the draft destination to South dock and sends the update mnemonic.
 
 1. Press **Alt+L** to read R17. The destination field shows North dock. Navigate with **Tab** and **Shift+Tab**. Press **Home** and then **Delete** once per character to clear an existing value.
 2. Enter R31 and press **Alt+L**. The editor clears the destination for a missing route. Enter East dock and press **Alt+C**. Check **Created R31** and the new directory row. Repeat **Alt+C** to exercise duplicate detection.

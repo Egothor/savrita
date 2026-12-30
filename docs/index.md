@@ -10,7 +10,7 @@ description: A Java 25 library for developers building interactive console appli
     <div class="sv-copy">
       <p class="sv-kicker">Java 25 console application library</p>
       <h1 id="intro">Savrita</h1>
-      <p>Build your own console application in Java. Compose controls, handle keyboard input and update the interface as data arrives.</p>
+      <p>Build interactive tools for a real terminal. Generate menus, actions, listeners and record forms at compile time, or compose them in Java. Theme the interface and load large data sets in bounded pages as work completes.</p>
       <div class="sv-links">
         <a href="getting-started/">Build your first app</a>
         <a href="widgets/">Widget reference</a>
@@ -20,22 +20,15 @@ description: A Java 25 library for developers building interactive console appli
 </section>
 <section class="sv-wrap sv-example" aria-labelledby="example">
   <div>
-    <h2 id="example">Ask for confirmation in Java</h2>
-    <p>Capture a validated value, then open a modal dialog. Savrita restores focus when the dialog closes. Your callback runs only when the user confirms.</p>
-    <pre><code>String name = team.value().strip();
-Rect bounds = new Rect(3, 5, 38, 6);
-String prompt = "Accept " + name + "?";
-root.confirm(bounds, prompt, () -&gt; {
-    accepted = "Accepted: " + name;
-    root.invalidate();
-});</code></pre>
-    <a href="getting-started/">Build and run this form →</a>
+    <h2 id="example">Count entries with one action</h2>
+    <p>The Counter desktop shares one command between the Count menu and F8. The status line shows the total after each addition.</p>
+    <pre><code>@Action(id = "add", label = "Add", key = FunctionKey.F8,
+        place = {@Place(group = "count", order = 0),
+                 @Place(surface = Place.Surface.STATUS, order = 0)})
+void add() {
+    count++;
+}</code></pre>
+    <a href="getting-started/">Build and run Counter →</a>
   </div>
-  <a href="forms/"><img src="assets/screens/handover.webp" alt="The handover application asking the operator to confirm the team name" width="828" height="468"></a>
-</section>
-<section class="sv-wrap sv-paths" aria-label="Documentation">
-  <a href="widgets/"><h2>Widgets</h2><p>Choose controls, compare themes and tune the way a view handles input.</p></a>
-  <a href="annotations/"><h2>Annotations</h2><p>Generate an editor from a record or bind a custom form to a model.</p></a>
-  <a href="data/"><h2>Data and updates</h2><p>Connect a source, page through records and reconcile uncertain writes.</p></a>
-  <a href="automation/"><h2>Automation</h2><p>Send input in memory and capture a frame without opening a terminal.</p></a>
+  <a href="getting-started/"><img src="assets/screens/annotations/counter-dark.webp" alt="CounterDesktop in Modern Dark, RGB, with Count open and Total 2" width="1152" height="576"></a>
 </section>

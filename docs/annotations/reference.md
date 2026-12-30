@@ -1,6 +1,6 @@
 # Annotation reference
 
-All declarations are in `org.egothor.savrita.annotation` and use runtime retention. The table entries below describe what the composer or processor actually reads. The unit for text limits is a UTF-16 code unit. Geometry uses terminal cells, with zero-based screen coordinates.
+All declarations are in `org.egothor.savrita.annotation`. The processor reads the declarations during compilation. `@Region`, `@Part`, `@Window`, `@Label`, `@Action`, `@MenuGroup` and `@Place` use source retention. The unit for text limits is a UTF-16 code unit. Geometry uses terminal cells, with zero-based screen coordinates.
 
 ## Generated entry points
 
@@ -8,7 +8,9 @@ The processor emits package-local classes into the owner's package. Each name st
 
 | Declaration | Generated API |
 | --- | --- |
-| `@Region` and `@Part` alone | None. Call `Compose.build(editor)` or `Compose.build(editor, ui)`. |
+| [`@SavritaApplication`, `@SystemHandler`, `@StatusText`](applications.md) | `EditorApplication.create(editor)` or `EditorApplication.run(editor, screen)`. A timed screen accepts an additional resources argument. Desktop startup may set the [workspace preference](../workspace.md). |
+| [`@Listen`](listeners.md) | `EditorListeners.bind(editor, root)` or `EditorListeners.bind(editor, app)` for application controllers. Both return an `Observation.Subscription`. |
+| `@Region` and `@Part` alone | `EditorRegion.build(editor)` or `EditorRegion.build(editor, ui)` returns a detached `Node`. |
 | `@Form` on `Report` | `ReportForm.open(root, current, apply)` returns `Draft<Report>`. Overloads add `Map<String, List<String>> options` and then `UiOptions ui`. |
 | `@BindForm` on `Editor` | `EditorBindings.load(editor, model)`, `EditorBindings.read(editor)` and `EditorBindings.validation(editor)`. |
 | One or more `@Action` methods | `EditorActions.create(editor)` or `EditorActions.create(editor, ui)` returns `ActionSet`. |
@@ -21,7 +23,7 @@ A shared key on its own does not generate an attachment class. A generated windo
 
 ### `@Region` on a public class
 
-The runtime composer reads declared public instance parts. A nested region contributes its own node. Use 1–255 parts per region.
+The generated companion reads the declared instance parts. A nested region in the same package contributes its own node. Use 1–255 parts per region. The complete tree may contain up to 256 nodes and 32 levels.
 
 | Option | Default | Contract |
 | --- | --- | --- |
@@ -35,14 +37,14 @@ The runtime composer reads declared public instance parts. A nested region contr
 | `overflow` | `SCROLL` | `Node.Overflow.PAGES` selects page navigation for a canvas. Other layouts require `SCROLL`. |
 | `style` | `""` | Space-separated semantic class names. Empty uses the default styling. |
 
-### `@Part` on a field
+### `@Part` on a field or accessor
 
-Declare a public, non-static field of a `View` type, `Node`, or a nested region type. Supply a non-null instance. Do not reuse one view across multiple leaves.
+Declare an accessible instance field or a non-generic instance method with no parameters or declared exceptions. The declared type must be a `View` type, `Node`, or a nested region type. Supply fresh, non-null instances. Record bindings require public fields.
 
 | Option | Default | Contract |
 | --- | --- | --- |
 | `order` | Required | Unique nonnegative integer among the siblings. |
-| `id` | `""` | Leaf ID. Empty uses the Java field name. Leave empty for a supplied node or nested region. |
+| `id` | `""` | Leaf ID. Empty uses the Java field or method name. Leave empty for a supplied node or nested region. |
 | `label` | `""` | Group caption. A nonempty caption wraps the child in a group with the suffix `-group`. |
 | `tabCaption` | `""` | Single-line caption for a direct child of `TABS`. |
 | `dock` | `CENTER` | `Node.Dock` positions are `TOP`, `LEFT`, `CENTER`, `RIGHT`, `BOTTOM`. A dock requires one center and unique positions. Other layouts require `CENTER`. |
@@ -141,15 +143,32 @@ The method must be accessible, non-static, parameterless, return `void` and decl
 | --- | --- | --- |
 | `id` | Required | Unique nonblank command ID of at most 128 units. |
 | `label` | Required | Nonblank caption of at most 128 units. |
-| `key` | `FunctionKey.NONE` | Optional function key. Assigned mnemonics must be unique. F5, F6 and F7 are reserved. |
-| `menu` | `""` | Group caption. Empty omits menu membership. |
-| `order` | `0` | Nonnegative position. Each nonempty menu group needs distinct positions. |
-| `status` | `true` | Advertise an assigned shortcut in the status view. |
+| `key` | `FunctionKey.NONE` | Optional function key. Assigned mnemonics must be unique. F5, F6 and F7 are reserved. A system shell also reserves F2 for Exit. |
+| `place` | `{}` | Ordered menu, button and status placements. |
 | `enabledBy` | `""` | Name of an accessible no-argument boolean method with no declared exceptions. Empty means always enabled. |
-| `button` | `false` | Add a button to the window action bar. |
-| `defaultButton` | `false` | Add the default button for Enter. At most one per owner. |
-| `context` | `false` | Include the command in the window context menu. Requires a nonblank `menu`. |
-| `cancel` | `false` | Invoke the command on Escape. At most one per owner. |
+| `cancel` | `false` | Invoke the window command on Escape. At most one per owner. |
+
+### `@MenuGroup` on an action owner
+
+Repeat the annotation for each menu group. Each level contains 1–16 groups and up to 64 commands. The tree has up to four levels and 256 items including separators.
+
+| Option | Default | Contract |
+| --- | --- | --- |
+| `id`, `label` | Required | Stable group ID and visible heading of at most 128 units each. Group IDs are unique. |
+| `order` | Required | Unique nonnegative position among the groups at this level. |
+| `resource` | `""` | Translation key for the heading in `UiOptions.labels`. |
+| `parent` | `""` | Parent command ID for a submenu. The parent must have exactly one menu placement. |
+| `context` | `false` | Include this root group and its descendants in a window context menu. |
+
+### `@Place` within `@Action.place`
+
+| Option | Default | Contract |
+| --- | --- | --- |
+| `surface` | `Place.Surface.MENU` | Use `BUTTON` for a window action bar or `STATUS` for an assigned shortcut. |
+| `group` | `""` | Required stable group ID for a menu entry. Leave empty on other surfaces. |
+| `order` | Required | Unique nonnegative position in the group, button bar or status line. |
+| `separator` | `false` | Insert a rule before a noninitial menu entry. |
+| `primary` | `false` | Make this button the unique window default for Enter. |
 
 ### `@Window` on a public region
 
@@ -167,7 +186,7 @@ The method must be accessible, non-static, parameterless, return `void` and decl
 | `bar` | `"actions"` | Nonblank action-bar ID of at most 124 units. Reserve the ID and its `-gap` variant. |
 | `barOrientation` | `Controls.Orientation.HORIZONTAL` | Place actions below the form. Use `Controls.Orientation.VERTICAL` for a right-hand column and reserve the bar ID with the suffix `-row` for the form body. |
 
-The initial area and each exclusive far edge must not exceed 65,536. Buttons require a vertical split. Where the processor can resolve all part IDs, it checks the requested focus target. A supplied node tree can defer that check until opening. See [Open a window and dispatch commands](actions.md).
+The generated opener calls the region companion. For windows with actions it passes the resulting tree and resolved `WindowOptions` to `ActionSet.open(root, tree, options)`. The initial area and each exclusive far edge must not exceed 65,536. Buttons require a vertical split. Where the processor can resolve all part IDs, it checks the requested focus target. A supplied node tree can defer that check until opening. See [Open a window and dispatch commands](actions.md).
 
 ## Shared values and periodic callbacks
 
@@ -184,12 +203,12 @@ A watch or timer callback returns `void`, declares no exceptions and cannot carr
 
 ## Caption keys
 
-`@Label` accepts `value`, `menu`, `page`, `group` and `footer`. All default to `""`. Use a key that resolves through the `UiOptions.labels` map. Missing translations fall back to the original caption.
+`@Label` accepts `value`, `page`, `group` and `footer`. All default to `""`. Use a key that resolves through the `UiOptions.labels` map. Missing translations fall back to the original caption.
 
 | Target | Keys used |
 | --- | --- |
 | Record form or window type | `value` for the title. Windows also use `footer`. |
-| Action method | `value` for the command caption and `menu` for its menu group. |
+| Action method | `value` for the command caption. Use `@MenuGroup.resource` for its group. |
 | Record component | `value` for the field, `page` for a declared page and `group` for a declared group. |
 | Region part | `value` for the group heading and `page` for the tab caption. |
 

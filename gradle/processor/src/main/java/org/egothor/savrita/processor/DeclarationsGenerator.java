@@ -38,7 +38,6 @@ import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -70,7 +69,13 @@ final class DeclarationsGenerator {
         this.env = env;
     }
 
-    void process(RoundEnvironment round) {
+    Set<TypeElement> process(RoundEnvironment round) {
+        Set<TypeElement> invalidRegions = new HashSet<>();
+        for (Element part : round.getElementsAnnotatedWith(Part.class)) {
+            if (part.getEnclosingElement().getAnnotation(Region.class) == null) {
+                error(part, "Expected @Region for a declared part");
+            }
+        }
         ArrayDeque<TypeElement> types = new ArrayDeque<>(ElementFilter.typesIn(round.getRootElements()));
         while (!types.isEmpty()) {
             TypeElement type = types.removeFirst();
@@ -78,11 +83,30 @@ final class DeclarationsGenerator {
             List<ExecutableElement> methods = ElementFilter.methodsIn(type.getEnclosedElements());
             List<VariableElement> fields = ElementFilter.fieldsIn(type.getEnclosedElements());
             List<ExecutableElement> actions = methods.stream().filter(m -> m.getAnnotation(Action.class) != null).toList();
-            if (!actions.isEmpty()) {
-                actions(type, actions, methods);
+            if (!actions.isEmpty() || type.getAnnotationsByType(MenuGroup.class).length > 0) {
+                String body = new ActionGenerator(env, type, methods).generate(actions);
+                if (!body.isEmpty()) {
+                    write(type, "Actions", body);
+                }
+            }
+            Set<String> regionIds = Set.of();
+            if (type.getAnnotation(Region.class) != null) {
+                RegionGenerator region = new RegionGenerator(env, type);
+                if (!region.generate()) {
+                    invalidRegions.add(type);
+                }
+                regionIds = region.knownIds();
+            }
+            String listeners = new ListenerGenerator(env, type).generate();
+            if (!listeners.isEmpty()) {
+                write(type, "Listeners", listeners);
+            }
+            String application = new ApplicationGenerator(env, type).generate(!actions.isEmpty(), !listeners.isEmpty());
+            if (!application.isEmpty()) {
+                write(type, "Application", application);
             }
             if (type.getAnnotation(Window.class) != null) {
-                window(type, actions);
+                window(type, actions, !listeners.isEmpty(), regionIds);
             }
             if (methods.stream().anyMatch(m -> m.getAnnotation(Watch.class) != null || m.getAnnotation(Every.class) != null)
                     || fields.stream().anyMatch(f -> f.getAnnotation(Bind.class) != null)) {
@@ -92,6 +116,7 @@ final class DeclarationsGenerator {
                 new RecordGenerator(env, type).generate();
             }
         }
+        return invalidRegions;
     }
 
     private void error(Element element, String message) {
@@ -112,25 +137,23 @@ final class DeclarationsGenerator {
      * @param focus whether to include containers that can receive focus
      * @return true if every ID is known, or false for recursion or a supplied runtime node
      */
-    private boolean collectParts(TypeElement region, Set<String> ids, Set<TypeElement> path, boolean focus) {
+    boolean collectParts(TypeElement region, Set<String> ids, Set<TypeElement> path, boolean focus) {
         if (!path.add(region)) {
             error(region, "Recursive region");
             return false;
         }
         boolean complete = true;
-        for (VariableElement field : ElementFilter.fieldsIn(region.getEnclosedElements())) {
+        for (Element field : RegionGenerator.parts(region)) {
             Part part = field.getAnnotation(Part.class);
-            if (part == null) {
-                continue;
-            }
-            Element declared = env.getTypeUtils().asElement(field.asType());
+            TypeMirror type = RegionGenerator.partType(field);
+            Element declared = env.getTypeUtils().asElement(type);
             if (declared instanceof TypeElement nested && nested.getAnnotation(Region.class) != null) {
                 Region nestedRegion = nested.getAnnotation(Region.class);
                 if (focus && focusContainer(nestedRegion)) {
                     ids.add(nestedRegion.id());
                 }
                 complete &= collectParts(nested, ids, path, focus);
-            } else if (field.asType().toString().equals("org.egothor.savrita.ui.Node")) {
+            } else if (type.toString().equals("org.egothor.savrita.ui.Node")) {
                 complete = false;
             } else {
                 ids.add(part.id().isEmpty() ? field.getSimpleName().toString() : part.id());
@@ -140,14 +163,15 @@ final class DeclarationsGenerator {
         return complete;
     }
 
-    private boolean focusContainer(Region region) {
+    boolean focusContainer(Region region) {
         return switch (region.layout()) {
             case TABS, SCROLL, CANVAS -> true;
             default -> false;
         };
     }
 
-    private void window(TypeElement owner, List<ExecutableElement> actions) {
+    private void window(TypeElement owner, List<ExecutableElement> actions, boolean listeners,
+                        Set<String> regionIds) {
         Window spec = owner.getAnnotation(Window.class);
         Region region = owner.getAnnotation(Region.class);
         if (region == null || !owner.getModifiers().contains(Modifier.PUBLIC)
@@ -167,26 +191,38 @@ final class DeclarationsGenerator {
             ids.add(region.id());
         }
         boolean buttons = actions.stream().map(method -> method.getAnnotation(Action.class))
-                .anyMatch(action -> action.button() || action.defaultButton());
+                .anyMatch(ActionGenerator::button);
         if (buttons && (region.horizontal() || region.layout() != org.egothor.savrita.ui.Compose.Layout.SPLIT
-                || !ids.add(spec.bar()) || !ids.add(spec.bar() + "-gap"))) {
+                || regionIds.contains(spec.bar()) || regionIds.contains(spec.bar() + "-gap")
+                || spec.barOrientation() == org.egothor.savrita.ui.Controls.Orientation.VERTICAL
+                && regionIds.contains(spec.bar() + "-row"))) {
             error(owner, "Window action bar requires a vertical split and unique IDs");
             return;
+        }
+        if (buttons) {
+            ids.add(spec.bar());
         }
         if (known && !spec.focus().isEmpty() && !ids.contains(spec.focus())) {
             error(owner, "Unknown window focus: " + spec.focus());
             return;
         }
         String type = owner.getQualifiedName().toString();
+        String tree = owner.getSimpleName() + "Region.build(owner, ui)";
+        String bounds = "new org.egothor.savrita.layout.Rect(" + spec.x() + ", " + spec.y() + ", "
+                + spec.width() + ", " + spec.height() + ")";
+        String title = caption(owner, spec.title(), Label::value);
+        String footer = caption(owner, spec.footer(), Label::footer);
+        String limits = spec.minWidth() + ", " + spec.minHeight() + ", " + spec.maxWidth() + ", " + spec.maxHeight();
         String open = actions.isEmpty()
-                ? "root.open(Compose.build(owner, ui), " + (spec.focus().isEmpty() ? "null" : literal(spec.focus()))
-                    + ", new org.egothor.savrita.layout.Rect(" + spec.x() + ", " + spec.y() + ", "
-                    + spec.width() + ", " + spec.height() + "), " + spec.modal() + ").title("
-                    + caption(owner, spec.title(), Label::value) + ").footer(" + caption(owner, spec.footer(), Label::footer) + ")"
-                    + ".limits(" + spec.minWidth() + ", " + spec.minHeight() + ", " + spec.maxWidth() + ", "
-                    + spec.maxHeight() + ").movable(" + spec.movable() + ").resizable(" + spec.resizable()
+                ? "root.open(" + tree + ", " + (spec.focus().isEmpty() ? "null" : literal(spec.focus()))
+                    + ", " + bounds + ", " + spec.modal() + ").title(" + title + ").footer(" + footer + ")"
+                    + ".limits(" + limits + ").movable(" + spec.movable() + ").resizable(" + spec.resizable()
                     + ").zoomable(" + spec.zoomable() + ")"
-                : owner.getSimpleName() + "Actions.create(owner, ui).open(root, owner, ui)";
+                : owner.getSimpleName() + "Actions.create(owner, ui).open(root, " + tree
+                    + ", new WindowOptions(" + title + ", " + footer + ", " + bounds + ", "
+                    + literal(spec.focus()) + ", " + spec.modal() + ", " + limits + ", " + spec.movable()
+                    + ", " + spec.resizable() + ", " + spec.zoomable() + ", " + literal(spec.bar())
+                    + ", Controls.Orientation." + spec.barOrientation().name() + "))";
         List<ExecutableElement> methods = ElementFilter.methodsIn(owner.getEnclosedElements());
         List<VariableElement> fields = ElementFilter.fieldsIn(owner.getEnclosedElements());
         boolean live = methods.stream().anyMatch(method -> method.getAnnotation(Watch.class) != null
@@ -218,10 +254,15 @@ final class DeclarationsGenerator {
         body += "        return open(root, owner" + arguments + ", UiOptions.DEFAULT);\n    }\n\n"
                 + (docs + " * @param ui presentation and shortcut settings\n" + result).indent(4)
                 + "    static Root.Window open(Root root, " + type + " owner" + parameters + ", UiOptions ui) {\n";
-        if (live) {
-            body += "        Root.Window window = " + open + ";\n"
-                    + "        try {\n            " + owner.getSimpleName() + "Live.attach(owner, root" + arguments
-                    + ");\n            return window;\n"
+        if (live || listeners) {
+            body += "        Root.Window window = " + open + ";\n        try {\n";
+            if (listeners) {
+                body += "            window.own(" + owner.getSimpleName() + "Listeners.bind(owner, root));\n";
+            }
+            if (live) {
+                body += "            " + owner.getSimpleName() + "Live.attach(owner, root" + arguments + ");\n";
+            }
+            body += "            return window;\n"
                     + "        } catch (RuntimeException | Error failure) {\n"
                     + "            try { window.close(); } catch (RuntimeException | Error cleanup) {\n"
                     + "                failure.addSuppressed(cleanup);\n            }\n"
@@ -230,62 +271,6 @@ final class DeclarationsGenerator {
             body += "        return " + open + ";\n";
         }
         write(owner, "Window", body + "    }\n");
-    }
-
-    private void actions(TypeElement owner, List<ExecutableElement> actions, List<ExecutableElement> methods) {
-        Set<String> ids = new HashSet<>();
-        Set<Character> keys = new HashSet<>();
-        Set<List<Object>> positions = new HashSet<>();
-        List<String> entries = new ArrayList<>();
-        boolean defaultButton = false;
-        boolean cancel = false;
-        for (ExecutableElement method : actions.stream().sorted(
-                Comparator.comparingInt(m -> m.getAnnotation(Action.class).order())).toList()) {
-            Action action = method.getAnnotation(Action.class);
-            boolean assigned = action.key() != org.egothor.savrita.terminal.FunctionKey.NONE;
-            char key = assigned ? action.key().mnemonic() : 0;
-            if (action.defaultButton() && defaultButton || action.cancel() && cancel) {
-                error(method, "Duplicate default button or cancel action");
-                return;
-            }
-            defaultButton |= action.defaultButton();
-            cancel |= action.cancel();
-            String condition = action.enabledBy();
-            if (!callable(method) || !method.getParameters().isEmpty() || action.id().isBlank()
-                    || action.id().length() > 128 || action.label().isBlank() || action.label().length() > 128
-                    || !ids.add(action.id()) || assigned && (!keys.add(key) || "mrx".indexOf(key) >= 0)
-                    || action.context() && action.menu().isBlank() || action.order() < 0
-                    || !action.menu().isEmpty() && !positions.add(List.of(action.menu(), action.order()))) {
-                error(method, "Invalid action, duplicate ID, gesture or menu position");
-                return;
-            }
-            if (!condition.isEmpty() && methods.stream().noneMatch(m -> m.getSimpleName().contentEquals(condition)
-                    && !m.getModifiers().contains(Modifier.PRIVATE) && m.getParameters().isEmpty()
-                    && m.getReturnType().getKind() == TypeKind.BOOLEAN && m.getThrownTypes().isEmpty())) {
-                error(method, "Expected an accessible boolean predicate: " + condition);
-                return;
-            }
-            String enabled = condition.isEmpty() ? "() -> true" : "owner::" + condition;
-            entries.add("new ActionSet.Entry(new Command(" + literal(action.id()) + ", " + caption(method, action.label(), Label::value)
-                    + ", " + enabled + ", owner::" + method.getSimpleName() + "), ui.shortcut(" + literal(action.id()) + ", FunctionKey." + action.key() + ")"
-                    + ", " + caption(method, action.menu(), Label::menu) + ", " + action.status() + ", " + action.button()
-                    + ", " + action.defaultButton() + ", " + action.context() + ", " + action.cancel() + ")");
-        }
-        String docs = """
-                /**
-                 * Binds the declared commands to the supplied instance on the UI owner thread.
-                 * Availability and execution are evaluated when the actions are used.
-                 *
-                 * @param owner application instance receiving the command calls
-                """;
-        String result = " * @return a fresh set of commands and their surface bindings\n */\n";
-        write(owner, "Actions", (docs + result).indent(4)
-                + "    static ActionSet create(" + owner.getQualifiedName() + " owner) {\n"
-                + "        return create(owner, UiOptions.DEFAULT);\n    }\n\n"
-                + (docs + " * @param ui presentation and shortcut settings\n" + result).indent(4)
-                + "    static ActionSet create(" + owner.getQualifiedName() + " owner, UiOptions ui) {\n"
-                + "        return new ActionSet(java.util.List.of(\n                "
-                + String.join(",\n                ", entries) + "));\n    }\n");
     }
 
     static String caption(Element element, String fallback, java.util.function.Function<Label, String> key) {
@@ -312,7 +297,7 @@ final class DeclarationsGenerator {
                 Window spec = owner.getAnnotation(Window.class);
                 if (spec != null && ElementFilter.methodsIn(owner.getEnclosedElements()).stream()
                         .map(member -> member.getAnnotation(Action.class)).filter(java.util.Objects::nonNull)
-                        .anyMatch(action -> action.button() || action.defaultButton())) {
+                        .anyMatch(ActionGenerator::button)) {
                     leaves.add(spec.bar());
                 }
                 for (String id : ids) {
@@ -445,11 +430,11 @@ final class DeclarationsGenerator {
             out.write("import org.egothor.savrita.ui.*;\nimport org.egothor.savrita.terminal.FunctionKey;\n\n");
             out.write("""
                     /**
-                     * Composes the declared " + suffix + " capabilities on the UI owner thread.
+                     * Composes the declared %s capabilities on the UI owner thread.
                      * The generated operations use the supplied application instance and its
                      * declared controls. The application retains ownership of that instance.
                      */
-                    """);
+                    """.formatted(suffix));
             out.write("final class " + name + " {\n");
             out.write("""
                     /**

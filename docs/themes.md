@@ -4,7 +4,7 @@ A theme describes semantic roles. A screen profile describes the available termi
 
 ## Select a presentation
 
-The library starts with legacy decorations. Choose a theme and a glyph catalogue independently on the root owner thread.
+A directly constructed Root starts with legacy decorations. Application factories select Modern glyphs. See [desktop workspace](workspace.md) for the separate texture preference. Choose a theme and a glyph catalogue independently on the root owner thread.
 
 ```java
 import org.egothor.savrita.render.GlyphSet;
@@ -17,7 +17,7 @@ root.theme(Theme.modernLight());
 root.glyphs(GlyphSet.LEGACY);
 ```
 
-The workbench starts in Modern Dark with ANSI256 unless a palette flag overrides it. Use `--modern-dark`, `--modern-light`, `--dark`, `--light`, `--limited` or `--retro` to choose colors. The header reports the active theme. **Alt+Y → Appearance**, **Display → Theme** and **Settings → Access** select colors while retaining the current glyph set.
+The [Example entry point](examples.md#explore-the-demonstration) opens Workbench. The workbench starts in Modern Dark with ANSI256 unless a palette flag overrides it. Use `--modern-dark`, `--modern-light`, `--dark`, `--light`, `--limited` or `--retro` to choose colors. The header reports the active theme. **Alt+Y → Appearance**, **Display → Theme** and **Settings → Access** select colors while retaining the current glyph set.
 
 Use **Appearance → Glyph set** for Modern, Basic, Extended, Custom, ASCII or Legacy. Custom replaces the selection mark with `+`. The selected marks in each menu follow the active choices. **Legacy preset** applies Dark and Legacy glyphs within the running workbench. Start with `--legacy` for the original bar, layout and menu behavior without a system heading.
 

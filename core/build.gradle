@@ -9,6 +9,13 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
 }
 
+// Compile test fixtures with the same processor used by external consumers.
+tasks.named('compileTestJava', JavaCompile) {
+    options.annotationProcessorPath = files(rootProject.tasks.named('compileSavritaProcessor'), tasks.named('compileJava'))
+    options.compilerArgs.addAll(['-processor', 'org.egothor.savrita.processor.FormProcessor',
+                                 '-Asavrita.licenseHeader'])
+}
+
 // The build-time processor compiles against the core API.
 tasks.register('pmdProcessor', Pmd) {
     source = rootProject.fileTree('gradle/processor/src/main/java')

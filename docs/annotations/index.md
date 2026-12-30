@@ -2,7 +2,9 @@
 
 Use annotations to describe a screen, bind it to a record, or generate the code that connects commands and updates to a session. The distinction that matters for deployment is **when Savrita reads the declaration**.
 
-- [Compose a region](composition.md) with `@Region` and `@Part`. The core library reads both at runtime. Start here if you already have controls and want to arrange them declaratively.
+- [Build an application](applications.md) with a standard shell, commands and system handlers.
+- [Observe committed changes](listeners.md) with typed, scoped listeners.
+- [Compose a region](composition.md) with `@Region` and `@Part`. The processor generates direct layout calls. Start here if you already have controls and want to arrange them declaratively.
 - [Configure annotation processing](processor.md) for a separate Java 25 application. This step is required for every generated companion.
 - [Generate a record editor](forms.md) with `@Form`. Use this path when the record defines the fields and the draft should manage validation and confirmation.
 - [Bind a custom editor](bindings.md) with `@BindForm` and `@BindField`. Use this path when you need an explicit layout, temporary inputs, or custom save behavior.
@@ -14,7 +16,7 @@ Use annotations to describe a screen, bind it to a record, or generate the code 
 
 | Requirement | Declaration | Entry point |
 | --- | --- | --- |
-| Arrange a tree of existing controls | `@Region`, `@Part` | `Compose.build(owner)` |
+| Arrange a tree of existing controls | `@Region`, `@Part` | `OwnerRegion.build(owner)` |
 | Edit a record in a generated draft | `@Form` on `Report` | `ReportForm.open(root, current, apply)` |
 | Read and write a record through your own controls | `@BindForm` on `Editor` | `EditorBindings.load(editor, model)`, `EditorBindings.read(editor)` |
 | Register commands for an application or a window | `@Action` on methods of `Editor` | `EditorActions.create(editor)` |

@@ -137,16 +137,59 @@ final class Delivery {
         notice.deliver();
     }
 
-    private record Registration<T>(Consumer<T> listener) {}
+    // Explicit removal leaves existing snapshots intact. Retirement also invalidates
+    // callbacks in queued transitions, while the current transition finishes normally.
+    private static final class Registration<T> implements Subscription {
+        private final Signal<T> source;
+        private final Consumer<T> listener;
+        private long retiredAfter = Long.MAX_VALUE;
+
+        Registration(Signal<T> source, Consumer<T> listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        @Override public void close() {
+            source.delivery.check();
+            if (source.listeners.contains(this)) {
+                List<Registration<T>> copy = new java.util.ArrayList<>(source.listeners);
+                copy.remove(this);
+                source.listeners = List.copyOf(copy);
+            }
+        }
+
+        void retire() {
+            close();
+            retiredAfter = source.transitions;
+        }
+    }
+
+    static void retire(Subscription registration) {
+        if (registration instanceof Registration<?> entry) {
+            entry.retire();
+        } else if (registration instanceof Subscriptions group) {
+            group.retire();
+        } else {
+            registration.close();
+        }
+    }
 
     private record Notice<T>(Signal<T> source, long generation, List<Registration<T>> snapshot, T event, int depth, java.util.function.BooleanSupplier valid) {
         void deliver() {
+            if (generation != source.generation) {
+                return;
+            }
+            long transition = ++source.transitions;
             for (Registration<T> registration : snapshot) {
-                if (generation != source.generation || source.delivery.closed || valid != null && !valid.getAsBoolean()) {
+                if (registration.retiredAfter < transition) {
+                    continue;
+                }
+                if (!source.completeSnapshot && generation != source.generation
+                        || source.delivery.closed || valid != null && !valid.getAsBoolean()) {
                     break;
                 }
                 try {
-                    registration.listener().accept(event);
+                    registration.listener.accept(event);
                 } catch (RuntimeException failure) {
                     // Exception messages can contain application values.
                     LOG.warning("Semantic observer failed: " + failure.getClass().getName());
@@ -161,16 +204,30 @@ final class Delivery {
      */
     static final class Signal<T> {
         private Delivery delivery;
+        private final boolean completeSnapshot;
         private List<Registration<T>> listeners = List.of();
         private long generation;
+        private long transitions;
 
         Signal(Delivery delivery) {
+            this(delivery, false);
+        }
+
+        // Explicitly owned status listeners retain the current transition across a detach.
+        Signal(Delivery delivery, boolean completeSnapshot) {
             this.delivery = delivery;
+            this.completeSnapshot = completeSnapshot;
         }
 
         void bind(Delivery owner) {
             delivery.check();
             delivery = owner;
+        }
+
+        // Preserve manual callbacks while invalidating queued notices from the old attachment.
+        void detach(Delivery owner) {
+            bind(owner);
+            generation++;
         }
 
         boolean active() {
@@ -185,26 +242,18 @@ final class Delivery {
             }
             Registration<T> entry = null;
             for (Registration<T> current : listeners) {
-                if (current.listener().equals(listener)) {
+                if (current.listener.equals(listener)) {
                     entry = current;
                     break;
                 }
             }
             if (entry == null) {
-                entry = new Registration<>(listener);
+                entry = new Registration<>(this, listener);
                 List<Registration<T>> copy = new java.util.ArrayList<>(listeners);
                 copy.add(entry);
                 listeners = List.copyOf(copy);
             }
-            Registration<T> registered = entry;
-            return () -> {
-                delivery.check();
-                if (listeners.stream().anyMatch(current -> current == registered)) {
-                    List<Registration<T>> copy = new java.util.ArrayList<>(listeners);
-                    copy.remove(registered);
-                    listeners = List.copyOf(copy);
-                }
-            };
+            return entry;
         }
 
         void emit(T event) {

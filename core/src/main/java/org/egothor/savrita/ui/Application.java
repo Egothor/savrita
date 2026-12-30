@@ -35,11 +35,18 @@
 package org.egothor.savrita.ui;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.security.CodeSource;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.jar.Attributes;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.GlyphSet;
@@ -54,6 +61,8 @@ import org.egothor.savrita.terminal.Screen;
  * observers on the root and its controls report the resulting changes.
  */
 public final class Application implements AutoCloseable {
+    private static final Set<String> SYSTEM_IDS = Set.of("about", "nextWindow", "previousWindow", "maximize",
+            "restoreWindow", "closeWindow", "themes", "glyphs", "workspace", "menu", "system", "new", "exit", "theme");
     private final Map<String, Consumer<Application>> handlers = new HashMap<>();
     private final Command exitCommand = new Command("exit", "Exit", this::canExit, this::exit);
     private Consumer<ExitRequest> exitHandler = ExitRequest::complete;
@@ -65,13 +74,71 @@ public final class Application implements AutoCloseable {
     private ThemeCatalogue catalogue;
     private final Map<String, GlyphSet> glyphs = new java.util.LinkedHashMap<>();
 
-    private Application() {}
+    private Workspace workspace;
+    private Delivery.Signal<WorkspaceChange> workspaceChanges;
+
+    private final ActionSet actions;
+    private Controls.Menu menu;
+    private StatusBar status;
+
+    private Application(ActionSet actions) {
+        this.actions = Objects.requireNonNull(actions);
+        actions.validateApplication(false);
+    }
+
+    /**
+     * Identifies commands and status items reserved by the standard system shell.
+     *
+     * @param id candidate application command ID
+     * @return whether the shell reserves the ID
+     * @throws NullPointerException for a null ID
+     */
+    public static boolean reservedId(String id) {
+        return SYSTEM_IDS.contains(id) || id.startsWith("theme-") || id.startsWith("glyph-")
+                || id.startsWith("workspace-") || id.startsWith("clipboard.");
+    }
+
+    /**
+     * Returns the same commands used by the application's presentations.
+     *
+     * @return the supplied action set, or an empty set for direct factories without one
+     */
+    public ActionSet actions() {
+        return actions;
+    }
+
+    /**
+     * Returns the application heading's menu for customization or observation.
+     *
+     * @return the installed application menu
+     * @throws IllegalStateException if the shell was created without a menu
+     */
+    public Controls.Menu menu() {
+        if (menu == null) {
+            throw new IllegalStateException("No application menu");
+        }
+        return menu;
+    }
+
+    /**
+     * Returns the status line supplied by the shell.
+     *
+     * @return the installed status bar
+     * @throws IllegalStateException if the shell was created without a status line
+     */
+    public StatusBar statusBar() {
+        if (status == null) {
+            throw new IllegalStateException("No application status bar");
+        }
+        return status;
+    }
 
     private void install(Node content, String focus) {
         selectedTheme = Theme.modernDark();
         root = new Root(content, focus, 1, 1, selectedTheme);
         root.glyphs(GlyphSet.MODERN);
         root.quitPolicy(this::exit);
+        actions.shortcuts().bind(root);
     }
 
     /**
@@ -84,7 +151,22 @@ public final class Application implements AutoCloseable {
      * @return application without a shell
      */
     public static Application canvas(Node content, String focus) {
-        Application app = new Application();
+        return canvas(content, focus, ActionSet.empty());
+    }
+
+    /**
+     * Installs content and its shared shortcuts without adding chrome.
+     * The caller may use the same commands for custom menus and controls.
+     *
+     * @param content application content
+     * @param focus fallback focus ID
+     * @param actions commands and shortcut assignments for the root
+     * @return application without a shell
+     * @throws IllegalArgumentException for window-only actions or reserved command IDs
+     * @throws NullPointerException for null actions
+     */
+    public static Application canvas(Node content, String focus, ActionSet actions) {
+        Application app = new Application(actions);
         app.install(content, focus);
         return app;
     }
@@ -99,11 +181,37 @@ public final class Application implements AutoCloseable {
      * @return event-driven application
      */
     public static Application events(Node content, String focus, List<Controls.Group> groups) {
-        Node menu = Node.leaf("menu", Controls.menu("Menu", groups)).size(1, 1, 0);
-        Application app = canvas(Node.rows("application", menu, content), focus);
-        app.root.bind(Screen.Key.ESCAPE, new Command("menu", "Menu", () -> !app.root.activeScope().modal(),
-                () -> app.root.openMenu("menu")));
-        return app;
+        Application app = new Application(ActionSet.empty());
+        app.menu = Controls.menu("Menu", groups);
+        return app.installEvents(content, focus, List.of());
+    }
+
+    /**
+     * Adds an application menu and, when requested, a status line to supplied content.
+     * The shell installs the action set's shortcuts and reserves Escape for the menu.
+     *
+     * @param content application tree with distinct IDs and no additional status bar
+     * @param focus fallback focus ID
+     * @param actions shared commands with at least one menu group
+     * @param text status text items in left-to-right order, empty for no text
+     * @return application with an application menu
+     * @throws IllegalArgumentException for invalid menu or status placements
+     */
+    public static Application events(Node content, String focus, ActionSet actions, List<StatusBar.Text> text) {
+        Application app = new Application(actions);
+        app.menu = actions.menu("Menu");
+        return app.installEvents(content, focus, text);
+    }
+
+    private Application installEvents(Node content, String focus, List<StatusBar.Text> text) {
+        Node heading = Node.leaf("menu", menu).size(1, 1, 0);
+        Node tree = text.isEmpty() && actions.statusItems().isEmpty()
+                ? Node.rows("application", heading, content)
+                : Node.rows("application", heading, content, statusLine(text, false));
+        install(tree, focus);
+        root.bind(Screen.Key.ESCAPE, new Command("menu", "Menu", () -> !root.activeScope().modal(),
+                () -> root.openMenu("menu")));
+        return this;
     }
 
     /**
@@ -122,12 +230,42 @@ public final class Application implements AutoCloseable {
      */
     public static Application events(Node content, String focus, List<Controls.Group> groups,
                                      Class<?> anchor, ThemeCatalogue catalogue) {
-        Application app = new Application();
+        Application app = new Application(ActionSet.empty());
         Identity identity = identity(anchor);
-        Node bar = app.menuBar(identity.name(), identity.details(), groups, catalogue);
-        app.install(Node.rows("application", bar, content), focus);
-        app.bindSystem();
-        return app;
+        app.menu = Controls.menu(identity.name(), groups);
+        return app.installSystemEvents(content, focus, identity.name(), identity.details(), catalogue, List.of());
+    }
+
+    /**
+     * Adds both menu headings and optional status items to an event-driven application.
+     * When a status line is requested it includes the theme and policy-controlled Exit.
+     *
+     * @param content application tree with distinct IDs and no additional status bar
+     * @param focus fallback focus ID
+     * @param name application name for About and the menu heading
+     * @param version public application description
+     * @param actions shared commands with at least one menu group
+     * @param catalogue available themes
+     * @param text extra status text in left-to-right order
+     * @return application with system commands
+     * @throws IllegalArgumentException for conflicting system keys, invalid menu or status placements
+     */
+    public static Application events(Node content, String focus, String name, String version,
+                                     ActionSet actions, ThemeCatalogue catalogue, List<StatusBar.Text> text) {
+        Application app = new Application(actions);
+        app.menu = actions.menu(name);
+        return app.installSystemEvents(content, focus, name, version, catalogue, text);
+    }
+
+    private Application installSystemEvents(Node content, String focus, String name, String version,
+                                            ThemeCatalogue catalogue, List<StatusBar.Text> text) {
+        Node bar = menuBar(name, version, catalogue);
+        Node tree = text.isEmpty() && actions.statusItems().isEmpty()
+                ? Node.rows("application", bar, content)
+                : Node.rows("application", bar, content, statusLine(text, true));
+        install(tree, focus);
+        bindSystem();
+        return this;
     }
 
     /**
@@ -138,7 +276,20 @@ public final class Application implements AutoCloseable {
      * @return application with no persistent chrome
      */
     public static Application dialogs() {
-        return canvas(Node.leaf("host", canvas -> {}), "host");
+        return dialogs(ActionSet.empty());
+    }
+
+    /**
+     * Creates a dialog host with application commands and no persistent chrome.
+     * A modal dialog retains priority over root shortcuts.
+     *
+     * @param actions commands for the host and caller-supplied dialogs
+     * @return application ready for a dialog sequence
+     * @throws IllegalArgumentException for window-only actions or reserved command IDs
+     * @throws NullPointerException for null actions
+     */
+    public static Application dialogs(ActionSet actions) {
+        return canvas(Node.leaf("host", canvas -> {}), "host", actions);
     }
 
     /**
@@ -168,7 +319,7 @@ public final class Application implements AutoCloseable {
      */
     public Root.Window prompt(String label, Consumer<java.util.Optional<String>> callback) {
         Objects.requireNonNull(callback);
-        var field = Controls.input(label);
+        Controls.Field field = Controls.input(label);
         return root.promptResult(new Rect(3, 2, 44, 7), field, "prompt", "Input", result ->
                 callback.accept(result == Observation.DialogResult.CONFIRMED
                         ? java.util.Optional.of(field.value()) : java.util.Optional.empty()));
@@ -176,7 +327,7 @@ public final class Application implements AutoCloseable {
 
     /**
      * Uses development metadata and the built-in catalogue.
-     * The desktop starts with a dotted workspace and a menu for creating
+     * The desktop starts with a textured workspace and a menu for creating
      * an editable window. About and Exit use the default system handlers.
      *
      * @return desktop with New window and Exit actions
@@ -206,22 +357,22 @@ public final class Application implements AutoCloseable {
         Objects.requireNonNull(anchor);
         Identity fallback = new Identity("Application", "Development");
         try {
-            var source = anchor.getProtectionDomain().getCodeSource();
-            var library = Application.class.getProtectionDomain().getCodeSource();
+            CodeSource source = anchor.getProtectionDomain().getCodeSource();
+            CodeSource library = Application.class.getProtectionDomain().getCodeSource();
             if (source == null || source.equals(library) || source.getLocation() == null
                     || !"file".equals(source.getLocation().getProtocol())) {
                 return fallback;
             }
-            var path = java.nio.file.Path.of(source.getLocation().toURI());
+            Path path = Path.of(source.getLocation().toURI());
             if (!java.nio.file.Files.isRegularFile(path)) {
                 return fallback;
             }
-            try (var jar = new java.util.jar.JarFile(path.toFile())) {
-                var manifest = jar.getManifest();
+            try (JarFile jar = new JarFile(path.toFile())) {
+                Manifest manifest = jar.getManifest();
                 if (manifest == null) {
                     return fallback;
                 }
-                var attributes = manifest.getMainAttributes();
+                Attributes attributes = manifest.getMainAttributes();
                 String title = metadata(attributes.getValue("Implementation-Title"), fallback.name());
                 String version = metadata(attributes.getValue("Implementation-Version"), fallback.details());
                 String vendor = metadata(attributes.getValue("Implementation-Vendor"), "");
@@ -242,7 +393,7 @@ public final class Application implements AutoCloseable {
     }
 
     /**
-     * Composes a system heading, application menu, dotted workspace and status bar.
+     * Composes a system heading, application menu, textured workspace and status bar.
      *
      * @param name application name for About
      * @param version public application version or description
@@ -252,30 +403,65 @@ public final class Application implements AutoCloseable {
      */
     public static Application desktop(String name, String version, List<Controls.Group> groups,
                                       ThemeCatalogue catalogue) {
-        Application app = new Application();
-        app.installDesktop(name, version, groups, catalogue);
-        return app;
+        Application app = new Application(ActionSet.empty());
+        app.menu = Controls.menu(name, groups.isEmpty() ? app.defaults() : groups);
+        return app.installDesktop(name, version, catalogue, List.of());
     }
 
-    private void installDesktop(String name, String version, List<Controls.Group> groups,
-                                ThemeCatalogue catalogue) {
-        Node bar = menuBar(name, version, groups.isEmpty() ? defaults() : groups, catalogue);
-        StatusBar status = new StatusBar(new StatusBar.Layout(
-                List.of(new StatusBar.Text("theme", this::themeLabel)),
-                List.of(new StatusBar.Action(FunctionKey.F2, exitCommand))));
-        install(Node.rows("desktop", bar, Node.leaf("workspace", Application::workspace),
-                Node.leaf("status", status).size(1, 1, 0)), "workspace");
+    /**
+     * Installs a standard desktop with shared application commands and status items.
+     * The status line starts with the theme, followed by supplied text. Its right side
+     * contains ordered status shortcuts followed by the built-in F2 Exit command.
+     *
+     * @param name application name for About and the menu heading
+     * @param version public application version or description
+     * @param actions shared commands, using the default menu when no groups are declared
+     * @param catalogue built-in and application theme choices
+     * @param text additional status text items
+     * @return desktop with its standard workspace, menu and status bar
+     * @throws IllegalArgumentException for conflicting system keys, invalid menu or status placements
+     */
+    public static Application desktop(String name, String version, ActionSet actions,
+                                      ThemeCatalogue catalogue, List<StatusBar.Text> text) {
+        Application app = new Application(actions);
+        app.menu = actions.hasMenus() ? actions.menu(name) : Controls.menu(name, app.defaults());
+        return app.installDesktop(name, version, catalogue, text);
+    }
+
+    private Application installDesktop(String name, String version, ThemeCatalogue catalogue,
+                                       List<StatusBar.Text> text) {
+        workspace = Workspace.LIGHT;
+        Node bar = menuBar(name, version, catalogue);
+        install(Node.rows("desktop", bar, Node.leaf("workspace", canvas -> canvas.workspace(workspace.role)),
+                statusLine(text, true)), "workspace");
         root.zoomInsets(1, 0, 1, 0);
         bindSystem();
+        return this;
     }
 
-    private Node menuBar(String name, String version, List<Controls.Group> groups, ThemeCatalogue choices) {
+    private Node statusLine(List<StatusBar.Text> text, boolean system) {
+        List<StatusBar.Item> left = new ArrayList<>();
+        List<StatusBar.Item> right = new ArrayList<>(actions.statusItems());
+        if (system) {
+            left.add(new StatusBar.Text("theme", this::themeLabel));
+            right.add(new StatusBar.Action(FunctionKey.F2, exitCommand));
+        }
+        left.addAll(text);
+        status = new StatusBar(new StatusBar.Layout(left, right));
+        return Node.leaf("status", status).size(1, 1, 0);
+    }
+
+    private Node menuBar(String name, String version, ThemeCatalogue choices) {
+        actions.validateApplication(true);
         catalogue = choices;
         SystemMenu system = new SystemMenu(this::root);
-        List<Command> entries = List.of(handler(system.about(name, version, new Rect(3, 3, 44, 6))),
+        List<Command> entries = new ArrayList<>(List.of(handler(system.about(name, version, new Rect(3, 3, 44, 6))),
                 heading("themes", "Themes"), heading("glyphs", "Glyphs"),
                 handler(system.next()), handler(system.previous()), handler(system.maximize()),
-                handler(system.restore()), handler(system.close(Root.Window::close)), exitCommand);
+                handler(system.restore()), handler(system.close(Root.Window::close)), exitCommand));
+        if (workspace != null) {
+            entries.add(3, heading("workspace", "Workspace"));
+        }
         Controls.Menu menu = system.menu(entries);
         List<Command> themes = catalogue.entries().stream().map(this::themeChoice).toList();
         glyphs.put("modern", GlyphSet.MODERN);
@@ -289,8 +475,14 @@ public final class Application implements AutoCloseable {
                 .radioGroup(themes.stream().map(Command::id).toList(), this::themeSelection);
         menu.submenu("glyphs", List.of(new Controls.Group("Glyphs", symbols)))
                 .radioGroup(symbols.stream().map(Command::id).toList(), this::glyphSelection);
+        if (workspace != null) {
+            List<Command> patterns = java.util.Arrays.stream(Workspace.values())
+                    .map(choice -> handler(heading(choice.id, choice.label, () -> workspace(choice)))).toList();
+            menu.submenu("workspace", List.of(new Controls.Group("Workspace", patterns)))
+                    .radioGroup(patterns.stream().map(Command::id).toList(), () -> workspace.id);
+        }
         return Node.columns("bar", Node.leaf("system", menu).size(3, 3, 0),
-                Node.leaf("menu", Controls.menu(name, groups))).size(1, 1, 0);
+                Node.leaf("menu", this.menu)).size(1, 1, 0);
     }
 
     private void bindSystem() {
@@ -306,17 +498,97 @@ public final class Application implements AutoCloseable {
         return List.of(new Controls.Group("Application", List.of(create, exitCommand)));
     }
 
-    private static void workspace(View.Canvas canvas) {
-        int width = canvas.box().width();
-        String dots = ".   ".repeat(Math.min(1024, (width + 3) / 4));
-        for (int row = 0; row < canvas.box().height(); row += 2) {
-            for (int column = 0; column < width; column += 4096) {
-                int cells = Math.min(4096, width - column);
-                if (canvas.visible(row, column, cells)) {
-                    canvas.strip(row, column, cells, "displayLabel", "disabled").text(0, dots);
-                }
+    /**
+     * Desktop background preference. Restricted profiles display a solid fill
+     * while retaining the selected pattern.
+     */
+    public enum Workspace {
+        /**
+         * Plain background.
+         */
+        SOLID("solid", "Solid", null),
+        /**
+         * Fine shading, the initial desktop choice.
+         */
+        LIGHT("light", "Light", GlyphSet.Role.WORKSPACE_LIGHT),
+        /**
+         * Intermediate shading.
+         */
+        MEDIUM("medium", "Medium", GlyphSet.Role.WORKSPACE_MEDIUM),
+        /**
+         * Dense shading.
+         */
+        DARK("dark", "Dark", GlyphSet.Role.WORKSPACE_DARK);
+
+        private final String id;
+        private final String label;
+        private final GlyphSet.Role role;
+
+        Workspace(String id, String label, GlyphSet.Role role) {
+            this.id = "workspace-" + id;
+            this.label = label;
+            this.role = role;
+        }
+    }
+
+    /**
+     * A change of preference, independent of the effective terminal fallback.
+     *
+     * @param previous former selection
+     * @param current new selection
+     * @param cause origin of the change
+     */
+    public record WorkspaceChange(Workspace previous, Workspace current, Observation.Cause cause) {}
+
+    /**
+     * Reads the selected desktop pattern on the owner thread.
+     *
+     * @return preference even when the profile displays a solid background
+     * @throws IllegalStateException for a closed application, wrong thread or non-desktop shell
+     */
+    public Workspace workspace() {
+        root.activeScope();
+        if (workspace == null) {
+            throw new IllegalStateException("No desktop workspace");
+        }
+        return workspace;
+    }
+
+    /**
+     * Changes the desktop preference on the owner thread. A different choice
+     * invalidates the workspace and reports one transition. Repeating the
+     * current choice has no effect.
+     *
+     * @param choice desired pattern
+     * @throws IllegalStateException for a closed application, wrong thread or non-desktop shell
+     * @throws NullPointerException for a null choice
+     */
+    public void workspace(Workspace choice) {
+        Workspace previous = workspace();
+        if (previous != Objects.requireNonNull(choice)) {
+            root.invalidateWorkspace();
+            workspace = choice;
+            if (workspaceChanges != null) {
+                workspaceChanges.emit(new WorkspaceChange(previous, choice, root.delivery().cause()));
             }
         }
+    }
+
+    /**
+     * Observes desktop preference changes on the owner thread without replay.
+     * Profile and theme changes alone do not trigger this channel.
+     *
+     * @param listener callback registered once
+     * @return handle to close on the owner thread before application disposal
+     * @throws IllegalStateException for a closed application, wrong thread or non-desktop shell
+     * @throws NullPointerException for a null listener
+     */
+    public Observation.Subscription observeWorkspace(Consumer<WorkspaceChange> listener) {
+        workspace();
+        if (workspaceChanges == null) {
+            workspaceChanges = new Delivery.Signal<>(root.delivery());
+        }
+        return workspaceChanges.subscribe(listener);
     }
 
     private Command heading(String id, String label) {
@@ -370,7 +642,7 @@ public final class Application implements AutoCloseable {
             return "theme-" + themeId;
         }
         String name = root.theme().name();
-        for (var entry : catalogue.entries()) {
+        for (ThemeCatalogue.Entry entry : catalogue.entries()) {
             if (entry.displayName().equals(name)) {
                 return "theme-" + entry.id();
             }
@@ -379,7 +651,7 @@ public final class Application implements AutoCloseable {
     }
 
     private String glyphSelection() {
-        for (var entry : glyphs.entrySet()) {
+        for (Map.Entry<String, GlyphSet> entry : glyphs.entrySet()) {
             if (root.glyphs() == entry.getValue()) {
                 return "glyph-" + entry.getKey();
             }
@@ -396,7 +668,8 @@ public final class Application implements AutoCloseable {
      * Replaces one system action without changing its availability or routing.
      * IDs are about, nextWindow, previousWindow, maximize, restoreWindow,
      * closeWindow, theme- followed by the catalogue ID or glyph- followed by
-     * modern, basic, extended, ascii or legacy. Use {@link #onExit} for Exit.
+     * modern, basic, extended, ascii or legacy. Desktop choices use workspace-
+     * followed by solid, light, medium or dark. Use {@link #onExit} for Exit.
      *
      * @param id system command ID
      * @param action replacement on the owner thread

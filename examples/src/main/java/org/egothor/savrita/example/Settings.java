@@ -42,6 +42,8 @@ import org.egothor.savrita.ui.CheckBox;
 import org.egothor.savrita.ui.ChoiceField;
 import org.egothor.savrita.annotation.Window;
 import org.egothor.savrita.annotation.Action;
+import org.egothor.savrita.annotation.MenuGroup;
+import org.egothor.savrita.annotation.Place;
 import org.egothor.savrita.annotation.Secret;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.annotation.BindField;
@@ -66,6 +68,7 @@ import org.egothor.savrita.ui.View;
  * to the dialog and is excluded from the saved preferences.
  */
 @BindForm(model = Settings.Saved.class)
+@MenuGroup(id = "draft", label = "Draft", order = 0, context = true)
 @Region(id = "settings", style = "window")
 @Window(title = "Settings", x = 4, y = 3, width = 54, height = 20, minWidth = 32, minHeight = 12, focus = "workspace",
         footer = "Tab  Space select  Enter save  Ctrl-G cancel")
@@ -370,14 +373,14 @@ public final class Settings {
         this.cancel = cancel;
     }
 
-    @Action(id = "cancel", label = "Cancel", menu = "Draft", order = 1,
-            button = true, context = true, cancel = true)
+    @Action(id = "cancel", label = "Cancel", cancel = true, place = {
+            @Place(group = "draft", order = 1), @Place(surface = Place.Surface.BUTTON, order = 1)})
     void cancel() {
         cancel.run();
     }
 
-    @Action(id = "save", label = "Save", key = FunctionKey.F8, menu = "Draft",
-            defaultButton = true, context = true)
+    @Action(id = "save", label = "Save", key = FunctionKey.F8, place = {
+            @Place(group = "draft", order = 0), @Place(surface = Place.Surface.BUTTON, order = 0, primary = true)})
     void save() {
         if (!validation.validate(root)) {
             return;

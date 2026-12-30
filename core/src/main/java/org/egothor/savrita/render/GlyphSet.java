@@ -365,6 +365,18 @@ public final class GlyphSet {
          */
         GAUGE_SHADE("#", "▓", "▓", "▓"),
         /**
+         * Fine desktop texture.
+         */
+        WORKSPACE_LIGHT(" ", " ", " ", "░"),
+        /**
+         * Intermediate desktop texture.
+         */
+        WORKSPACE_MEDIUM(" ", " ", " ", "▒"),
+        /**
+         * Dense desktop texture.
+         */
+        WORKSPACE_DARK(" ", " ", " ", "▓"),
+        /**
          * Draws the filled interval in a line gauge. The heavier stroke contrasts with the thin rule.
          */
         GAUGE_LINE("=", "━", "=", "━"),
@@ -614,7 +626,7 @@ public final class GlyphSet {
     public GlyphSet with(Map<Role, String> symbols) {
         EnumMap<Role, String> copy = new EnumMap<>(Role.class);
         copy.putAll(overrides);
-        for (var entry : symbols.entrySet()) {
+        for (Map.Entry<Role, String> entry : symbols.entrySet()) {
             String glyph = Objects.requireNonNull(entry.getValue());
             if (glyph.isEmpty() || glyph.length() > 8 || !glyph.equals(Cells.safe(glyph, policy == Policy.ASCII, extended()))
                     || Cells.width(glyph, false) != 1 || policy == Policy.BASIC && !Cells.basic(glyph.charAt(0))

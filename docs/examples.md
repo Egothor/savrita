@@ -1,6 +1,23 @@
-# Example sources
+# Example and Workbench
 
-These files come directly from the Savrita checkout used to build this guide. Expand an example to read it in context. The generated companion classes appear during compilation. See [processor setup](annotations/processor.md) for the build instructions.
+These files come directly from the Savrita checkout used to build this guide. Expand an example to read it in context. The generated companion classes appear during compilation. See [development checkout](development-build.md) for local application builds.
+
+## Explore the demonstration
+
+The entry point **Example** starts **Workbench**, a three-pane data explorer that demonstrates shared selection. Choose the controls and layout that fit your own application.
+
+From the Savrita project root, build the example and obtain its runtime classpath. Launch Java directly to keep the terminal attached.
+
+```sh
+CP="$(./gradlew -q :terminal:exampleClasspath)"
+java -cp "$CP" org.egothor.savrita.example.Example --rgb
+```
+
+The default workbench uses Modern Dark. Add `--modern-light` for its light counterpart or `--legacy` for the original presentation. Choose `--rgb` only when the terminal and any intermediary support direct color. Use `--ascii --mono` for the conservative profile. Open **Display → Widget gallery** to explore the controls. Workbench opens WidgetGallery as a window inside this session. Exit via Ctrl+Q and confirm.
+
+## Documents in Workbench
+
+Choose **Display → Documents** to edit a configuration file and follow a log in an isolated directory. Focus the editor and press **F8** or choose **Edit → Markdown preview** to inspect the formatted report. **F1** opens help for the active pane. See [editing and saving](documents.md), [Markdown](markdown.md) and [the report example](rich-example.md). Try [the data workbench](data/workbench.md) for local and loopback HTTP scenarios.
 
 ## ReportOptions
 
@@ -32,6 +49,22 @@ The example window tree and its commands, views, resource adapters and shared st
     --8<-- "examples/src/main/java/org/egothor/savrita/example/Workbench.java"
     ```
 
+## Declared applications
+
+The [counter tutorial](getting-started.md) uses one command. The [listener extension](counter-form.md) observes its outcome. The event-driven report opens a fresh conditional draft on F8. Enabling the limit changes its status message. The canvas example connects a document editor to the file controller and delegates Exit.
+
+??? example "Show ReportDesk.java"
+
+    ```java
+    --8<-- "examples/src/main/java/org/egothor/savrita/example/ReportDesk.java"
+    ```
+
+??? example "Show DocumentDesk.java"
+
+    ```java
+    --8<-- "examples/src/main/java/org/egothor/savrita/example/DocumentDesk.java"
+    ```
+
 ## WidgetGallery
 
 Count and Reset share a counter. The archive checkbox and notifications switch use the same `BooleanValue` observer. The spinner and slider report integer changes. Move Volume to update progress and the five gauge styles near the end of the gallery. Editing Token shows only **Token changed**. The file selection status tracks the accepted file.
@@ -54,7 +87,7 @@ Integration tests for shared values, periodic callbacks and cleanup when windows
 
 ## Modern workbench interaction
 
-Start the [workbench](getting-started.md#explore-the-demonstration) with its default Modern Dark presentation or choose `--modern-light`. Alt+Y opens the leading system menu. Choose a theme in Appearance or open Glyph set to change symbols independently. F3 opens the inspector. Navigate its action bar to change the help text. Open About above the inspector, dismiss it and verify restored selection and status. The clock stays at the right edge. The Exit and Close entries ask for confirmation. Start with `--legacy` for the original bar and menu layout.
+Start the [workbench](#explore-the-demonstration) with its default Modern Dark presentation or choose `--modern-light`. Alt+Y opens the leading system menu. Choose a theme in Appearance or open Glyph set to change symbols independently. F3 opens the inspector. Navigate its action bar to change the help text. Open About above the inspector, dismiss it and verify restored selection and status. The clock stays at the right edge. The Exit and Close entries ask for confirmation. Start with `--legacy` for the original bar and menu layout.
 
 ## Reference form
 

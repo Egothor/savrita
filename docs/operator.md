@@ -6,7 +6,7 @@ Use the handover form to practise editing and confirmation. Use the workbench to
 
 Open a Linux terminal with UTF-8 and an xterm-compatible profile. Set it to 120 columns by 50 rows for the workbench. A physical terminal reserves its last column, so the application receives 119 columns. The shell should regain its cursor and normal input mode after **Ctrl+Q**.
 
-For the [handover application](getting-started.md), run the installed launcher from the application directory.
+For the [handover application](handover.md), run the installed launcher from the application directory.
 
 ```sh
 ./build/install/handover/bin/handover

@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.ui.Observation.*;
@@ -76,6 +77,7 @@ public final class Root implements Session.View {
                     Thread.ofVirtual().name("savrita-live").factory());
     private java.lang.ref.Cleaner.Cleanable timerCleanup;
     private final Delivery delivery = new Delivery();
+    private final List<Owned> registrations = new ArrayList<>();
     private TextClipboard clipboard;
     private HostClipboard hostClipboard;
     private final Object identity = new Object();
@@ -665,6 +667,15 @@ public final class Root implements Session.View {
         update(new Rect(0, 0, profile.columns(), profile.rows()), profile.palette());
     }
 
+    // A window can own input while the desktop behind it remains exposed.
+    void invalidateWorkspace() {
+        delivery.mutation();
+        Region leaf = base.regions.get("workspace");
+        if (leaf != null) {
+            damage(base, leaf, new Rect(0, 0, leaf.content.width(), leaf.content.height()));
+        }
+    }
+
     private void damage(Scope layer, Region leaf, Rect area) {
         live();
         Objects.requireNonNull(area);
@@ -1240,6 +1251,152 @@ public final class Root implements Session.View {
         return current == null ? null : current.node.id;
     }
 
+    /**
+     * Transfers ownership of a model registration to this session. The root
+     * closes it on disposal, even if the session never starts.
+     *
+     * @param registration fresh handle to transfer exclusively
+     * @return idempotent handle for early removal on the owner thread
+     * @throws IllegalStateException on another thread or if the root is closed
+     * @throws NullPointerException if the registration is null
+     */
+    public Subscription own(Subscription registration) {
+        return manage(null, null, registration);
+    }
+
+    /**
+     * Registers against the current occurrence of an attached view. The supplier
+     * is called once on the owner thread after validation. If it replaces the
+     * attachment, the returned registration is closed and the transfer fails.
+     * Each occurrence owns its handles independently, even when reused IDs or
+     * view instances refer to the same objects in later windows.
+     *
+     * @param view attached view in any live scope of this root
+     * @param subscribe factory for a fresh, exclusively owned handle
+     * @return idempotent handle for early removal on the owner thread
+     * @throws IllegalArgumentException if the view is unattached or replaced during setup
+     * @throws IllegalStateException on another thread or if the root is closed
+     * @throws NullPointerException if an argument or the returned registration is null
+     */
+    public Subscription own(View view, Supplier<? extends Subscription> subscribe) {
+        live();
+        Objects.requireNonNull(view);
+        Objects.requireNonNull(subscribe);
+        for (Scope layer : layers) {
+            Region leaf = layer.views.get(view);
+            if (leaf != null) {
+                return manage(layer, leaf, subscribe.get());
+            }
+        }
+        throw new IllegalArgumentException("View is not attached to this root");
+    }
+
+    /**
+     * Transfers a fresh registration to the active occurrence of a view.
+     * If validation fails on the owner thread, the registration is closed.
+     * Use the supplier overload to validate before subscribing.
+     *
+     * @param view attached view in any live scope of this root
+     * @param registration fresh handle to transfer exclusively
+     * @return idempotent handle for early removal on the owner thread
+     * @throws IllegalArgumentException if the view is unattached
+     * @throws IllegalStateException on another thread or if the root is closed
+     * @throws NullPointerException if an argument is null
+     */
+    public Subscription own(View view, Subscription registration) {
+        delivery.check();
+        Objects.requireNonNull(registration);
+        try {
+            return own(view, () -> registration);
+        } catch (RuntimeException failure) {
+            rollback(registration, failure);
+            throw failure;
+        }
+    }
+
+    private Subscription manage(Scope layer, Region leaf, Subscription registration) {
+        delivery.check();
+        Objects.requireNonNull(registration);
+        try {
+            live();
+            if (layer != null && (!layers.contains(layer)
+                    || leaf != null && layer.views.get(leaf.node.view) != leaf)) {
+                throw new IllegalArgumentException("Attachment retired during registration");
+            }
+        } catch (RuntimeException failure) {
+            rollback(registration, failure);
+            throw failure;
+        }
+        Owned managed = new Owned(layer, leaf, registration);
+        registrations.add(managed);
+        return managed;
+    }
+
+    private static void rollback(Subscription registration, RuntimeException failure) {
+        try {
+            registration.close();
+        } catch (RuntimeException cleanup) {
+            if (cleanup != failure) {
+                failure.addSuppressed(cleanup);
+            }
+        }
+    }
+
+    // Region identity includes the scope and generation assigned at attachment.
+    private final class Owned implements Subscription {
+        private Scope layer;
+        private Region leaf;
+        private Subscription registration;
+
+        Owned(Scope layer, Region leaf, Subscription registration) {
+            this.layer = layer;
+            this.leaf = leaf;
+            this.registration = registration;
+        }
+
+        @Override public void close() {
+            release(false);
+        }
+
+        void release(boolean retire) {
+            delivery.check();
+            if (registration != null) {
+                Subscription cleanup = registration;
+                registration = null;
+                layer = null;
+                leaf = null;
+                registrations.remove(this);
+                if (retire) {
+                    Delivery.retire(cleanup);
+                } else {
+                    cleanup.close();
+                }
+            }
+        }
+    }
+
+    private RuntimeException retire(Scope layer, RuntimeException failure) {
+        if (registrations.isEmpty()) {
+            return failure;
+        }
+        boolean disposed = layer != null && !layers.contains(layer);
+        for (Owned managed : List.copyOf(registrations).reversed()) {
+            if (layer == null || managed.layer == layer && (disposed
+                    || managed.leaf != null && layer.views.get(managed.leaf.node.view) != managed.leaf)) {
+                try {
+                    managed.release(true);
+                } catch (RuntimeException error) {
+                    if (failure == null) {
+                        failure = error;
+                    } else if (failure != error) {
+                        failure.addSuppressed(error);
+                    }
+                }
+            }
+        }
+        return failure;
+    }
+
     private boolean owned(View view) {
         return layers.stream().anyMatch(layer -> layer.views.containsKey(view));
     }
@@ -1453,6 +1610,26 @@ public final class Root implements Session.View {
             return !open();
         }
 
+        /**
+         * Transfers a model or root registration to this window. Closing the
+         * window releases it on the owner thread, including during session teardown.
+         *
+         * @param registration fresh handle to transfer exclusively
+         * @return idempotent handle for early removal on the owner thread
+         * @throws IllegalStateException if the window is closed or called on another thread
+         * @throws NullPointerException if the registration is null
+         */
+        public Subscription own(Subscription registration) {
+            delivery.check();
+            Objects.requireNonNull(registration);
+            if (layer == null || !layers.contains(layer)) {
+                IllegalStateException failure = new IllegalStateException("Window closed");
+                rollback(registration, failure);
+                throw failure;
+            }
+            return manage(layer, null, registration);
+        }
+
         void onClose(Runnable callback) {
             onClose = callback;
         }
@@ -1536,6 +1713,18 @@ public final class Root implements Session.View {
         void commands(ActionSet commands) {
             check();
             layer.commands = commands;
+        }
+
+        /**
+         * Supplies contextual shortcuts only when the host already owns a status line.
+         * A standalone window can still dispatch its local shortcuts without a status line.
+         *
+         * @param items ordered commands of the attached action set
+         */
+        void installStatusIfPresent(List<StatusBar.Action> items) {
+            if (!items.isEmpty() && base.statusLeaf() != null) {
+                statusBar(new StatusBar.Layout(List.of(), new ArrayList<>(items)));
+            }
         }
 
         /**
@@ -3367,6 +3556,7 @@ public final class Root implements Session.View {
             hostClipboard.close();
         }
         closed = true;
+        failure = retire(null, failure);
         quitPolicy = null;
         if (clipboard != null) {
             clipboard.close();
@@ -3662,6 +3852,7 @@ public final class Root implements Session.View {
                     }
                 }
                 if (view instanceof StatusBar bar) {
+                    bar.bindObservers(delivery);
                     bar.attachPopup((menu, offset) -> {
                         if (viewport == null || viewport.height() < 2 || !leaf.visible()) {
                             return false;
@@ -3769,7 +3960,7 @@ public final class Root implements Session.View {
             if (inside(previous, branch)) {
                 previous = null;
             }
-            closeViews(removed);
+            closeViews(removed, retire(this, null));
         }
 
         void changed() {
@@ -4168,6 +4359,7 @@ public final class Root implements Session.View {
 
         @Override
         public void close() {
+            RuntimeException failure = retire(this, null);
             result = null;
             if (popupBar != null && popup != null) {
                 Controls.Menu menu = (Controls.Menu) popup.node.view;
@@ -4187,11 +4379,10 @@ public final class Root implements Session.View {
             }
             List<AutoCloseable> owned = new ArrayList<>(updates.reversed());
             owned.addAll(views.keySet());
-            closeViews(owned);
+            closeViews(owned, failure);
         }
 
-        private void closeViews(Iterable<? extends AutoCloseable> owned) {
-            RuntimeException failure = null;
+        private void closeViews(Iterable<? extends AutoCloseable> owned, RuntimeException failure) {
             for (AutoCloseable view : owned) {
                 try {
                     ControlEvents events = view instanceof View control ? ControlEvents.of(control) : null;

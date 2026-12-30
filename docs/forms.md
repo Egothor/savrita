@@ -1,10 +1,10 @@
 # Forms and dialogs
 
-Choose the smallest interface that preserves the user's state. A single input and action can use `Form`. A custom editor uses a `Root`, reusable controls and an `InputForm` for validation. A record with dependent fields can use [generated drafts](annotations/forms.md).
+Choose the smallest interface that preserves the user's state. A single input and action can use `Form`. A custom editor uses a `Root`, reusable controls and an `InputForm` for validation. For a record with dependent fields, [generate a record form](annotations/forms.md) or [add one to Counter](counter-form.md).
 
 ## Start with one field
 
-This complete Java 25 example runs with the same classpath as the [first application](getting-started.md). Save it as `src/main/java/demo/Greeting.java` and set `mainClass = 'demo.Greeting'` in the Gradle `application` block.
+This complete Java 25 example runs with the same classpath as the [handover project](handover.md). Save it as `src/main/java/demo/Greeting.java` and set `mainClass = 'demo.Greeting'` in the Gradle `application` block.
 
 ```java
 package demo;
@@ -51,7 +51,7 @@ Reserve a second row under each input for feedback. For a password, use a passwo
 
 ## Confirm a change
 
-The [handover example](getting-started.md#build-the-view) uses a modal confirmation. This variant illustrates the separation between validation and commitment. Here `save` is an application-provided consumer.
+The [handover example](handover.md#build-the-view) uses a modal confirmation. This variant illustrates the separation between validation and commitment. Here `save` is an application-provided consumer.
 
 ```java
 if (rules.validate(root)) {

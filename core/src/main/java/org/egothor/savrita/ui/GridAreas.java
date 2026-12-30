@@ -51,14 +51,14 @@ final class GridAreas {
     private final int rows;
     final List<Rect> slots = new ArrayList<>();
 
-    GridAreas(String[] template, List<Node> children) {
+    GridAreas(String[] template, List<String> children) {
         rows = template.length;
         if (rows < 1 || rows > 256) {
             throw new IllegalArgumentException("Expected 1–256 rows");
         }
         Map<String, Integer> indices = new HashMap<>();
-        for (Node child : children) {
-            if (child.id.equals(".") || indices.put(child.id, slots.size()) != null) {
+        for (String child : children) {
+            if (child.equals(".") || indices.put(child, slots.size()) != null) {
                 throw new IllegalArgumentException("Invalid area ID");
             }
             slots.add(null);
@@ -100,7 +100,7 @@ final class GridAreas {
         for (int index = 0; index < slots.size(); index++) {
             Rect area = slots.get(index);
             if (area == null || area.width() * area.height() != occupied[index]) {
-                throw new IllegalArgumentException("Expected a rectangle for " + children.get(index).id);
+                throw new IllegalArgumentException("Expected a rectangle for " + children.get(index));
             }
         }
     }

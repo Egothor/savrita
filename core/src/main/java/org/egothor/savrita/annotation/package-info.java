@@ -35,9 +35,8 @@
 /**
  * Declares view trees, record editors, commands and live updates for Savrita.
  *
- * <p>{@link org.egothor.savrita.ui.Compose#build(Object)} reads {@link Region} and {@link Part}
- * at runtime. Supply fresh components for each tree. The build-time processor
- * checks declarations and generates companions in the owner's package.
+ * <p>The processor checks {@link Region} and {@link Part} declarations and generates
+ * typed companions in the owner's package. Supply fresh components for each tree.
  *
  * <ul>
  *   <li>{@link Form} generates an editor from a record. {@link BindForm} connects a hand-built
@@ -47,7 +46,7 @@
  *     and periodic callbacks on the owner thread.
  * </ul>
  *
- * The annotations retain their metadata at runtime. Companion generation
+ * Companion generation
  * requires the Savrita annotation processor during compilation.
  */
 package org.egothor.savrita.annotation;

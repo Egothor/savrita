@@ -175,7 +175,7 @@ public final class LiveBurst {
 }
 ```
 
-With the core JAR in `libs/` as in [Getting started](../getting-started.md), compile and run from the directory containing `demo/`.
+With the core JAR in `libs/` as in [development checkout](../development-build.md), compile and run from the directory containing `demo/`.
 
 ```sh
 javac --release 25 -cp 'libs/*' -d classes demo/LiveBurst.java

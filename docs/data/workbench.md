@@ -2,8 +2,6 @@
 
 This example combines three independent views to demonstrate shared selection. An application can use any one of these views on its own. The example uses the same view tree with a local fixture or a loopback HTTP service. Both modes generate rows on demand. The HTTP mode exercises request deadlines, response validation and ambiguous writes without an external server.
 
-![The example showing an indexed table, a cursor list and a tree](../assets/screens/workbench-dark.webp)
-
 ## Launch the example
 
 Use Java 25 and run the commands from the project root in a Linux xterm-compatible terminal. The classpath task compiles the example and its generated companions. Launch Java directly so standard input and output stay attached to the terminal.
@@ -12,6 +10,8 @@ Use Java 25 and run the commands from the project root in a Linux xterm-compatib
 classpath=$(./gradlew -q :terminal:exampleClasspath)
 java -cp "$classpath" org.egothor.savrita.example.Example
 ```
+
+![Example running Workbench in Modern Dark with an indexed table, a cursor list and a tree](../assets/screens/workbench-dark.webp)
 
 To compare the HTTP fixture, exit with Ctrl+Q and run the same entry point with `--http`.
 

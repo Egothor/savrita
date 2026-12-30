@@ -48,7 +48,7 @@ import org.egothor.savrita.terminal.FunctionKey;
  * {@link Window}, the command can also participate in the action bar and context menu.
  */
 @Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
+@Retention(RetentionPolicy.SOURCE)
 public @interface Action {
     /**
      * Identifies the command independently of its translated caption.
@@ -73,27 +73,12 @@ public @interface Action {
     FunctionKey key() default FunctionKey.NONE;
 
     /**
-     * Adds the command to the generated window action bar.
+     * Positions the command independently on each presentation surface.
      *
-     * @return whether to include the command in the window action bar
+     * @return ordered references to declared groups, a button bar or a status line. Each
+     *         keyboard shortcut belongs to the command rather than a menu item
      */
-    boolean button() default false;
-
-    /**
-     * Designates the primary action for the window when the focused control defers Enter.
-     *
-     * @return whether Enter invokes this command as the window default. At most one command may be the
-     *         default
-     */
-    boolean defaultButton() default false;
-
-    /**
-     * Includes this action in the context menu of its owning window.
-     *
-     * @return whether the command appears in the window context menu. A context command requires a
-     *         nonblank {@link #menu()}
-     */
-    boolean context() default false;
+    Place[] place() default {};
 
     /**
      * Assigns a window-local action to the Escape gesture.
@@ -102,28 +87,6 @@ public @interface Action {
      *         command may handle cancellation
      */
     boolean cancel() default false;
-
-    /**
-     * Groups related commands under a common menu heading.
-     *
-     * @return the menu group caption, or an empty string to omit the command from menus
-     */
-    String menu() default "";
-
-    /**
-     * Determines the order of commands in a generated menu.
-     *
-     * @return the nonnegative position in the menu group. Commands in the same group must have
-     *         distinct positions
-     */
-    int order() default 0;
-
-    /**
-     * Controls whether a bound shortcut appears in the status bar.
-     *
-     * @return whether to advertise the command in the status bar
-     */
-    boolean status() default true;
 
     /**
      * Lets the command recheck availability immediately before invocation.

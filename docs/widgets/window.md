@@ -6,13 +6,13 @@ Use a modeless window for an inspector that operators can revisit while browsing
 
 ![Handover form with its confirmation dialog](../assets/screens/handover.webp)
 
-In the handover application, the Team editor belongs to the base tree. Review opens a bounded confirmation over it. The operator can still see the underlying form while the dialog owns input. The [handover example](../getting-started.md) captures the team name before opening the dialog and updates the status only after confirmation.
+In the handover application, the Team editor belongs to the base tree. Review opens a bounded confirmation over it. The operator can still see the underlying form while the dialog owns input. The [handover example](../handover.md) captures the team name before opening the dialog and updates the status only after confirmation.
 
 ## Open an inspector
 
 ![Modeless Inspector with a centered title, editable note and a close shortcut](../assets/screens/parts/window.webp)
 
-Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../getting-started.md). Press Alt+I to open the inspector, type a note, then press Alt+W to return to the base editor. Press Alt+I again to raise the same inspector with its note intact. Close it with F7 and reopen it to start a fresh note.
+Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../handover.md). Set the Gradle main class to `demo.Inspector` and run the installed handover launcher after `gradle installDist`. Press Alt+I to open the inspector, type a note, then press Alt+W to return to the base editor. Press Alt+I again to raise the same inspector with its note intact. Close it with F7 and reopen it to start a fresh note.
 
 ```java
 package demo;

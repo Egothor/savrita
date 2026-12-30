@@ -10,6 +10,7 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 
 | Component | Rows | State diagrams | Observation boundary |
 | --- | --- | --- | --- |
+| Application desktop | Workspace | [Preference](workspace.md#observe-selection) | `Application.observeWorkspace` reports changes of selection. Profile fallback is silent. |
 | HostClipboard, Provider, HostClipboards | D07 | [Host operations](document-clipboard.md#host-operations) | `HostClipboard.observe` and `Root.observeCommands`. Provider selection and transport are silent. |
 | RichTextViewer, HelpBrowser, RichText, Markdown | D01–D03, D07, D10–D12 | [Rich documents and help](listeners-rich.md) | Viewer navigation, presentation and rich operations. Browser help transitions. Immutable model, builder and pure parser are silent. |
 | DocumentSurface, DocumentEditor, DocumentViewer, Presentation, Display, TabStop and StatusField | D01–D06 | [Display and reflow](listeners-documents.md#presentation-and-reflow) | `DocumentSurface.observePresentation`, `DocumentSurface.observe`, `DocumentEditor.observeEdits`, `DocumentViewer.observeViewer`. Status text and ruler are passive. |
@@ -17,7 +18,7 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 | SpillableRecordStore, Codec, SortLimits, SortStats and PageSource adapter | Data | [Sort](data/spill-records.md#sort-a-captured-sequence) | Worker progress callback and explicit statistics. The virtual table owns observation. |
 | Generated actions, ActionSet, Window | 4–8 | [States and transitions](annotations/actions.md#states-listeners-and-transitions) | `Root.observeCommands`, `Root.observeWindows` · Standalone registry has no listener |
 | Generated bindings, @Secret, @BindField | 10–20, 22 | [States and transitions](annotations/bindings.md#states-listeners-and-transitions) | `FormChanges.observeForm`, `TextChanges.observeText`, `SecretChanges.observeSecret`, `Controls.Field.observeValidation`, `Controls.Field.observeAccess`, `BooleanValue.observeBoolean`, `IntValue.observeInt`, `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `Controls.Choice.observeValidation` · Read passive |
-| Generated regions, Compose, Node | 1, 2, 30, 31 | [States and transitions](annotations/composition.md#states-listeners-and-transitions) | `Root.observeNodes`, `Root.observeFocus`, `Root.observeTabs`, `Root.observeStack`, `Root.observeDivider`, `Root.observeScroll` · Composition passive |
+| Generated regions, OwnerRegion.build, Node | 1, 2, 30, 31 | [States and transitions](annotations/composition.md#states-listeners-and-transitions) | `Root.observeNodes`, `Root.observeFocus`, `Root.observeTabs`, `Root.observeStack`, `Root.observeDivider`, `Root.observeScroll` · Composition passive |
 | Generated record form, Draft.control | 22, 10–20 | [States and transitions](annotations/forms.md#states-listeners-and-transitions) | `FormChanges.observeForm`, `TextChanges.observeText`, `Controls.Field.observeAccess`, `Controls.Field.observeValidation`, `BooleanValue.observeBoolean`, `IntValue.observeInt`, `SelectionChanges.observeSelection`, `Controls.Choice.observeViewport`, `Controls.Choice.observeAccess`, `Controls.Choice.observeValidation` |
 | Generated live bindings, Live.watch, Live.every | 34, 37, 38 | [States and transitions](annotations/live.md#states-listeners-and-transitions) | Application model · Upstream subscription |
 | Virtual modes and Selection | 27–29 | [States and transitions](data/collections.md#states-listeners-and-transitions) | `Virtual.observe`, `Virtual.Selection.observe` |
@@ -63,7 +64,7 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 | TextChart.Kind.SPARKLINE | 32 | [States and transitions](widgets/spark.md#states-listeners-and-transitions) | `TextChart.observeChart` |
 | Spinner, AnimatedView | 37 | [States and transitions](widgets/spinner.md#states-listeners-and-transitions) | `AnimatedView.observeActivity` · Activity predicate and frames passive |
 | Root, Node, Region, View | 1, 2 | [States and transitions](widgets/states.md#states-listeners-and-transitions) | `Root.observeFocus`, `Root.observeNodes`, `Root.observeScope` |
-| StatusBar, Controls.statusBar, ActionSet.statusBar | 4, 8 | [States and transitions](widgets/statusbar.md#states-listeners-and-transitions) | `StatusBar.addLineListener`, `StatusBar.addItemListener`, `Root.observeCommands` |
+| StatusBar, Controls.statusBar, ActionSet.statusBar | 4, 8 | [States and transitions](widgets/statusbar.md#states-listeners-and-transitions) | `StatusBar.observeLine`, `StatusBar.observeItem`, `Root.observeCommands` |
 | Theme, GlyphSet, Screen.Profile | 1, 2 | [States and transitions](widgets/styling.md#states-listeners-and-transitions) | `Root.observeNodes` · Presentation only |
 | SyntaxHighlighter, Paragraph.highlight | 35 | [States and transitions](widgets/syntax.md#states-listeners-and-transitions) | `Paragraph.observeParagraph` · Passive strategy |
 | TextTable, Columns | 23 | [States and transitions](widgets/table.md#states-listeners-and-transitions) | `TextTable.observe` |

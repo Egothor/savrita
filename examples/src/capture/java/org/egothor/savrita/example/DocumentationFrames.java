@@ -925,6 +925,10 @@ final class DocumentationFrames {
      * @throws IOException if a frame or its metadata cannot be written
      */
     public static void main(String[] args) throws IOException {
+        if (args.length == 1 && args[0].equals("annotations")) {
+            annotations();
+            return;
+        }
         if (args.length == 1 && args[0].equals("host-clipboard")) {
             hostProfiles();
             return;
@@ -936,6 +940,7 @@ final class DocumentationFrames {
             return;
         }
         hostProfiles();
+        annotations();
         automation();
         settings();
         controls();
@@ -1026,6 +1031,66 @@ final class DocumentationFrames {
                 bench.root.select("charts", 3);
                 bench.save("parts/scatter-" + glyphs);
             }
+        }
+    }
+
+    private static void annotations() throws IOException {
+        for (String mode : List.of("dark", "light", "retro", "ascii")) {
+            boolean ascii = mode.equals("ascii");
+            Profile profile = new Profile(64, 16, ascii, ascii ? Palette.MONO : Palette.RGB, true);
+            try (Application app = CounterDesktopApplication.create(new CounterDesktop())) {
+                if (mode.equals("light")) {
+                    app.selectTheme("modernLight");
+                } else if (mode.equals("retro")) {
+                    app.root().theme(RETRO);
+                }
+                if (ascii) {
+                    app.root().glyphs(GlyphSet.ASCII);
+                }
+                try (Automation ui = new Automation(profile, app.root())) {
+                    ui.send(FunctionKey.F8.input());
+                    ui.send(FunctionKey.F8.input());
+                    ui.send(new Input(Key.ESCAPE));
+                    String fixture = "CounterDesktop " + mode + " ascii=" + ascii
+                            + " palette=" + profile.palette() + " mouse=true";
+                    write("annotations/counter-" + mode, ui.screenshot(), fixture, new Rect(0, 0, 64, 16));
+                    ui.send(new Input(Key.ESCAPE));
+                    app.root().open(Node.leaf("note", Controls.input("Note")), "note",
+                            new Rect(30, 5, 28, 7), false).title("Note");
+                    ui.tick();
+                    write("annotations/workspace-" + mode, ui.screenshot(), fixture, new Rect(0, 0, 64, 16));
+                    if (mode.equals("dark")) {
+                        app.root().openSystemMenu("system");
+                        ui.tick();
+                        for (int i = 0; i < 3; i++) {
+                            ui.send(new Input(Key.DOWN));
+                        }
+                        ui.send(new Input(Key.RIGHT));
+                        write("annotations/workspace-menu", ui.screenshot(), fixture, new Rect(0, 0, 64, 16));
+                        ui.send(new Input(Key.ESCAPE));
+                        ui.send(new Input(Key.ESCAPE));
+                        app.workspace(Application.Workspace.MEDIUM);
+                        ui.tick();
+                        write("annotations/workspace-medium", ui.screenshot(), fixture, new Rect(0, 0, 64, 16));
+                        app.workspace(Application.Workspace.SOLID);
+                        ui.tick();
+                        write("annotations/workspace-solid", ui.screenshot(), fixture, new Rect(0, 0, 64, 16));
+                    }
+                }
+            }
+        }
+        ReportDesk owner = new ReportDesk();
+        try (Application app = ReportDeskApplication.create(owner);
+             Automation ui = new Automation(new Profile(80, 24, false, Palette.RGB, true), app.root())) {
+            ui.send(FunctionKey.F8.input());
+            owner.current().control("limited", Controls.Check.class).checked(true);
+            ui.tick();
+            save(ui, "annotations/report");
+            ui.resize(48, 16);
+            save(ui, "annotations/report-narrow");
+            owner.current().window().close();
+            ui.tick();
+            save(ui, "annotations/report-listener");
         }
     }
 

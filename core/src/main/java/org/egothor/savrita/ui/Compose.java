@@ -34,21 +34,13 @@
 
 package org.egothor.savrita.ui;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
-import org.egothor.savrita.annotation.Label;
-import org.egothor.savrita.annotation.Part;
-import org.egothor.savrita.annotation.Region;
 
 /**
- * Builds ordinary nodes from explicitly supplied public instance fields on the UI owner thread.
- * Use a fresh instance for each tree and keep component IDs unique.
+ * Layout vocabulary and detached-tree validation for generated regions.
+ * The compiler emits the layout calls and reads each declared part once.
  */
 public final class Compose {
     private Compose() {}
@@ -100,227 +92,91 @@ public final class Compose {
         CANVAS
     }
 
-    private record Member(Field field, Part part, String id) {}
-    private record Metadata(Region region, List<Member> members, String error) {}
-
-    private static final ClassValue<Metadata> METADATA = new ClassValue<>() {
-        @Override
-        protected Metadata computeValue(Class<?> type) {
-            try {
-                return inspect(type);
-            } catch (IllegalArgumentException invalid) {
-                return new Metadata(null, List.of(), invalid.getMessage());
-            }
-        }
-    };
-
-    private static Metadata inspect(Class<?> type) {
-        Region region = type.getDeclaredAnnotation(Region.class);
-        if (region == null || !Modifier.isPublic(type.getModifiers()) || View.class.isAssignableFrom(type)) {
-            throw new IllegalArgumentException(type.getName() + " needs a public @Region class separate from View");
-        }
-        Controls.caption(region.id());
-        if (region.horizontal() && region.layout() != Layout.SPLIT && region.layout() != Layout.SCROLL) {
-            throw new IllegalArgumentException(type.getName() + " cannot use horizontal pages");
-        }
-        if (region.layout() != Layout.CANVAS && region.overflow() != Node.Overflow.SCROLL) {
-            throw new IllegalArgumentException(type.getName() + " needs a canvas for pagination");
-        }
-        boolean packed = region.layout() == Layout.GRID || region.layout() == Layout.FLOW;
-        boolean named = region.areas().length > 0;
-        if (named && region.layout() != Layout.GRID) {
-            throw new IllegalArgumentException(type.getName() + " needs a grid for areas");
-        }
-        if (region.layout() == Layout.GRID && !named ? region.columns() < 1 || region.columns() > 256
-                : region.columns() != 0) {
-            throw new IllegalArgumentException(type.getName() + " has an invalid column count");
-        }
-        if (region.horizontalGap() < 0 || region.horizontalGap() > 256
-                || region.verticalGap() < 0 || region.verticalGap() > 256
-                || !packed && (region.horizontalGap() != 0 || region.verticalGap() != 0)) {
-            throw new IllegalArgumentException(type.getName() + " has invalid spacing");
-        }
-        EnumSet<Node.Dock> positionsInDock = EnumSet.noneOf(Node.Dock.class);
-        checkStyle(type.getName(), region.style());
-        ArrayList<Member> members = new ArrayList<>();
-        HashSet<Integer> positions = new HashSet<>();
-        HashSet<String> ids = new HashSet<>();
-        ids.add(region.id());
-        for (Field field : type.getDeclaredFields()) {
-            Part part = field.getDeclaredAnnotation(Part.class);
-            if (part == null) {
-                continue;
-            }
-            String name = type.getName() + "." + field.getName();
-            if (members.size() == 255) {
-                throw new IllegalArgumentException(type.getName() + " exceeds 255 @Part fields");
-            }
-            if (!Modifier.isPublic(field.getModifiers()) || Modifier.isStatic(field.getModifiers())) {
-                throw new IllegalArgumentException(name + " must be a public instance field");
-            }
-            if (region.layout() == Layout.DOCK ? !positionsInDock.add(part.dock()) : part.dock() != Node.Dock.CENTER) {
-                throw new IllegalArgumentException(name + " has an invalid dock position");
-            }
-            if (part.order() < 0 || !positions.add(part.order())) {
-                throw new IllegalArgumentException(name + " needs a unique nonnegative order");
-            }
-            Class<?> declared = field.getType();
-            boolean leaf = View.class.isAssignableFrom(declared);
-            boolean nested = declared.isAnnotationPresent(Region.class);
-            if (leaf && nested || !leaf && declared != Node.class && !nested) {
-                throw new IllegalArgumentException(name + " needs View, Node or @Region type");
-            }
-            if (!leaf && (!part.id().isEmpty() || part.tab() != -1)
-                    || part.tab() < -1 || part.cells() < 0 || part.cells() > 65536) {
-                throw new IllegalArgumentException(name + " has invalid ID, tab rank or allocation");
-            }
-            String id = part.id().isEmpty() ? field.getName() : part.id();
-            if (leaf && !ids.add(Controls.caption(id))) {
-                throw new IllegalArgumentException(name + " duplicates ID " + id);
-            }
-            if (declared == Node.class && !part.style().isEmpty()) {
-                throw new IllegalArgumentException(name + " must style the supplied node directly");
-            }
-            checkStyle(name, part.style());
-            if (!part.tabCaption().isEmpty()) {
-                Controls.caption(part.tabCaption());
-                if (region.layout() != Layout.TABS || part.tabCaption().indexOf('\n') >= 0
-                        || part.tabCaption().indexOf('\r') >= 0) {
-                    throw new IllegalArgumentException(name + " has an invalid tab caption");
-                }
-            }
-            if (!part.label().isEmpty()) {
-                Controls.caption(part.label());
-            }
-            members.add(new Member(field, part, id));
-        }
-        if (region.layout() == Layout.DOCK && !positionsInDock.contains(Node.Dock.CENTER)) {
-            throw new IllegalArgumentException(type.getName() + " needs a center");
-        }
-        if (members.isEmpty()) {
-            throw new IllegalArgumentException(type.getName() + " needs 1–255 @Part fields");
-        }
-        members.sort(Comparator.comparingInt(member -> member.part.order()));
-        return new Metadata(region, List.copyOf(members), null);
-    }
-
-    private static void checkStyle(String name, String style) {
-        try {
-            new org.egothor.savrita.style.Theme.Node("surface", "", style, java.util.Set.of());
-        } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException(name + " has invalid style " + style, invalid);
-        }
+    /**
+     * Checks a named grid without creating controls or allocating a view tree.
+     * The processor uses the same rectangular-area rules as the layout engine.
+     *
+     * @param rows whitespace-separated grid rows, with dots for empty cells
+     * @param ids child IDs after applying any group wrappers
+     * @throws IllegalArgumentException for invalid dimensions, names or areas
+     */
+    public static void validateGrid(String[] rows, List<String> ids) {
+        new GridAreas(rows, ids);
     }
 
     /**
-     * Reads each declared part once and builds a detached tree. A supplied Node
-     * is used directly. A labelled part gets a group with ID derived by adding
-     * {@code -group} to its node ID. Use fresh component instances per tree.
-     *
-     * @param screen non-null public annotated screen object
-     * @return ordinary tree suitable for a Root or structural replacement
-     * @throws IllegalArgumentException for inaccessible, invalid, cyclic, aliased,
-     * null, oversized or conflicting declarations
+     * Defers changes to supplied nodes until a complete tree has been checked.
+     * Each generated build creates a fresh instance on the UI owner thread.
      */
-    public static Node build(Object screen) {
-        return build(screen, UiOptions.DEFAULT);
+    public static final class Pending {
+        private final IdentityHashMap<Node, Integer> sizes = new IdentityHashMap<>();
+        private final IdentityHashMap<Node, String> captions = new IdentityHashMap<>();
+
+        /**
+         * Starts an empty set of pending layout changes for one detached tree.
+         */
+        public Pending() {}
+
+        /**
+         * Reserves a fixed extent after successful validation of the tree.
+         *
+         * @param node detached part to resize
+         * @param cells fixed extent from 1 through 65,536 cells
+         * @throws IllegalArgumentException for an invalid extent
+         */
+        public void allocate(Node node, int cells) {
+            if (cells < 1 || cells > 65536) {
+                throw new IllegalArgumentException("Invalid fixed extent");
+            }
+            sizes.put(node, cells);
+        }
+
+        /**
+         * Defers a page caption without changing the node ID.
+         *
+         * @param node detached page
+         * @param caption nonblank single-line text of at most 128 UTF-16 units
+         * @throws IllegalArgumentException for an invalid caption
+         */
+        public void caption(Node node, String caption) {
+            Controls.caption(caption);
+            if (caption.indexOf('\n') >= 0 || caption.indexOf('\r') >= 0) {
+                throw new IllegalArgumentException("Expected a single-line tab caption");
+            }
+            captions.put(node, caption);
+        }
+
+        /**
+         * Checks the entire detached tree before applying pending layout changes.
+         * All pending targets must belong to this tree. Use once per build.
+         *
+         * @param tree completed root node
+         * @return the same validated tree, ready for transfer to a root
+         * @throws IllegalArgumentException for duplicate IDs or views, owned nodes,
+         *         missing targets or trees exceeding 256 nodes or 32 levels
+         */
+        public Node finish(Node tree) {
+            HashSet<String> ids = new HashSet<>();
+            IdentityHashMap<Node, Boolean> nodes = new IdentityHashMap<>();
+            validate(tree, ids, nodes, new IdentityHashMap<>(), 1);
+            if (!nodes.keySet().containsAll(sizes.keySet()) || !nodes.keySet().containsAll(captions.keySet())) {
+                throw new IllegalArgumentException("Pending changes require nodes in the tree");
+            }
+            sizes.forEach((node, cells) -> node.size(cells, cells, 0));
+            captions.forEach(Node::tabCaption);
+            return tree;
+        }
     }
 
-    /**
-     * Builds a tree with translated group and tab captions.
-     *
-     * @param screen annotated region
-     * @param options caption and shortcut overrides
-     * @return composed tree
-     */
-    public static Node build(Object screen, UiOptions options) {
-        IdentityHashMap<Node, Integer> pending = new IdentityHashMap<>();
-        IdentityHashMap<Node, String> captions = new IdentityHashMap<>();
-        Node tree = build(screen, new IdentityHashMap<>(), pending, captions, 1, options);
-        validate(tree, new HashSet<>(), new IdentityHashMap<>(), 1);
-        pending.forEach((node, cells) -> node.size(cells, cells, 0));
-        captions.forEach(Node::tabCaption);
-        return tree;
-    }
-
-    private static Node build(Object screen, IdentityHashMap<Object, Boolean> seen,
-                              IdentityHashMap<Node, Integer> pending, IdentityHashMap<Node, String> captions, int depth, UiOptions options) {
-        if (screen == null || depth > 32 || seen.size() >= 256 || seen.put(screen, true) != null) {
-            throw new IllegalArgumentException("Null, cyclic, reused or oversized region");
-        }
-        Metadata metadata = METADATA.get(screen.getClass());
-        if (metadata.error != null) {
-            throw new IllegalArgumentException(metadata.error);
-        }
-        Node[] children = new Node[metadata.members.size()];
-        int index = 0;
-        for (Member member : metadata.members) {
-            Object value;
-            try {
-                value = member.field.get(screen);
-            } catch (IllegalAccessException inaccessible) {
-                throw new IllegalArgumentException("Cannot access " + member.field, inaccessible);
-            }
-            if (value == null) {
-                throw new IllegalArgumentException("Null component " + member.field);
-            }
-            Part part = member.part;
-            Node child;
-            if (value instanceof View view) {
-                child = Node.leaf(member.id, view);
-                if (part.tab() >= 0) {
-                    child.tabOrder(part.tab());
-                }
-            } else if (value instanceof Node node) {
-                child = node;
-            } else {
-                child = build(value, seen, pending, captions, depth + 1, options);
-            }
-            if (!part.style().isEmpty()) {
-                child.style(child.type, part.style());
-            }
-            Label label = member.field.getAnnotation(Label.class);
-            if (!part.label().isEmpty() || label != null && !label.value().isEmpty()) {
-                String caption = label == null ? part.label() : options.text(label.value(), part.label().isEmpty() ? child.id : part.label());
-                child = Node.group(child.id + "-group", caption, child);
-            }
-            if (!part.tabCaption().isEmpty() || label != null && !label.page().isEmpty()) {
-                captions.put(child, label == null ? part.tabCaption() : options.text(label.page(), part.tabCaption().isEmpty() ? child.id : part.tabCaption()));
-            }
-            if (part.cells() > 0) {
-                pending.put(child, part.cells());
-            }
-            children[index++] = child;
-        }
-        Region region = metadata.region;
-        Node result = switch (region.layout()) {
-            case SPLIT -> region.horizontal() ? Node.columns(region.id(), children) : Node.rows(region.id(), children);
-            case TABS -> Node.tabs(region.id(), children);
-            case STACK -> Node.stack(region.id(), children);
-            case SCROLL -> Node.scroll(region.id(), region.horizontal(), children);
-            case CANVAS -> Node.canvas(region.id(), region.overflow(), children);
-            case FLOW -> Node.flow(region.id(), region.horizontalGap(), region.verticalGap(), children);
-            case GRID -> region.areas().length == 0
-                    ? Node.grid(region.id(), region.columns(), region.horizontalGap(), region.verticalGap(), children)
-                    : Node.grid(region.id(), region.areas(), region.horizontalGap(), region.verticalGap(), children);
-            case DOCK -> {
-                java.util.EnumMap<Node.Dock, Node> positions = new java.util.EnumMap<>(Node.Dock.class);
-                for (int i = 0; i < children.length; i++) {
-                    positions.put(metadata.members.get(i).part.dock(), children[i]);
-                }
-                yield Node.dock(region.id(), positions);
-            }
-        };
-        return region.style().isEmpty() ? result : result.style("split", region.style());
-    }
-
-    private static void validate(Node node, HashSet<String> ids, IdentityHashMap<View, Boolean> views, int depth) {
+    private static void validate(Node node, HashSet<String> ids, IdentityHashMap<Node, Boolean> nodes,
+                                 IdentityHashMap<View, Boolean> views, int depth) {
         if (depth > 32 || ids.size() >= 256 || node.owned || !ids.add(node.id)
                 || node.view != null && views.put(node.view, true) != null) {
             throw new IllegalArgumentException("Duplicate, owned or oversized component " + node.id);
         }
+        nodes.put(node, true);
         for (Node child : node.children) {
-            validate(child, ids, views, depth + 1);
+            validate(child, ids, nodes, views, depth + 1);
         }
     }
 }

@@ -1,10 +1,10 @@
 # Widget gallery
 
-These captures come from the example workbench. The main gallery images show the same 64 × 18-cell window at different scroll positions. Savrita produced the SVG with the production frame exporter. The images here are lossless raster exports of that output.
+Launch [Example](examples.md#explore-the-demonstration) from the checkout. Its Workbench opens WidgetGallery through **Display → Widget gallery**. These captures come from that session. The main gallery images show the same 64 × 18-cell window at different scroll positions. Savrita produced the SVG with the production frame exporter. The images here are lossless raster exports of that output.
 
 Use **Dark** (Modern Dark), **Light** (Modern Light) or **Retro** to compare palettes. **ASCII** uses Modern Dark with the ASCII character policy. The typography belongs to the screenshot renderer. A physical terminal supplies its own font and palette.
 
-To reproduce the examples, [run the workbench](getting-started.md#explore-the-demonstration), open **Display → Widget gallery**, then use Tab, Space and Page Up or Page Down. Press Alt+Y and open **Appearance** to change the theme and glyph catalogue. See [control states](widgets/states.md) for before-and-after comparisons. Use the [widget reference](widgets/index.md) for the controls and configuration behind each example.
+To reproduce the examples, [run the workbench](examples.md#explore-the-demonstration), open **Display → Widget gallery**, then use Tab, Space and Page Up or Page Down. Press Alt+Y and open **Appearance** to change the theme and glyph catalogue. See [control states](widgets/states.md) for before-and-after comparisons. Use the [widget reference](widgets/index.md) for the controls and configuration behind each example.
 
 ## Documents
 
@@ -630,3 +630,37 @@ A separator divides content from command surfaces. The status bar shows a shortc
 === "ASCII"
 
     ![Status bar and menu in ASCII mode](assets/screens/ascii-150.webp){ loading=lazy }
+
+## Declared applications
+
+The [generated counter](annotations/applications.md) has two accepted additions. Its open menu and status line share F8. F2 still follows the application exit policy.
+
+=== "Modern Dark"
+
+    ![Count menu in Modern Dark](assets/screens/annotations/counter-dark.webp)
+
+=== "Modern Light"
+
+    ![Count menu in Modern Light](assets/screens/annotations/counter-light.webp)
+
+=== "Retro"
+
+    ![Count menu with retro borders](assets/screens/annotations/counter-retro.webp)
+
+=== "ASCII"
+
+    ![Monochrome counter with ASCII borders](assets/screens/annotations/counter-ascii.webp)
+
+The [report example](examples.md#declared-applications) opens a generated draft. Turning on the limit exposes the unit selector. Closing the draft reveals the listener's message in the underlying status line.
+
+=== "Report options"
+
+    ![Conditional report controls with the limit enabled](assets/screens/annotations/report.webp)
+
+=== "Narrow"
+
+    ![The same form in a narrow terminal](assets/screens/annotations/report-narrow.webp)
+
+=== "Listener"
+
+    ![Limit changed in the report status line](assets/screens/annotations/report-listener.webp)

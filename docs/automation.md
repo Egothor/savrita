@@ -30,7 +30,7 @@ A null profile, view or permission raises `NullPointerException`. Validate the a
 
 ## Exercise a form without a TTY
 
-Use the [handover application](getting-started.md). Save this companion as `src/main/java/demo/HandoverCheck.java`. It checks validation, cancellation, confirmation and resize behavior. A failure throws an assertion error and produces a nonzero process exit.
+Use the [handover application](handover.md). Save this companion as `src/main/java/demo/HandoverCheck.java`. It checks validation, cancellation, confirmation and resize behavior. A failure throws an assertion error and produces a nonzero process exit.
 
 ```java
 package demo;

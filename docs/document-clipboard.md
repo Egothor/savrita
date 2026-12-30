@@ -48,7 +48,7 @@ Confidential input uses the [mutable password path](widgets/password.md). Clipbo
 
 ## Copy to system clipboard
 
-Export starts disabled. In the modern interactive Workbench, add `--host-clipboard=auto` to the [launch command](getting-started.md#explore-the-demonstration). Select ordinary text, then choose **❖ → Copy to system clipboard** or press **Ctrl+Alt+C**. Use `--host-shortcut=ctrl-alt-y` for Ctrl+Alt+Y if the first combination is intercepted. The menu shows the configured shortcut. Ctrl+Shift+C stays available to the emulator.
+Export starts disabled. In the modern interactive Workbench, add `--host-clipboard=auto` to the [launch command](examples.md#explore-the-demonstration). Select ordinary text, then choose **❖ → Copy to system clipboard** or press **Ctrl+Alt+C**. Use `--host-shortcut=ctrl-alt-y` for Ctrl+Alt+Y if the first combination is intercepted. The menu shows the configured shortcut. Ctrl+Shift+C stays available to the emulator.
 
 The system menu stays blocked during a modal dialog. The export shortcut resolves only the topmost active modal's eligible selection. In an ordinary window it uses the active content target, including the focus retained when opening the system menu. A covered window, a lower modal, a confidential field or a revoked document cannot supply text. An empty selection never falls back to the session clipboard. Export does not dismiss a dialog, edit text, move the caret or replace the internal value.
 

@@ -1,5 +1,7 @@
 # Document listeners
 
+For a first [typed listener](counter-form.md), start with Counter.
+
 All registrations return `Observation.Subscription`. Call `close()` on the owner thread to remove the registration. There is no replay. Delivery snapshots membership when the event is issued. Nested operations queue their notifications behind the current fan-out. A failing listener does not remove other listeners or undo committed work. Detachment retires subscriptions. A closed surface or editor rejects new registrations. The root bounds nested feedback. Inspect [delivery](listeners.md) for the shared rules.
 
 | Owner | Registration | Event and transition |

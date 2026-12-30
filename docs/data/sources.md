@@ -95,7 +95,7 @@ Use a transport that also bounds the time spent reading a streaming body. The co
 
 This standalone test reproduces four workbench routes on an ephemeral loopback port. It uses the JDK HTTP server and client and Savrita core. The server sends short, fixed responses immediately. The client accepts only the four named routes and keeps the response body out of failure messages.
 
-Save the class as `demo/HttpProbe.java` in the application directory from [Getting started](../getting-started.md).
+Save the class as `demo/HttpProbe.java` in the application directory from [development checkout](../development-build.md).
 
 ```java
 package demo;

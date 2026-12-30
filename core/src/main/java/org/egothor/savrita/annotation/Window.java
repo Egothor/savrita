@@ -52,7 +52,7 @@ import org.egothor.savrita.ui.Controls;
  * uses {@link #bar()} and a gap with the same ID followed by {@code -gap}.
  */
 @Target(ElementType.TYPE)
-@Retention(RetentionPolicy.RUNTIME)
+@Retention(RetentionPolicy.SOURCE)
 public @interface Window {
     /**
      * Supplies the caption displayed at the top of the frame.

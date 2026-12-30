@@ -1,7 +1,12 @@
 {
-  "source_sha256": "ed1f914983515319e0f1bd2f0f3061bcfb5d66f93df95a6d14eff2cc1fee18ff",
+  "source_sha256": "dc8ef37718e2d65fca434f0f266d8fe114a05b71bc2157011f1b775584502255",
   "clock": "2026-12-29T09:30:00Z",
   "assets": [
+    {
+      "asset": "docs/assets/screens/activity.png",
+      "state": "20 frames at 100 ms",
+      "sha256": "e695d98c42d6da37faa076a3e7138e799f5b35e05297fce0a1b580d6571c8fb0"
+    },
     {
       "state": "accepted",
       "fixture": "Automation",
@@ -25,6 +30,342 @@
       "svg_sha256": "ce507fe6792c8cd98ffc9cfdaa3697f409b750a8c1fe17113e195acc6b690c37",
       "asset": "docs/assets/screens/accepted.webp",
       "sha256": "a0e0fb0e51bb06520ca5af2a7cf3b61aaa75b619bb46968b74329a255c973286"
+    },
+    {
+      "state": "annotations/counter-ascii",
+      "fixture": "CounterDesktop ascii ascii=true palette=MONO mouse=true",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "45e1b51e93ce36d08ab000c2199fcfedd12f5ff75ddd80558d5d4181d2bc9784",
+      "asset": "docs/assets/screens/annotations/counter-ascii.webp",
+      "sha256": "9801477ecc602787ef0267c7bb23b26df2710e0ad0f6cbbba2c12c5aa12376ff"
+    },
+    {
+      "state": "annotations/counter-dark",
+      "fixture": "CounterDesktop dark ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "1e51bba81062daeeb0d8f037bbf274bb870a614575df2d78dcc5388d7526b864",
+      "asset": "docs/assets/screens/annotations/counter-dark.webp",
+      "sha256": "e437e4f9a68966f05e3554e8880c74907b70ca034acf5702ac0c37e355b321ff"
+    },
+    {
+      "state": "annotations/counter-light",
+      "fixture": "CounterDesktop light ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "a80d5e8906df7c2e0fe248f6a0cbb887da724922e32b7ceddedd366dc7816fb1",
+      "asset": "docs/assets/screens/annotations/counter-light.webp",
+      "sha256": "863a34865296ec8c6efd2dd9656a2685a5c4d9f987a00fe7a92cf0bfec05c0d7"
+    },
+    {
+      "state": "annotations/counter-retro",
+      "fixture": "CounterDesktop retro ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "5136ad970adc5653dcde7592fa74d93743292da49aad13008f19f3a63208386e",
+      "asset": "docs/assets/screens/annotations/counter-retro.webp",
+      "sha256": "e68ffbd23ca90653b21e5a10c31762e6694cbf6905d649cad72c62b8bc0d164a"
+    },
+    {
+      "state": "annotations/report",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": false,
+        "glyphs": "modern"
+      },
+      "screen": [
+        80,
+        24
+      ],
+      "crop": [
+        0,
+        0,
+        80,
+        24
+      ],
+      "scale": 2,
+      "svg_sha256": "77f271f8acee07d470919e8e924ee303842af1fb619fa90aade0400089936029",
+      "asset": "docs/assets/screens/annotations/report.webp",
+      "sha256": "f9370ed6b67f8832df2e8f37b08d475dab1c66a73c05a59269e5a1f9a54533ae"
+    },
+    {
+      "state": "annotations/report-listener",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": false,
+        "glyphs": "modern"
+      },
+      "screen": [
+        48,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        48,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "9478e3814ef3104550da25095dbb22a676ec4df003624d727caf4c1828fc3279",
+      "asset": "docs/assets/screens/annotations/report-listener.webp",
+      "sha256": "b0d2baf56cf55ccfebf1b4198f2f3054b2449bcabbd774f2c158f373461514c2"
+    },
+    {
+      "state": "annotations/report-narrow",
+      "fixture": "Automation",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": false,
+        "glyphs": "modern"
+      },
+      "screen": [
+        48,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        48,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "e485bb1377246cd21487186db8b59bef793e0ac8ad4a7b71be0c1c5b4d9cd1bc",
+      "asset": "docs/assets/screens/annotations/report-narrow.webp",
+      "sha256": "155b998b0bc0304bd72508ea942f80b69850b6d511198fee00b877ad72da7929"
+    },
+    {
+      "state": "annotations/workspace-ascii",
+      "fixture": "CounterDesktop ascii ascii=true palette=MONO mouse=true",
+      "profile": {
+        "palette": "MONO",
+        "ascii": true,
+        "mouse": true,
+        "glyphs": "ascii"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "8c8552f5a666d7089846ef20a54a8bc12b924dc108f0919ed5d0f0f41855afbd",
+      "asset": "docs/assets/screens/annotations/workspace-ascii.webp",
+      "sha256": "f438a9b88331fbc1a5fab12b7ec505a5170d566fdb3587272461cf3dcc45b426"
+    },
+    {
+      "state": "annotations/workspace-dark",
+      "fixture": "CounterDesktop dark ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "912eb9b024b12753e5deb00482363719dfcbf22608ee680abb653c0148dd8db1",
+      "asset": "docs/assets/screens/annotations/workspace-dark.webp",
+      "sha256": "eb1ba3c969c1801ee8a45719ff2cbd192195b84efee60f443f3f0b1a5a769743"
+    },
+    {
+      "state": "annotations/workspace-light",
+      "fixture": "CounterDesktop light ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "1d5464bd02b1e23e0724a5f8468b9ef1788ec893e91a7c5b59e79d9e059e5272",
+      "asset": "docs/assets/screens/annotations/workspace-light.webp",
+      "sha256": "53e8122bc70a5a79c081f55e4e573bb47e2c629e40ba0c5fb2a95c043a35efae"
+    },
+    {
+      "state": "annotations/workspace-medium",
+      "fixture": "CounterDesktop dark ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "2e70efa0627341606ff44c04b264300ce82edafff291a6475583580705052186",
+      "asset": "docs/assets/screens/annotations/workspace-medium.webp",
+      "sha256": "4c421c31a3835119af759cce862713b6f1e0e516da208d9cacc4f42ce80ee7f1"
+    },
+    {
+      "state": "annotations/workspace-menu",
+      "fixture": "CounterDesktop dark ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "c6f46f60e044b076d003fe43b775971cd37868be94a2c6b427de4293ee27c5af",
+      "asset": "docs/assets/screens/annotations/workspace-menu.webp",
+      "sha256": "77c335046366997e051870c8266c36b0c63aef8c62d36089c3e53de59a18bddd"
+    },
+    {
+      "state": "annotations/workspace-retro",
+      "fixture": "CounterDesktop retro ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "5890f1784ddb32bd83c0502b2e75b497141cc56d56bd71053781e2b46bc70b1b",
+      "asset": "docs/assets/screens/annotations/workspace-retro.webp",
+      "sha256": "08149a256b218789ca3ae4ad68028318abf9e11ac69f023cade6eb5e0d749243"
+    },
+    {
+      "state": "annotations/workspace-solid",
+      "fixture": "CounterDesktop dark ascii=false palette=RGB mouse=true",
+      "profile": {
+        "palette": "RGB",
+        "ascii": false,
+        "mouse": true,
+        "glyphs": "modern"
+      },
+      "screen": [
+        64,
+        16
+      ],
+      "crop": [
+        0,
+        0,
+        64,
+        16
+      ],
+      "scale": 2,
+      "svg_sha256": "6a03201891a09dc746511e771f725e78d30c25b212df90ac2a07d44577e78c82",
+      "asset": "docs/assets/screens/annotations/workspace-solid.webp",
+      "sha256": "9d98d429e68cf6cb8b0785898a04a24b676d8d98f8a6a59b242272b233e08a0b"
     },
     {
       "state": "ascii-0",
@@ -8593,11 +8934,6 @@
       "svg_sha256": "57e778b1c51c5223a2cd738d773a799f2835e74369e4012cdef398dd3628cdf3",
       "asset": "docs/assets/screens/workbench-retro.webp",
       "sha256": "39b221e8a917f61f0c12b17d10d727ddc135cb14c3466d1ceb297180edff9947"
-    },
-    {
-      "asset": "docs/assets/screens/activity.png",
-      "state": "20 frames at 100 ms",
-      "sha256": "e695d98c42d6da37faa076a3e7138e799f5b35e05297fce0a1b580d6571c8fb0"
     }
   ],
   "animation": [

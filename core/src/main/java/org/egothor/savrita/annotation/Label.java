@@ -47,7 +47,7 @@ import java.lang.annotation.Target;
  * components sharing the same page or group.
  */
 @Target({ElementType.TYPE, ElementType.METHOD, ElementType.FIELD, ElementType.RECORD_COMPONENT})
-@Retention(RetentionPolicy.RUNTIME)
+@Retention(RetentionPolicy.SOURCE)
 public @interface Label {
     /**
      * Overrides the caption associated with the annotated element.
@@ -56,13 +56,6 @@ public @interface Label {
      *         use the declared caption
      */
     String value() default "";
-
-    /**
-     * Overrides the menu caption for a command.
-     *
-     * @return the translation key for the action menu, or an empty string to use the declared caption
-     */
-    String menu() default "";
 
     /**
      * Overrides the tab caption without changing the page identity.

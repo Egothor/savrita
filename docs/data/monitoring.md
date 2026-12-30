@@ -1,12 +1,17 @@
-# Monitor a dispatch queue
+---
+search:
+  boost: 3
+---
 
-The warehouse operator needs to distinguish a high queue depth from a lost telemetry feed. This exercise displays one queue, simulates a disconnect and preserves the last reading with a stale marker. The [route directory](crud.md) and [incident desk](control.md) reuse its layout and launcher. Each program starts its own fixture.
+# Monitor a dispatch queue in a data grid
+
+The warehouse operator needs to distinguish a high queue depth from a lost telemetry feed. This exercise uses a data grid to display one queue, simulates a disconnect and preserves the last reading with a stale marker. The [route directory](crud.md) and [incident desk](control.md) reuse its layout and launcher. Each program starts its own fixture.
 
 ![The 120 by 50 queue monitor retains 860 jobs after a simulated disconnect and labels the reading STALE](../assets/screens/monitoring.webp)
 
 ## Build the console
 
-Start with the Java 25 application and dependencies in [Getting started](../getting-started.md). In the Gradle `application` block set `mainClass = 'demo.Monitoring'`. Save the following class as `src/main/java/demo/Monitoring.java`. Keep it in the project for the other two exercises.
+Start with the [Counter project](../getting-started.md#prepare-a-separate-project). In the Gradle `application` block set `mainClass = 'demo.Monitoring'`. Save the following class as `src/main/java/demo/Monitoring.java`. Keep it in the project for the other two exercises.
 
 The interactive mode opens a JLine terminal with direct color. Use a terminal at least 84 columns by 22 rows. The headless mode uses a fixed 120 by 50 profile and prints a single SVG to standard output. It skips the timer so the captured state depends only on the scripted inputs.
 
@@ -216,12 +221,12 @@ public final class Monitoring {
 
 ## Operate the monitor
 
-Run the following commands in the application directory. The first builds the distribution using the project name `handover` from Getting started. The second runs the console in a real terminal. The third writes the simulated outage to `monitoring.svg`.
+Run the following commands in the application directory. The first builds the distribution using the project name `counter` from Getting started. The second runs the console in a real terminal. The third writes the simulated outage to `monitoring.svg`.
 
 ```sh
 gradle installDist
-./build/install/handover/bin/handover --interactive
-./build/install/handover/bin/handover > monitoring.svg
+./build/install/counter/bin/counter --interactive
+./build/install/counter/bin/counter > monitoring.svg
 ```
 
 1. Check for **READY** and **CURRENT**. The first sample shows 860 jobs out of 1,000. The queue is above the 80% threshold. Every five seconds the fixture removes ten jobs from the displayed count until it wraps back to 860.

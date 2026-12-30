@@ -4,13 +4,15 @@
 
 ## Open a counter window
 
-Save as `src/main/java/demo/Counter.java` in the [configured application](processor.md). The window has a default action, a function-key shortcut and a local cancel command.
+Save as `src/main/java/demo/WindowCounter.java` in the [configured application](processor.md). The window has a default action, a function-key shortcut and a local cancel command.
 
 ```java
 package demo;
 
 import org.egothor.savrita.annotation.Action;
+import org.egothor.savrita.annotation.MenuGroup;
 import org.egothor.savrita.annotation.Part;
+import org.egothor.savrita.annotation.Place;
 import org.egothor.savrita.annotation.Region;
 import org.egothor.savrita.annotation.Window;
 import org.egothor.savrita.style.Theme;
@@ -22,9 +24,10 @@ import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.TextField;
 
+@MenuGroup(id = "count", label = "Count", order = 0, context = true)
 @Region(id = "counter")
-@Window(title = "Counter", width = 30, height = 8, focus = "name")
-public final class Counter {
+@Window(title = "WindowCounter", width = 30, height = 8, focus = "name")
+public final class WindowCounter {
     @Part(order = 0)
     public final TextField name = new TextField("Name");
 
@@ -32,8 +35,10 @@ public final class Counter {
     private Root.Window window;
 
     @Action(id = "add", label = "Add", key = FunctionKey.F8,
-            menu = "Count", order = 0, defaultButton = true, context = true,
-            enabledBy = "canAdd")
+            enabledBy = "canAdd", place = {
+                @Place(group = "count", order = 0),
+                @Place(surface = Place.Surface.BUTTON, order = 0, primary = true),
+                @Place(surface = Place.Surface.STATUS, order = 0)})
     void add() {
         count++;
     }
@@ -42,8 +47,9 @@ public final class Counter {
         return count < 2;
     }
 
-    @Action(id = "close", label = "Close", menu = "Count", order = 1,
-            button = true, cancel = true)
+    @Action(id = "close", label = "Close", cancel = true, place = {
+                @Place(group = "count", order = 1, separator = true),
+                @Place(surface = Place.Surface.BUTTON, order = 1)})
     void close() {
         window.close();
     }
@@ -52,8 +58,8 @@ public final class Counter {
         Root root = new Root(Node.leaf("base", Controls.input("Base")),
                 "base", 20, 4, new Theme(""));
         try (Automation session = new Automation(new Screen.Profile(80, 24, true), root)) {
-            Counter owner = new Counter();
-            owner.window = CounterWindow.open(root, owner);
+            WindowCounter owner = new WindowCounter();
+            owner.window = WindowCounterWindow.open(root, owner);
             session.tick();
             session.send(FunctionKey.F8.input());
             session.send(FunctionKey.F8.input());
@@ -71,13 +77,21 @@ public final class Counter {
 }
 ```
 
-Run `gradle run -Pdemo=demo.Counter`. The output is `2`. The third F8 gesture belongs to the window but its command is disabled. Escape invokes the declared callback, which explicitly closes the window.
+Run `gradle run -Pdemo=demo.WindowCounter`. The output is `2`. The third F8 gesture belongs to the window but its command is disabled. Escape invokes the declared callback, which explicitly closes the window.
 
 ## Register commands without opening a window
 
-For application-level commands, call `var actions = CounterActions.create(owner)` with a `Counter` instance. Look up `actions.command("add")` by ID, obtain `actions.group("Count")` for a menu, or build a status view with `actions.statusBar()`. To install the application's gestures, call `actions.shortcuts().bind(root)` once. A window factory installs its own local commands, so it does not need this additional registration.
+For application-level commands, call `var actions = WindowCounterActions.create(owner)` with a `WindowCounter` instance. Look up `actions.command("add")` by ID, obtain `actions.group("count")` by stable group ID, or build the full hierarchy with `actions.menu("WindowCounter")`. Use `actions.statusItems()` in a `StatusBar.Layout` or `actions.statusBar()` for a compact shortcut view. To install the application's gestures, call `actions.shortcuts().bind(root)` once. A window factory installs its own local commands, so it does not need this additional registration.
 
 Each action must be an accessible instance method returning `void`, with no parameters or declared exceptions. The optional availability method returns primitive `boolean` and takes no arguments. Keep that method prompt and free of side effects. An action can start work, but the owner thread must remain available for input and painting.
+
+## Arrange menus, buttons and status items
+
+Declare groups on the owning class. Each group has a stable ID, a visible label and a position among groups at its level. A window uses groups marked `context = true` for its context menu. A child group names its parent command by ID, for example `@MenuGroup(id = "recent", label = "Recent", order = 0, parent = "open")`. The `open` command needs exactly one menu placement. Its caption and availability govern the submenu. Selecting that heading opens the submenu without invoking its action.
+
+Add `@Place(group = "recent", order = 0)` to an existing action's placement list to reuse it in the submenu. The same command may appear at distinct menu levels. An individual level requires unique command IDs. Use `separator = true` on any noninitial menu entry for a rule before it. Each button and status placement has its own order. A status placement requires a function key. Setting the resolved key to `FunctionKey.NONE` removes its status item. A window with status placements uses the host's contextual status line while active. A host without a status bar still accepts the window shortcuts.
+
+For a standard desktop, pass the registry to `Application.desktop(name, description, actions, ThemeCatalogue.builtIns(), text)`. The status row displays the theme and additional `StatusBar.Text` items on the left. Its right side contains the declared shortcuts followed by F2 Exit. The shell binds the shortcuts and preserves the existing Exit policy. Access the shared commands through `app.actions()`. A window can reuse a shortcut assigned by the desktop because its local actions take priority.
 
 ## Understand keyboard routing
 
@@ -86,7 +100,7 @@ A focused control can consume Enter before a window's default command. A default
 | Function key | Mnemonic | Role |
 | --- | --- | --- |
 | F1 | Alt+H | Assignable |
-| F2 | Alt+S | Assignable |
+| F2 | Alt+S | Reserved for Exit in a system shell, assignable locally |
 | F3 | Alt+I | Assignable |
 | F4 | Alt+W | Assignable, subject to window routing |
 | F5 | Alt+M | Reserved |
@@ -96,7 +110,7 @@ A focused control can consume Enter before a window's default command. A default
 | F9 | Alt+C | Assignable, subject to context routing |
 | F10 | Alt+D | Assignable |
 
-The processor rejects duplicate IDs and assigned mnemonics within one owner. It also checks menu positions, duplicate defaults and duplicate cancel actions. At runtime, shortcut overrides can introduce conflicts. Use `UiOptions` to replace a binding or assign `FunctionKey.NONE` to remove it. Pass the same options to the window factory so the displayed labels and shortcuts agree.
+The processor rejects duplicate IDs and assigned mnemonics within one owner. It checks group links, cycles, reserved system IDs, repeated positions and duplicate default or cancel roles. At runtime, shortcut overrides can introduce conflicts. Use `UiOptions` to replace a binding or assign `FunctionKey.NONE` to remove it. Pass the same options to the window factory so the displayed labels and shortcuts agree.
 
 ## Plan the window geometry
 
@@ -114,6 +128,9 @@ Generated actions share Command objects across their declared surfaces. Observe 
 
 ```mermaid
 stateDiagram-v2
+    Ready --> Ready : highlight changes / no activation
+    Ready --> Blocked : availability becomes false / no invocation
+    Blocked --> Ready : availability becomes true / no invocation
     Ready --> Ready : routed invocation returns / Activation COMPLETED
     Ready --> Ready : command throws / Activation FAILED
     Blocked --> Blocked : routed invocation rejects / Activation DENIED

@@ -256,7 +256,7 @@ public final class Draft<T> implements FormChanges {
         Controls.caption(title);
         Command save = new Command("save", options.text("draft.save", "Save"), () -> true, this::save);
         Command cancel = new Command("cancel", options.text("draft.cancel", "Cancel"), () -> true, this::cancel);
-        ActionSet actions = new ActionSet(List.of(new ActionSet.Entry(save, key, "", true)));
+        ActionSet actions = new ActionSet(List.of(new ActionSet.Entry(save, key, false)));
         Node tree = Node.rows("draft-form", pages(parts, pageLabels, groupLabels),
                 Node.leaf("draft-error", Controls.text(() -> error))
                 .style("surface", "error").size(1, 1, 0),
@@ -349,7 +349,7 @@ public final class Draft<T> implements FormChanges {
         if (!window.open() || !root.active(window)) {
             throw new IllegalStateException("Inactive draft");
         }
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             submit();
         } finally {
@@ -467,7 +467,7 @@ public final class Draft<T> implements FormChanges {
      */
     public void cancel() {
         if (window.open()) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 window.check();
                 publish(Observation.FormKind.CANCELLED);

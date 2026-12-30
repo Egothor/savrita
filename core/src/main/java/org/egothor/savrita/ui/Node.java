@@ -165,6 +165,15 @@ public final class Node {
     }
 
     /**
+     * Identifies this node within its tree, including before ownership transfer.
+     *
+     * @return the stable node ID used for focus and layout
+     */
+    public String id() {
+        return id;
+    }
+
+    /**
      * Wraps one independent control or custom view.
      *
      * @param id unique nonblank theme identifier of at most 128 UTF-16 units
@@ -256,7 +265,7 @@ public final class Node {
      */
     public static Node grid(String id, String[] template, int horizontalGap, int verticalGap, Node... children) {
         Node result = packed(id, Kind.GRID, 0, horizontalGap, verticalGap, children);
-        result.areas = new GridAreas(template, result.children);
+        result.areas = new GridAreas(template, result.children.stream().map(Node::id).toList());
         return result;
     }
 

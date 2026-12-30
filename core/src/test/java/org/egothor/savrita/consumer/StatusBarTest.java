@@ -46,8 +46,11 @@ import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Command;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Observation.Subscription;
+import org.egothor.savrita.ui.Observation.WindowKind;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.StatusBar;
+import org.egothor.savrita.ui.Subscriptions;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,12 +70,12 @@ class StatusBarTest {
 
     @Test
     void rejectsDuplicateShortcutsAcrossGroupsWithoutReorderingItems() {
-        var save = new StatusBar.Action(FunctionKey.F2, new Command("save", "Save", () -> true, () -> {}));
-        var help = new StatusBar.Action(FunctionKey.F1, new Command("help", "Help", () -> true, () -> {}));
-        var duplicate = new StatusBar.Action(FunctionKey.F2, help.command());
+        StatusBar.Action save = new StatusBar.Action(FunctionKey.F2, new Command("save", "Save", () -> true, () -> {}));
+        StatusBar.Action help = new StatusBar.Action(FunctionKey.F1, new Command("help", "Help", () -> true, () -> {}));
+        StatusBar.Action duplicate = new StatusBar.Action(FunctionKey.F2, help.command());
         assertThrows(IllegalArgumentException.class, () -> new StatusBar.Layout(List.of(save), List.of(duplicate)));
-        var bar = new StatusBar(new StatusBar.Layout(List.of(save), List.of(help)));
-        var ids = new ArrayList<String>();
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(save), List.of(help)));
+        List<String> ids = new ArrayList<>();
         bar.addItemListener(event -> ids.add(event.id()));
         bar.update(new Rect(0, 0, 32, 1));
         assertEquals(List.of("save", "help"), ids);
@@ -80,10 +83,10 @@ class StatusBarTest {
 
     @Test
     void removingAnItemListenerStopsLaterNotificationsOnly() {
-        var bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Text("clock", () -> "Now")), List.of()));
-        var events = new ArrayList<StatusBar.Event>();
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Text("clock", () -> "Now")), List.of()));
+        List<StatusBar.Event> events = new ArrayList<>();
         java.util.function.Consumer<StatusBar.Event> listener = events::add;
-        var box = new Rect(0, 0, 32, 1);
+        Rect box = new Rect(0, 0, 32, 1);
         bar.removeItemListener(listener);
         bar.addItemListener(listener);
         bar.update(box);
@@ -96,14 +99,14 @@ class StatusBarTest {
 
     @Test
     void keyboardAndMouseUseTheSameCommandAndReportOnlyActualChanges() {
-        var calls = new AtomicInteger();
-        var command = new Command("save", "Save", () -> calls.get() < 2, calls::incrementAndGet);
-        var clock = new String[]{"10:10:00"};
-        var bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, command)),
+        AtomicInteger calls = new AtomicInteger();
+        Command command = new Command("save", "Save", () -> calls.get() < 2, calls::incrementAndGet);
+        String[] clock = new String[]{"10:10:00"};
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, command)),
                 List.of(new StatusBar.Text("clock", () -> clock[0]))));
-        var events = new ArrayList<StatusBar.Event>();
+        List<StatusBar.Event> events = new ArrayList<>();
         bar.addItemListener(events::add);
-        var lines = new ArrayList<StatusBar.LineChange>();
+        List<StatusBar.LineChange> lines = new ArrayList<>();
         bar.addLineListener(lines::add);
         try (Root root = root(bar)) {
             Frame first = paint(root, 32);
@@ -134,15 +137,15 @@ class StatusBarTest {
 
     @Test
     void dialogOverridesTheLineAndItsShortcutsUntilDismissal() {
-        var help = new AtomicInteger();
-        var save = new AtomicInteger();
-        var normal = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2,
+        AtomicInteger help = new AtomicInteger();
+        AtomicInteger save = new AtomicInteger();
+        StatusBar.Layout normal = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2,
                 new Command("save", "Save", () -> true, save::incrementAndGet))), List.of());
-        var context = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1,
+        StatusBar.Layout context = new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1,
                 new Command("help", "Help", () -> true, help::incrementAndGet)),
                 new StatusBar.Text("hint", () -> "| Enter a name")), List.of());
-        var bar = new StatusBar(normal);
-        var lines = new ArrayList<StatusBar.LineChange>();
+        StatusBar bar = new StatusBar(normal);
+        List<StatusBar.LineChange> lines = new ArrayList<>();
         java.util.function.Consumer<StatusBar.LineChange> listener = lines::add;
         bar.addLineListener(listener);
         bar.addLineListener(listener);
@@ -174,9 +177,9 @@ class StatusBarTest {
 
     @Test
     void menuDoesNotCaptureInputWhenOnlyTheBarFits() {
-        var menu = Controls.menu("File", List.of(new Controls.Group("File",
+        Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File",
                 List.of(new Command("open", "Open", () -> true, () -> {})))));
-        var bar = new StatusBar(new StatusBar.Layout(List.of(
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(
                 new StatusBar.Popup("file", FunctionKey.F8, menu, () -> true)), List.of()));
         try (Root root = root(bar)) {
             root.update(new Rect(0, 0, 40, 1), Palette.RGB);
@@ -192,12 +195,12 @@ class StatusBarTest {
 
     @Test
     void shortcutAndClickOpenTheMenuAboveTheBarWithoutMovingFocus() {
-        var calls = new AtomicInteger();
-        var menu = Controls.menu("File", List.of(new Controls.Group("File",
+        AtomicInteger calls = new AtomicInteger();
+        Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File",
                 List.of(new Command("open", "Open", () -> true, calls::incrementAndGet))))).bordered(true);
-        var bar = new StatusBar(new StatusBar.Layout(List.of(),
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(),
                 List.of(new StatusBar.Popup("file", FunctionKey.F8, menu, () -> true))));
-        var events = new ArrayList<StatusBar.Event>();
+        List<StatusBar.Event> events = new ArrayList<>();
         bar.addItemListener(events::add);
         try (Root root = root(bar)) {
             paint(root, 40);
@@ -215,6 +218,164 @@ class StatusBarTest {
             assertEquals(1, calls.get());
             assertEquals(StatusBar.Kind.MENU_CLOSED, events.getLast().kind());
             assertEquals("input", root.focused());
+        }
+    }
+
+    private static StatusBar.Layout text(String id) {
+        return new StatusBar.Layout(List.of(new StatusBar.Text(id, () -> id)), List.of());
+    }
+
+    private static Node windowContent(StatusBar bar) {
+        return Node.rows("window", Node.leaf("name", Controls.input("Name")),
+                Node.leaf("line", bar).size(1, 1, 0));
+    }
+
+    @Test
+    void replacementRetiresOnlyTheRegistrationsOnThatWindowOccurrence() {
+        StatusBar bar = new StatusBar(text("first"));
+        List<String> manual = new ArrayList<>();
+        List<String> managed = new ArrayList<>();
+        bar.addItemListener(event -> manual.add(event.id()));
+        try (Root root = root(new StatusBar(text("base")))) {
+            Root.Window window = root.open(windowContent(bar), "name", new Rect(1, 1, 24, 6), false);
+            Subscription prior = root.own(bar, () -> bar.observeItem(event -> managed.add("old:" + event.id())));
+            paint(root, 40);
+            root.replace("line", Node.leaf("line", new StatusBar(text("other"))));
+            bar.layout(text("second"));
+            bar.update(new Rect(0, 0, 24, 1));
+            root.replace("line", Node.leaf("line", bar));
+            root.own(bar, () -> bar.observeItem(event -> managed.add("new:" + event.id())));
+            prior.close();
+            bar.layout(text("third"));
+            paint(root, 40);
+            window.close();
+            bar.layout(text("fourth"));
+            bar.update(new Rect(0, 0, 24, 1));
+            assertEquals(List.of("old:first", "new:second", "new:third"), managed);
+            assertEquals(List.of("first", "first", "second", "second", "third", "third", "fourth"), manual);
+        }
+    }
+
+    @Test
+    void closingDuringDeliveryKeepsTheCurrentSnapshotAndDiscardsQueuedWork() {
+        StatusBar bar = new StatusBar(text("first"));
+        List<String> order = new ArrayList<>();
+        try (Root root = root(bar)) {
+            Subscription[] second = new Subscription[1];
+            root.own(bar, () -> bar.observeLine(change -> {
+                order.add("first");
+                second[0].close();
+                bar.layout(text("next"));
+                root.update(new Rect(0, 0, 32, 8), Palette.RGB);
+                root.replace("status", Node.leaf("status", new StatusBar(text("replacement"))));
+            }));
+            second[0] = root.own(bar, () -> bar.observeLine(change -> order.add("second")));
+            root.own(bar, () -> bar.observeItem(event -> order.add(event.id())));
+            paint(root, 32);
+            assertEquals(List.of("first", "second"), order);
+        }
+    }
+
+    @Test
+    void independentLineSubscriptionsAreOrderedAndFailuresAreIsolated() {
+        StatusBar bar = new StatusBar(text("first"));
+        List<StatusBar.LineChange> events = new ArrayList<>();
+        try (Root root = root(bar);
+             Subscription manual = bar.observeLine(events::add)) {
+            paint(root, 32);
+            root.own(bar, () -> bar.observeLine(change -> {
+                throw new IllegalStateException("private diagnostic");
+            }));
+            Subscription managed = root.own(bar, () -> bar.observeLine(events::add));
+            assertNotSame(manual, managed);
+            assertEquals(1, events.size());
+            bar.layout(text("second"));
+            paint(root, 32);
+            assertEquals(3, events.size());
+            assertEquals(events.get(1), events.get(2));
+            managed.close();
+            managed.close();
+            bar.layout(text("third"));
+            paint(root, 32);
+            assertEquals(4, events.size());
+        }
+    }
+
+    @Test
+    void rejectsUnattachedViewsAndRollsBackARegistrationThatReplacesItsSource() {
+        StatusBar bar = new StatusBar(text("first"));
+        AtomicInteger calls = new AtomicInteger();
+        try (Root root = root(bar)) {
+            StatusBar missing = new StatusBar(text("missing"));
+            assertThrows(IllegalArgumentException.class, () -> root.own(missing, () -> {
+                calls.incrementAndGet();
+                return missing.observeLine(change -> calls.incrementAndGet());
+            }));
+            assertThrows(IllegalArgumentException.class, () -> root.own(bar, () -> {
+                root.replace("status", Node.leaf("status", missing));
+                return bar.observeLine(change -> calls.incrementAndGet());
+            }));
+            bar.update(new Rect(0, 0, 24, 1));
+            assertEquals(0, calls.get());
+        }
+    }
+
+    @Test
+    void sessionDisposalClosesEveryRegistrationOnceInReverseOrderEvenAfterFailure() {
+        StatusBar bar = new StatusBar(text("first"));
+        List<String> closed = new ArrayList<>();
+        try (Root root = root(bar)) {
+            Subscription first = root.own(() -> closed.add("model"));
+            Subscription second = root.own(bar, () -> () -> {
+                closed.add("view");
+                throw new IllegalStateException("failed cleanup");
+            });
+            root.own(bar, () -> bar.observeItem(event -> closed.add("stale")));
+            assertThrows(IllegalStateException.class, root::close);
+            root.close();
+            first.close();
+            second.close();
+            bar.update(new Rect(0, 0, 24, 1));
+            assertEquals(List.of("view", "model"), closed);
+        }
+    }
+
+    @Test
+    void closingWindowDuringRootDeliveryRetiresItsCallbacksForLaterQueuedEvents() {
+        StatusBar bar = new StatusBar(text("base"));
+        List<String> order = new ArrayList<>();
+        try (Root root = root(bar)) {
+            Root.Window window = root.open(windowContent(new StatusBar(text("window"))), "name",
+                    new Rect(1, 1, 24, 6), false);
+            root.observeWindows(event -> {
+                order.add("manual:" + event.kind());
+                if (event.kind() == WindowKind.ZOOMED) {
+                    window.unzoom();
+                    window.close();
+                }
+            });
+            Subscriptions listeners = new Subscriptions();
+            listeners.add(root.observeWindows(event -> order.add("window:" + event.kind())));
+            window.own(listeners);
+            window.zoom();
+            assertEquals(List.of("manual:ZOOMED", "window:ZOOMED", "manual:RESTORED",
+                    "manual:DEACTIVATED", "manual:CLOSED"), order);
+        }
+    }
+
+    @Test
+    void legacyStatusFailuresStillPropagateAfterTheTypedSnapshot() {
+        StatusBar bar = new StatusBar(text("first"));
+        List<StatusBar.LineChange> lines = new ArrayList<>();
+        bar.addLineListener(event -> {
+            throw new IllegalStateException("legacy listener");
+        });
+        try (Root root = root(bar);
+             Subscription listener = bar.observeLine(lines::add)) {
+            assertNotNull(listener);
+            assertThrows(IllegalStateException.class, () -> paint(root, 32));
+            assertEquals(1, lines.size());
+            assertEquals("first", lines.getFirst().current().layout().left().getFirst().id());
         }
     }
 }

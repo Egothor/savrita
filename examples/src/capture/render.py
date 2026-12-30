@@ -16,7 +16,7 @@ ASSETS = Path("docs/assets/screens")
 CAPTURE = Path("examples/src/capture")
 CLASSES = ROOT / "classes"
 EXAMPLES = {
-    "Handover": "getting-started", "ReportDemo": "annotations/forms",
+    "Handover": "handover", "ReportDemo": "annotations/forms",
     "Monitoring": "data/monitoring", "Control": "data/control", "Crud": "data/crud",
     "LiveBurst": "data/live", "Records": "data/collections", "Browse": "data/collections",
 }
@@ -208,7 +208,7 @@ def rasterize(path):
         "parts/combo-", "parts/editable-", "parts/tabs-", "parts/open-menu", "parts/enabled-menu",
         "parts/error-details", "parts/label", "parts/text", "parts/gauge-", "parts/window"))
     mode = "modern"
-    if fixture.startswith("Workbench "):
+    if fixture.startswith(("Workbench ", "CounterDesktop ")):
         mode = fixture.split()[1]
         ascii_only = "ascii=true" in fixture
         palette = re.search(r"palette=(\w+)", fixture).group(1)

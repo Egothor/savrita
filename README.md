@@ -9,8 +9,8 @@ Savrita gives your application a full-screen interface for the work that follows
 ## What you can build
 
 - **Live dashboards** that update charts and gauges as readings arrive. When a refresh fails, you can keep the last successful reading visible and mark it as stale.
-- **Record editors** with validated fields, keyboard shortcuts and confirmation dialogs. Optional annotations let you generate an editor from a Java record.
-- **Document workbenches** with local file selection, undo and redo, paragraph reflow and a read-only Markdown preview. Add contextual help with topics supplied by your application. [Try the Documents example](docs/documents.md).
+- **Record editors** with validated fields, keyboard shortcuts and confirmation dialogs. The compile-only processor generates forms from Java records, layouts, menu wiring and scoped listeners as direct Java calls without runtime annotation reflection. [Build a desktop counter](docs/getting-started.md) or browse the [public API](https://egothor.github.io/savrita/javadoc/core/index.html).
+- **Document workbenches** with local file selection, undo and redo, paragraph reflow and a read-only Markdown preview. Add contextual help with topics supplied by your application. [Try the Documents example](docs/examples.md#documents-in-workbench).
 - **Large data browsers** with paged tables, lists and trees. Fetch visible rows on demand and jump directly to a known offset in an indexed source.
 - **Operator consoles** that track the outcome of a command. When a reply is lost, Savrita can guard against duplicate submission within the session while your application checks the original result.
 

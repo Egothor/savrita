@@ -1,79 +1,84 @@
 # Configure annotation processing in a separate application
 
-The processor runs inside the Java compiler. The application runs with the generated classes and the libraries those classes use. This example uses a Java 25 JDK, Gradle and local JAR files. The Java examples in this guide need no physical terminal.
-
-## Build the local artifacts
-
-From the Savrita project root, run
-
-```sh
-./gradlew :core:jar processorJar
-version=$(./gradlew -q printVersion)
-```
-
-For a release build, use the same `-PreleaseVersion=MAJOR.MINOR.PATCH` in both Gradle commands. Create a separate application directory. In the following POSIX shell commands, set `APP` to an absolute path for that directory.
-
-```sh
-APP="$HOME/savrita-demo"
-mkdir -p "$APP/libs" "$APP/src/main/java/demo"
-cp core/build/libs/savrita-core-"$version".jar "$APP/libs/savrita-core.jar"
-cp build/libs/savrita-processor-"$version".jar "$APP/libs/savrita-processor.jar"
-```
-
-The [live example](live.md) also requires Conflux. Obtain the `org.egothor:conflux:1.2.0` artifact used by the Savrita examples and place `conflux-1.2.0.jar` in the same `libs` directory. Include any runtime dependencies required by your Conflux distribution. The remaining tutorials use only the two Savrita artifacts.
+The processor generates Java during compilation. The runtime needs the compiled companions and the libraries they call. The examples use Savrita 0.9.3. For development builds see [checkout setup](../development-build.md).
 
 ## Configure Gradle
 
-In the application directory, create `settings.gradle` with the following content.
+Start with the [Counter project](../getting-started.md#prepare-a-separate-project). The `annotationProcessor` configuration contains both the processor and core. Explicitly select FormProcessor because the JAR has no service provider. For the core-only examples you may omit the terminal dependency. For [live bindings](live.md) add `implementation 'org.egothor:conflux:1.2.0'` to dependencies.
 
-```groovy
-rootProject.name = 'savrita-demo'
+If declarations occur in test sources, add the same processor and core coordinates to `testAnnotationProcessor` and pass the same `-processor` arguments to `compileTestJava`. Keep the declaration and generated companion in the same compilation or make the compiled companion available to the later source set.
+
+## Configure Maven
+
+Use Maven 3.9 and JDK 25. Create the [Counter directory and Java file](../getting-started.md#declare-the-desktop). Save this `pom.xml` in the project root. Maven resolves the dependencies from Maven Central. Terminal brings in JLine at runtime. The compiler plugin explicitly selects the processor and its classpath.
+
+```xml
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>demo</groupId>
+  <artifactId>counter</artifactId>
+  <version>1.0</version>
+  <properties>
+    <savrita.version>0.9.3</savrita.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.egothor</groupId>
+      <artifactId>savrita-core</artifactId>
+      <version>${savrita.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.egothor</groupId>
+      <artifactId>savrita-terminal</artifactId>
+      <version>${savrita.version}</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+        <configuration>
+          <release>25</release>
+          <annotationProcessors>
+            <annotationProcessor>org.egothor.savrita.processor.FormProcessor</annotationProcessor>
+          </annotationProcessors>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.egothor</groupId>
+              <artifactId>savrita-processor</artifactId>
+              <version>${savrita.version}</version>
+            </path>
+            <path>
+              <groupId>org.egothor</groupId>
+              <artifactId>savrita-core</artifactId>
+              <version>${savrita.version}</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
 ```
 
-Create `build.gradle` alongside it.
+For Counter, compile and launch in the attached terminal.
 
-```groovy
-plugins {
-    id 'application'
-}
-
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(25)
-}
-
-def coreJar = files('libs/savrita-core.jar')
-
-dependencies {
-    implementation coreJar
-    annotationProcessor coreJar
-    annotationProcessor files('libs/savrita-processor.jar')
-    // Required for LiveDemo. Remove this line if no code uses Conflux.
-    implementation files('libs/conflux-1.2.0.jar')
-}
-
-tasks.named('compileJava', JavaCompile) {
-    options.release = 25
-    options.encoding = 'UTF-8'
-    options.compilerArgs.addAll([
-        '-processor', 'org.egothor.savrita.processor.FormProcessor'
-    ])
-}
-
-application {
-    mainClass = providers.gradleProperty('demo').orElse('demo.ReportDemo')
-}
+```sh
+mvn compile org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=classpath.txt
+java -cp "target/classes:$(cat classpath.txt)" demo.Counter
 ```
 
-The compiler loads the processor and core from the annotation processor path. Core also belongs on the application's compile and runtime classpaths. Keep the processor JAR off the runtime classpath. Specify the processor explicitly because the JAR does not register a service provider.
-
-If declarations occur in test sources, add the same processor and core JARs to `testAnnotationProcessor` and pass the same `-processor` arguments to `compileTestJava`. Keep each declaration and its generated companion in the same compilation or make the compiled companion available to the later source set.
+The generated sources are under `target/generated-sources/annotations/demo/`. Check that `classpath.txt` contains core, terminal and JLine but excludes the processor.
 
 ## Run a tutorial
 
 Save a complete Java example under `src/main/java/demo/` with the filename given in its chapter. Start with [ReportDemo.java](forms.md) and run from the application directory.
 
 ```sh
-gradle clean run
+gradle run -Pdemo=demo.ReportDemo
 ```
 
 For another example, specify its fully qualified class name. For instance, after adding [Editor.java](bindings.md), run
@@ -86,21 +91,7 @@ The Gradle Java plugin writes generated sources under `build/generated/sources/a
 
 ## Use javac directly
 
-For the record tutorial alone, run the following from the application directory on a POSIX shell. Use the same Java 25 installation for compilation and execution.
-
-```sh
-core=libs/savrita-core.jar
-processor=libs/savrita-processor.jar
-mkdir -p out generated
-javac --release 25 -encoding UTF-8 \
-  -classpath "$core" \
-  -processorpath "$processor:$core" \
-  -processor org.egothor.savrita.processor.FormProcessor \
-  -s generated -d out src/main/java/demo/ReportDemo.java
-java -classpath "out:$core" demo.ReportDemo
-```
-
-For `LiveDemo`, add Conflux to the application classpath in both commands. On Windows, use a semicolon between classpath entries.
+See [local JARs and javac](../development-build.md#use-javac-directly) for the checkout-only workflow.
 
 ## Diagnose the first compiler error
 

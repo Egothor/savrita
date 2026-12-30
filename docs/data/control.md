@@ -103,7 +103,7 @@ public final class Control {
 
 ## Confirm and reconcile
 
-Rebuild with `gradle installDist` and launch `./build/install/handover/bin/handover --interactive` in a terminal. To capture the uncertain state at 120 by 50 cells, run `./build/install/handover/bin/handover > control.svg` separately. The headless script accepts the prompt and waits for local work to finish.
+Rebuild with `gradle installDist` and launch `./build/install/counter/bin/counter --interactive` in a terminal. To capture the uncertain state at 120 by 50 cells, run `./build/install/counter/bin/counter > control.svg` separately. The headless script accepts the prompt and waits for local work to finish.
 
 1. Check the incident ID, site and last confirmed state. Press **Alt+A**. Press **Ctrl+G** to close the prompt and verify that the desk remains ready for review.
 2. Open the prompt again. Press **Enter** to acknowledge INC-482. The simulated service records the receipt and returns **UNKNOWN**. The last confirmed state stays **OPEN**. The action is now disabled.

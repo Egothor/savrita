@@ -75,10 +75,10 @@ Use a line listener for a change of mode or layout. The initial update reports t
 ```java
 java.util.function.Consumer<StatusBar.LineChange> lineListener =
         change -> updateHelpContext(change.current().mode());
-bar.addLineListener(lineListener);
+Observation.Subscription line = root.own(bar, () -> bar.observeLine(lineListener));
 ```
 
-Here `updateHelpContext` is an application callback. Remove the observer with `bar.removeLineListener(lineListener)`.
+Here `updateHelpContext` is an application callback. The root retires this registration with the attached bar. Call `line.close()` for early removal.
 
 ```mermaid
 stateDiagram-v2
@@ -99,10 +99,10 @@ Register a listener before the first update. Each event identifies the element b
 ```java
 var changes = new java.util.ArrayList<StatusBar.Event>();
 java.util.function.Consumer<StatusBar.Event> listener = changes::add;
-bar.addItemListener(listener);
+Observation.Subscription items = root.own(bar, () -> bar.observeItem(listener));
 ```
 
-Observers run synchronously on the UI owner thread. A line change is delivered before the associated item changes. Remove an observer with `bar.removeItemListener(listener)`. For selection changes within a popup, use the [menu listener](menu.md#contextual-help).
+Observers run on the UI owner thread. A line change is delivered before the associated item changes. Call `items.close()` for early removal. A direct `bar.observeItem(listener)` registration remains active until explicitly closed, even across detachment. For selection changes within a popup, use the [menu listener](menu.md#contextual-help).
 
 ## Element states and listener events
 
@@ -151,7 +151,7 @@ The modern workbench uses menu previews and inspector selection to update the vi
 
 Use the Layout overload for line and item listeners. The Map overload and ActionSet.statusBar return a View with routed commands or empty text. They have no line or item channel. A Text item has sampled caption state, an Action has an invocation, and a Popup opens a menu. Observe the popup menu separately for highlights.
 
-**Registration** `StatusBar.addLineListener`, `StatusBar.addItemListener`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Status line and items](../listeners-commands.md#status-line-and-items), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
+**Registration** `StatusBar.observeLine`, `StatusBar.observeItem`, `Root.observeCommands`. See the exact signatures, event fields and Java examples in [Status line and items](../listeners-commands.md#status-line-and-items), [Commands and action bars](../listeners-commands.md#commands-and-action-bars). [Delivery and removal](../listeners.md#delivery-and-lifetime) apply to these channels.
 
 [Root focus, effective availability and exposure](../listeners-layout.md#root-focus-exposure-and-windows) are independent of widget values.
 

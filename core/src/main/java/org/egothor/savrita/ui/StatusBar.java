@@ -50,6 +50,7 @@ import java.util.function.Supplier;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Observation.Subscription;
 
 /**
  * A single-row status bar with left and right groups. The bar is not a keyboard
@@ -260,6 +261,9 @@ public final class StatusBar implements View, Profiled {
         return invocation;
     }
 
+    private Delivery delivery = new Delivery();
+    private final Delivery.Signal<Event> itemChanges = new Delivery.Signal<>(delivery, true);
+    private final Delivery.Signal<LineChange> lineChanges = new Delivery.Signal<>(delivery, true);
     private final List<Consumer<Event>> itemListeners = new ArrayList<>();
     private final List<Consumer<LineChange>> lineListeners = new ArrayList<>();
     private LineState line;
@@ -286,7 +290,7 @@ public final class StatusBar implements View, Profiled {
      * @param layout replacement layout
      */
     public void layout(Layout layout) {
-        invocation.mutation();
+        delivery.mutation();
         Objects.requireNonNull(layout);
         detachMenus(normal, layout);
         normal = layout;
@@ -299,10 +303,43 @@ public final class StatusBar implements View, Profiled {
     }
 
     /**
+     * Subscribes to changes of the displayed layout or mode without replay.
+     * Each call owns a separate registration. Close it on the owner thread or
+     * transfer it to {@link Root#own(View, java.util.function.Supplier)} for
+     * automatic removal on detachment. Explicitly owned listeners survive reuse.
+     *
+     * @param listener callback invoked in registration order
+     * @return idempotent handle for this callback
+     * @throws NullPointerException if the callback is null
+     * @throws IllegalStateException on another thread or after closure of the attached delivery
+     */
+    public Subscription observeLine(Consumer<LineChange> listener) {
+        return lineChanges.subscribe(Objects.requireNonNull(listener)::accept);
+    }
+
+    /**
+     * Subscribes to changes of individual items and their interactions without replay.
+     * Each call owns a separate registration. The caller must close it on the owner
+     * thread or transfer it to the active attachment. Explicitly owned listeners
+     * survive reuse.
+     *
+     * @param listener callback invoked in registration order
+     * @return idempotent handle for this callback
+     * @throws NullPointerException if the callback is null
+     * @throws IllegalStateException on another thread or after closure of the attached delivery
+     */
+    public Subscription observeItem(Consumer<Event> listener) {
+        return itemChanges.subscribe(Objects.requireNonNull(listener)::accept);
+    }
+
+    /**
      * Observes the first presentation and subsequent changes of mode or layout.
      * Text ticks and command availability are reported only to item observers.
+     * This synchronous registration stays until explicitly removed, even after
+     * detachment. Exceptions propagate to the caller.
      *
      * @param listener callback registered at most once
+     * @throws NullPointerException if the callback is null
      */
     public void addLineListener(Consumer<LineChange> listener) {
         Objects.requireNonNull(listener);
@@ -322,8 +359,11 @@ public final class StatusBar implements View, Profiled {
 
     /**
      * Observes individual elements on the UI thread, in registration order.
+     * This synchronous registration stays until explicitly removed, even after
+     * detachment. Exceptions propagate to the caller.
      *
      * @param listener callback registered at most once
+     * @throws NullPointerException if the callback is null
      */
     public void addItemListener(Consumer<Event> listener) {
         Objects.requireNonNull(listener);
@@ -342,8 +382,9 @@ public final class StatusBar implements View, Profiled {
     }
 
     private void emit(String id, Kind kind, State previous, State current) {
-        if (!itemListeners.isEmpty()) {
+        if (itemChanges.active() || !itemListeners.isEmpty()) {
             Event event = new Event(id, kind, Optional.ofNullable(previous), Optional.ofNullable(current));
+            itemChanges.emit(event);
             for (Consumer<Event> listener : List.copyOf(itemListeners)) {
                 listener.accept(event);
             }
@@ -358,11 +399,21 @@ public final class StatusBar implements View, Profiled {
         this.invalidate = Objects.requireNonNull(invalidate);
     }
 
+    void bindObservers(Delivery owner) {
+        lineChanges.bind(owner);
+        itemChanges.bind(owner);
+        delivery = owner;
+    }
+
     void attachPopup(BiPredicate<Controls.Menu, Integer> callback) {
         openMenu = callback;
     }
 
     void detachPopup() {
+        delivery = new Delivery();
+        lineChanges.detach(delivery);
+        itemChanges.detach(delivery);
+        invalidate = () -> {};
         openMenu = null;
         detachMenus(normal, null);
         detachMenus(context, null);
@@ -409,6 +460,16 @@ public final class StatusBar implements View, Profiled {
     }
 
     @Override public void update(Rect box) {
+        Delivery owner = delivery;
+        Observation.Cause prior = owner.begin(Observation.Cause.LAYOUT);
+        try {
+            updateLine(box);
+        } finally {
+            owner.end(prior);
+        }
+    }
+
+    private void updateLine(Rect box) {
         Layout layout = context == null ? normal : context;
         Map<String, State> next = new LinkedHashMap<>();
         for (List<Item> group : List.of(layout.left(), layout.right())) {
@@ -450,8 +511,9 @@ public final class StatusBar implements View, Profiled {
         if (!current.equals(line)) {
             LineState old = line;
             line = current;
-            if (!lineListeners.isEmpty()) {
+            if (lineChanges.active() || !lineListeners.isEmpty()) {
                 LineChange change = new LineChange(Optional.ofNullable(old), current);
+                lineChanges.emit(change);
                 for (Consumer<LineChange> listener : List.copyOf(lineListeners)) {
                     listener.accept(change);
                 }

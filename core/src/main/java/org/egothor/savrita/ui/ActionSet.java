@@ -35,136 +35,296 @@
 package org.egothor.savrita.ui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.egothor.savrita.terminal.FunctionKey;
-import org.egothor.savrita.annotation.Label;
-import org.egothor.savrita.annotation.Window;
-import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.terminal.Screen;
 
 /**
- * Registers commands for a single application or window in declaration order.
- * Menu, keyboard and status presentations share the same command instances.
+ * Binds one owner's commands to a validated layout and a single shortcut map.
+ * Each presentation references the original command. Construction never invokes
+ * the command or evaluates its availability.
  */
 public final class ActionSet {
     /**
-     * Describes one command in a generated registry.
+     * Describes one command in the registry.
      *
      * @param command shared action
-     * @param key keyboard gesture
-     * @param menu group name or empty
-     * @param status whether to include a status shortcut
-     * @param button whether to include a button in the window
-     * @param defaultButton whether this is the default action
-     * @param context whether to include the command in the context menu
-     * @param cancel whether Escape invokes the command
+     * @param key keyboard gesture or NONE
+     * @param cancel whether Escape invokes this command in an action window
      */
-    public record Entry(Command command, FunctionKey key, String menu, boolean status,
-                        boolean button, boolean defaultButton, boolean context, boolean cancel) {
+    public record Entry(Command command, FunctionKey key, boolean cancel) {
         /**
-         * Creates an ordinary registry entry without window-specific roles.
+         * Requires a command and an explicit shortcut assignment.
          *
-         * @param command shared action
-         * @param key keyboard gesture or NONE
-         * @param menu menu group
-         * @param status whether to include a status shortcut
+         * @throws NullPointerException for a null command or key
          */
-        public Entry(Command command, FunctionKey key, String menu, boolean status) {
-            this(command, key, menu, status, false, false, false, false);
+        public Entry {
+            Objects.requireNonNull(command);
+            Objects.requireNonNull(key);
+        }
+    }
+
+    /**
+     * A group at a single menu level.
+     *
+     * @param id stable ID independent of the heading
+     * @param label visible heading
+     * @param order nonnegative sibling position
+     * @param parent command opening the submenu, or an empty string at the root
+     * @param context whether to include this root group in a window context menu
+     */
+    public record Group(String id, String label, int order, String parent, boolean context) {
+        /**
+         * Validates captions, ordering and context membership.
+         *
+         * @throws IllegalArgumentException for invalid captions or order, or a contextual child group
+         * @throws NullPointerException for a null property
+         */
+        public Group {
+            Controls.caption(id);
+            Controls.caption(label);
+            if (order < 0 || context && !parent.isEmpty()) {
+                throw new IllegalArgumentException("Invalid menu group: " + id);
+            }
+        }
+    }
+
+    /**
+     * A presentation of a command at a specific position.
+     *
+     * @param command command ID
+     * @param surface presentation surface
+     * @param group group ID for a menu entry or an empty string otherwise
+     * @param order nonnegative sibling position
+     * @param separator whether a rule precedes this menu entry
+     * @param primary whether this button is the window default
+     */
+    public record Placement(String command, Surface surface, String group, int order,
+                            boolean separator, boolean primary) {
+        /**
+         * Selects an existing command presentation.
+         */
+        public enum Surface {
+            /**
+             * Entry in a menu group.
+             */
+            MENU,
+            /**
+             * Button in the action bar.
+             */
+            BUTTON,
+            /**
+             * Shortcut in the status bar.
+             */
+            STATUS
+        }
+
+        /**
+         * Checks the properties applicable to the selected surface.
+         *
+         * @throws IllegalArgumentException for invalid IDs, order or presentation properties
+         * @throws NullPointerException for a null property
+         */
+        public Placement {
+            Controls.caption(command);
+            Objects.requireNonNull(surface);
+            if (order < 0 || (surface == Surface.MENU ? group.isBlank() : !group.isEmpty() || separator)
+                    || primary && surface != Surface.BUTTON) {
+                throw new IllegalArgumentException("Invalid placement: " + command);
+            }
+        }
+    }
+
+    /**
+     * Validates the ordered menu hierarchy, buttons and status items independently
+     * of the command callbacks. The processor checks the same structure at compilation.
+     */
+    public static final class Layout {
+        private final Map<String, List<Group>> levels = new LinkedHashMap<>();
+        private final Map<String, List<Placement>> menus = new LinkedHashMap<>();
+        private final List<Placement> buttons = new ArrayList<>();
+        private final List<Placement> status = new ArrayList<>();
+
+        /**
+         * Resolves the group tree and orders each set of siblings.
+         *
+         * @param groups menu groups at all levels
+         * @param placements command references across all surfaces
+         * @throws IllegalArgumentException for ambiguous positions, missing groups or parents,
+         *         duplicate items, cycles, invalid separators or exceeded menu limits
+         * @throws NullPointerException for null lists or entries
+         */
+        public Layout(List<Group> groups, List<Placement> placements) {
+            for (Group group : groups.stream().sorted(Comparator.comparingInt(Group::order)).toList()) {
+                List<Group> siblings = levels.computeIfAbsent(group.parent(), key -> new ArrayList<>());
+                if (menus.putIfAbsent(group.id(), new ArrayList<>()) != null || siblings.size() == 16
+                        || !siblings.isEmpty() && siblings.getLast().order() == group.order()) {
+                    throw new IllegalArgumentException("Duplicate group, order or excessive groups: " + group.id());
+                }
+                siblings.add(group);
+            }
+            for (Placement item : placements.stream().sorted(Comparator.comparingInt(Placement::order)).toList()) {
+                List<Placement> siblings = switch (item.surface()) {
+                    case MENU -> menus.get(item.group());
+                    case BUTTON -> buttons;
+                    case STATUS -> status;
+                };
+                if (siblings == null) {
+                    throw new IllegalArgumentException("Unknown menu group: " + item.group());
+                }
+                if (!siblings.isEmpty() && siblings.getLast().order() == item.order()
+                        || siblings.stream().anyMatch(other -> other.command().equals(item.command()))) {
+                    throw new IllegalArgumentException("Duplicate placement or order: " + item.command());
+                }
+                siblings.add(item);
+            }
+            if (buttons.size() > 64 || status.size() > 64 || buttons.stream().filter(Placement::primary).count() > 1) {
+                throw new IllegalArgumentException("Duplicate default button or excessive bar items");
+            }
+            validateMenus();
+        }
+
+        private void validateMenus() {
+            Map<String, String> parents = new LinkedHashMap<>();
+            int total = 0;
+            for (Map.Entry<String, List<Group>> level : levels.entrySet()) {
+                Set<String> ids = new HashSet<>();
+                for (Group group : level.getValue()) {
+                    List<Placement> items = menus.get(group.id());
+                    if (items.isEmpty()) {
+                        throw new IllegalArgumentException("Empty menu group: " + group.id());
+                    }
+                    for (Placement item : items) {
+                        if (item.separator() && ids.isEmpty() || !ids.add(item.command()) || ids.size() > 64) {
+                            throw new IllegalArgumentException("Invalid separator or duplicate menu item: " + item.command());
+                        }
+                        if (levels.containsKey(item.command())
+                                && parents.putIfAbsent(item.command(), level.getKey()) != null) {
+                            throw new IllegalArgumentException("Ambiguous submenu parent: " + item.command());
+                        }
+                        total += item.separator() ? 2 : 1;
+                    }
+                }
+            }
+            if (total > 256) {
+                throw new IllegalArgumentException("Too many menu items");
+            }
+            for (String parent : levels.keySet()) {
+                String current = parent;
+                Set<String> path = new HashSet<>();
+                while (!current.isEmpty()) {
+                    if (!path.add(current)) {
+                        throw new IllegalArgumentException("Cyclic submenu: " + parent);
+                    }
+                    current = parents.get(current);
+                    if (current == null) {
+                        throw new IllegalArgumentException("Missing submenu parent: " + parent);
+                    }
+                    if (path.size() >= 4) {
+                        throw new IllegalArgumentException("Excessive submenu depth: " + parent);
+                    }
+                }
+            }
         }
     }
 
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private final Map<FunctionKey, Command> keys = new EnumMap<>(FunctionKey.class);
-    private final Map<String, List<Command>> menus = new LinkedHashMap<>();
-    private final Map<Command, String> status = new LinkedHashMap<>();
+    private final Layout layout;
     private final Shortcuts shortcuts;
     private final List<Command> buttons = new ArrayList<>();
-    private final Map<String, List<Command>> contexts = new LinkedHashMap<>();
+    private final List<StatusBar.Action> status = new ArrayList<>();
     private Command primary;
     private Command cancel;
 
     /**
-     * Builds a registry in declaration order.
+     * Creates an empty registry for a shell without application commands.
+     *
+     * @return an independent empty set
+     */
+    public static ActionSet empty() {
+        return new ActionSet(List.of(), new Layout(List.of(), List.of()));
+    }
+
+    /**
+     * Registers commands and shortcuts without predefined presentation surfaces.
      *
      * @param entries nonempty list of commands
-     * @throws IllegalArgumentException for duplicate IDs, assigned keys, default or cancel roles,
-     * or a reserved key
-     * @throws NullPointerException for null entries or properties
+     * @throws IllegalArgumentException for empty entries, duplicate IDs, keys or cancellation roles
+     * @throws NullPointerException for a null list or entry
      */
     public ActionSet(List<Entry> entries) {
+        this(entries, new Layout(List.of(), List.of()));
         if (entries.isEmpty()) {
             throw new IllegalArgumentException("Expected at least one command");
         }
+    }
+
+    /**
+     * Resolves the layout against one owner's commands. A shortcut override of NONE
+     * omits its status item. Menu entries and buttons remain available.
+     *
+     * @param entries commands and their resolved function keys
+     * @param layout validated placement metadata
+     * @throws IllegalArgumentException for unknown commands, duplicate IDs, conflicting,
+     *         reserved keys or duplicate cancellation roles
+     * @throws NullPointerException for null arguments or entries
+     */
+    public ActionSet(List<Entry> entries, Layout layout) {
+        this.layout = Objects.requireNonNull(layout);
+        Map<String, FunctionKey> assignments = new LinkedHashMap<>();
         for (Entry entry : entries) {
             Command command = entry.command();
             if (commands.putIfAbsent(command.id(), command) != null
                     || entry.key() != FunctionKey.NONE && keys.putIfAbsent(entry.key(), command) != null) {
-                throw new IllegalArgumentException("Duplicate action");
+                throw new IllegalArgumentException("Duplicate action or shortcut: " + command.id());
             }
-            if (entry.button() || entry.defaultButton()) {
-                buttons.add(command);
-            }
-            if (entry.defaultButton()) {
-                if (primary != null) {
-                    throw new IllegalArgumentException("Duplicate default button");
-                }
-                primary = command;
-            }
+            assignments.put(command.id(), entry.key());
             if (entry.cancel()) {
                 if (cancel != null) {
                     throw new IllegalArgumentException("Duplicate cancel action");
                 }
                 cancel = command;
             }
-            if (entry.context()) {
-                contexts.computeIfAbsent(entry.menu(), group -> new ArrayList<>()).add(command);
-            }
-            if (!entry.menu().isEmpty()) {
-                menus.computeIfAbsent(entry.menu(), group -> new ArrayList<>()).add(command);
-            }
         }
         shortcuts = new Shortcuts(keys, true);
-        keys.forEach((key, command) -> {
-            if (entries.stream().anyMatch(entry -> entry.command() == command && entry.status())) {
-                status.put(command, key.name());
+        layout.menus.values().forEach(items -> items.forEach(item -> command(item.command())));
+        for (Placement item : layout.buttons) {
+            Command command = command(item.command());
+            buttons.add(command);
+            if (item.primary()) {
+                primary = command;
             }
-        });
-    }
-
-    /**
-     * Opens a declared window with one command instance shared by each presentation.
-     *
-     * @param root owner of the new window
-     * @param owner fresh region instance declaring the window
-     * @return window handle
-     * @throws IllegalArgumentException for missing or incompatible declarations
-     * @throws IllegalStateException for an unavailable owner or window budget
-     */
-    public Root.Window open(Root root, Object owner) {
-        return open(root, owner, UiOptions.DEFAULT);
-    }
-
-    /**
-     * Opens the annotated window with the same presentation used to create its actions.
-     *
-     * @param root owner of the draft window on the current UI thread
-     * @param owner annotated instance
-     * @param options caption and shortcut overrides
-     * @return opened window
-     */
-    public Root.Window open(Root root, Object owner, UiOptions options) {
-        Window spec = owner.getClass().getDeclaredAnnotation(Window.class);
-        if (spec == null) {
-            throw new IllegalArgumentException("Expected a declared window");
         }
-        Label label = owner.getClass().getDeclaredAnnotation(Label.class);
-        String title = label == null ? spec.title() : options.text(label.value(), spec.title());
-        String footer = label == null ? spec.footer() : options.text(label.footer(), spec.footer());
-        Node tree = Compose.build(owner, options);
+        for (Placement item : layout.status) {
+            Command command = command(item.command());
+            FunctionKey key = assignments.get(item.command());
+            if (key != FunctionKey.NONE) {
+                status.add(new StatusBar.Action(key, command));
+            }
+        }
+    }
+
+    /**
+     * Opens an action window on the root owner thread. The window takes ownership
+     * of the fresh tree and uses this registry for commands, shortcuts and buttons.
+     * A window with buttons requires a vertical split for its content.
+     *
+     * @param root owner of the window stack
+     * @param tree fresh detached content
+     * @param spec resolved window settings
+     * @return the attached window
+     * @throws IllegalArgumentException for incompatible content or invalid window settings
+     * @throws IllegalStateException for an unavailable owner or exhausted window budget
+     */
+    public Root.Window open(Root root, Node tree, WindowOptions spec) {
         if (!buttons.isEmpty()) {
             if (tree.kind != Node.Kind.SPLIT || tree.horizontal) {
                 throw new IllegalArgumentException("Action bar requires a vertical split");
@@ -183,21 +343,15 @@ public final class ActionSet {
         }
         tree.onInput(this::handle);
         Root.Window window = root.open(tree, spec.focus().isEmpty() ? null : spec.focus(),
-                new Rect(spec.x(), spec.y(), spec.width(), spec.height()), spec.modal());
+                spec.bounds(), spec.modal());
         try {
             window.limits(spec.minWidth(), spec.minHeight(), spec.maxWidth(), spec.maxHeight())
                     .movable(spec.movable()).resizable(spec.resizable()).zoomable(spec.zoomable());
             window.commands(this);
-            window.title(title).footer(footer).defaultButton(primary);
-            if (!contexts.isEmpty()) {
-                List<Controls.Group> groups = contexts.entrySet().stream()
-                        .map(entry -> new Controls.Group(entry.getKey(), entry.getValue())).toList();
-                Controls.Menu menu = Controls.menu(title, groups).withShortcuts(shortcuts);
-                if (cancel != null && shortcuts.hint(cancel) == null && contexts.values().stream()
-                        .anyMatch(group -> group.contains(cancel))) {
-                    menu.shortcuts(Map.of(cancel.id(), "Ctrl-G")).withShortcuts(shortcuts);
-                }
-                root.context(tree.id, menu);
+            window.installStatusIfPresent(status);
+            window.title(spec.title()).footer(spec.footer()).defaultButton(primary);
+            if (!roots(true).isEmpty()) {
+                root.context(tree.id, menu(spec.title(), true));
             }
             return window;
         } catch (RuntimeException | Error failure) {
@@ -237,11 +391,89 @@ public final class ActionSet {
     /**
      * Selects a menu group in declared order.
      *
-     * @param name group caption
-     * @return immutable commands or an empty list
+     * @param id stable group ID
+     * @return immutable commands or an empty list for an unknown group
      */
-    public List<Command> group(String name) {
-        return List.copyOf(menus.getOrDefault(name, List.of()));
+    public List<Command> group(String id) {
+        return layout.menus.getOrDefault(id, List.of()).stream().map(item -> command(item.command())).toList();
+    }
+
+    /**
+     * Supplies commands for an ordinary button or tool bar.
+     *
+     * @return immutable commands in presentation order
+     */
+    public List<Command> buttons() {
+        return List.copyOf(buttons);
+    }
+
+    /**
+     * Supplies bound status shortcuts for a standard or contextual status line.
+     *
+     * @return immutable items in presentation order
+     */
+    public List<StatusBar.Action> statusItems() {
+        return List.copyOf(status);
+    }
+
+    /**
+     * Builds a fresh menu hierarchy that shares the registry's commands.
+     *
+     * @param label menu heading
+     * @return detached menu with nested groups, shortcuts and separators
+     * @throws IllegalArgumentException if the heading is invalid or no groups are declared
+     */
+    public Controls.Menu menu(String label) {
+        return menu(label, false);
+    }
+
+    private List<Group> roots(boolean context) {
+        return layout.levels.getOrDefault("", List.of()).stream()
+                .filter(group -> !context || group.context()).toList();
+    }
+
+    private Controls.Menu menu(String label, boolean context) {
+        List<Group> groups = roots(context);
+        Controls.Menu menu = Controls.menu(label, menuGroups(groups));
+        configure(menu, groups);
+        return menu;
+    }
+
+    private List<Controls.Group> menuGroups(List<Group> groups) {
+        return groups.stream().map(group -> new Controls.Group(group.label(), group(group.id()))).toList();
+    }
+
+    private void configure(Controls.Menu menu, List<Group> groups) {
+        menu.withShortcuts(shortcuts);
+        for (Group group : groups) {
+            for (Placement item : layout.menus.get(group.id())) {
+                if (item.separator()) {
+                    menu.separatorBefore(item.command());
+                }
+                if (cancel != null && cancel.id().equals(item.command()) && shortcuts.hint(cancel) == null) {
+                    menu.shortcuts(Map.of(cancel.id(), "Ctrl-G")).withShortcuts(shortcuts);
+                }
+                List<Group> children = layout.levels.get(item.command());
+                if (children != null) {
+                    configure(menu.submenu(item.command(), menuGroups(children)), children);
+                }
+            }
+        }
+    }
+
+    void validateApplication(boolean system) {
+        if (cancel != null || !roots(true).isEmpty()) {
+            throw new IllegalArgumentException("Window-only action roles are unavailable in an application");
+        }
+        if (commands.containsKey("exit") || commands.keySet().stream().anyMatch(id -> id.startsWith("clipboard."))
+                || system && (keys.containsKey(FunctionKey.F2)
+                || commands.keySet().stream().anyMatch(Application::reservedId))) {
+            throw new IllegalArgumentException("Reserved system command ID or F2 shortcut");
+        }
+    }
+
+    boolean hasMenus() {
+        return !layout.levels.isEmpty();
     }
 
     /**
@@ -250,7 +482,9 @@ public final class ActionSet {
      * @return contextual status view
      */
     public View statusBar() {
-        return status.isEmpty() ? Controls.text(() -> "") : Controls.statusBar(status);
+        Map<Command, String> labels = new LinkedHashMap<>();
+        status.forEach(item -> labels.put(item.command(), item.key().name()));
+        return labels.isEmpty() ? Controls.text(() -> "") : Controls.statusBar(labels);
     }
 
     /**

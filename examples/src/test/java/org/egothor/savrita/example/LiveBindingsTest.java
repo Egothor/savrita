@@ -36,6 +36,7 @@ package org.egothor.savrita.example;
 
 import conflux.Key;
 import conflux.shared.SharedContext;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -52,7 +53,16 @@ import org.egothor.savrita.annotation.Form;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+@MenuGroup(id = "edit", label = "Edit", order = 0)
 class LiveBindingsTest {
+    @Test
+    void sharedAndWatchDeclarationsRetainTheirTargets() throws NoSuchFieldException, NoSuchMethodException {
+        assertEquals("TITLE", getClass().getDeclaredField("caption").getAnnotation(Bind.class).key());
+        Watch watch = getClass().getDeclaredMethod("changed", String.class).getAnnotation(Watch.class);
+        assertEquals("TITLE", watch.key());
+        assertArrayEquals(new String[]{"subject"}, watch.targets());
+    }
+
     @Shared static final Key<String> TITLE = Key.of("title", String.class);
     @Shared static final Key<Boolean> ACTIVE = Key.of("active", Boolean.class);
     @Shared static final Key<Integer> COUNT = Key.of("count", Integer.class);
@@ -69,7 +79,8 @@ class LiveBindingsTest {
         calls++;
     }
 
-    @Action(id = "save", label = "Save", key = FunctionKey.F8, menu = "Edit", enabledBy = "ready")
+    @Action(id = "save", label = "Save", key = FunctionKey.F8, enabledBy = "ready",
+            place = {@Place(group = "edit", order = 0), @Place(surface = Place.Surface.STATUS, order = 0)})
     void save() {
         actions++;
     }
@@ -104,7 +115,7 @@ class LiveBindingsTest {
             shared.remove(ACTIVE);
             assertFalse(active.checked());
             assertEquals("Initial", caption.value());
-            var changes = new java.util.ArrayList<Observation.TextChange>();
+            ArrayList<Observation.TextChange> changes = new ArrayList<>();
             caption.textChanges().observeText(changes::add);
             assertEquals("Initial", latest);
             assertEquals(1, calls);
@@ -143,7 +154,7 @@ class LiveBindingsTest {
     @Test
     void registrySharesAvailabilityAndCommandIdentity() {
         ActionSet actions = LiveBindingsTestActions.create(this);
-        assertSame(actions.command("save"), actions.group("Edit").getFirst());
+        assertSame(actions.command("save"), actions.group("edit").getFirst());
         assertEquals("F8", actions.shortcuts().label(actions.command("save")));
         assertTrue(actions.handle(FunctionKey.F8.input()));
         assertEquals(0, this.actions);
@@ -159,6 +170,7 @@ class LiveBindingsTest {
      * A generated window owns a local gesture, a subscription and a targetless timer.
      * The title subscription controls focus eligibility while a ten-millisecond timer counts ticks.
      */
+    @MenuGroup(id = "commands", label = "Commands", order = 0, resource = "count.menu")
     @Label("sample.title")
     @Window(title = "Live sample", width = 32, height = 12, focus = "name")
     @Region(id = "sample", style = "window")
@@ -179,8 +191,10 @@ class LiveBindingsTest {
         int calls;
         int ticks;
 
-        @Label(value = "count.label", menu = "count.menu")
-        @Action(id = "count", label = "Count", key = FunctionKey.F9, button = true, menu = "Commands")
+        @Label("count.label")
+        @Action(id = "count", label = "Count", key = FunctionKey.F9, place = {
+                @Place(group = "commands", order = 0), @Place(surface = Place.Surface.BUTTON, order = 0),
+                @Place(surface = Place.Surface.STATUS, order = 0)})
         void count() {
             calls++;
         }
@@ -238,7 +252,7 @@ class LiveBindingsTest {
             assertTrue(java.util.stream.IntStream.range(0, 24).anyMatch(y -> frame.row(y).contains("Pocet")),
                     () -> java.util.stream.IntStream.range(0, 24).mapToObj(frame::row).toList().toString());
             ActionSet actions = SampleActions.create(second, ui);
-            assertSame(actions.command("count"), actions.group("Prikazy").getFirst());
+            assertSame(actions.command("count"), actions.group("commands").getFirst());
             assertEquals("F2", actions.shortcuts().label(actions.command("count")));
             root.handle(FunctionKey.F9.input());
             assertEquals(0, second.calls);

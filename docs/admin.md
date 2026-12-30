@@ -4,7 +4,7 @@ The application owns the terminal for the duration of a session. Deploy the appl
 
 ## Prepare a release
 
-Use the [handover project](getting-started.md) as a deployment check. On the build host, install JDK 25 and run the following command from the application directory.
+Use the [handover project](handover.md) as a deployment check. On the build host, install JDK 25 and run the following command from the application directory.
 
 ```sh
 gradle installDist

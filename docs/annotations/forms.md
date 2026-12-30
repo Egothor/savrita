@@ -1,4 +1,9 @@
-# Generate a record editor
+---
+search:
+  boost: 3
+---
+
+# Generate a record form
 
 A record annotated with `@Form` defines a draft window. The processor generates an `open` method that constructs the controls, initializes them from the current record and connects Save to validation and confirmation. The application supplies the callback that accepts the new record.
 
@@ -70,7 +75,7 @@ public final class ReportDemo {
 }
 ```
 
-Run `gradle run`. The output is `Budget[name=Daily, limited=true, rows=25]`. The example deliberately starts with an invalid cross-field combination. Zero is within the numeric bounds, but the record requires at least one row when the limit is enabled.
+Run `gradle run -Pdemo=demo.ReportDemo`. The output is `Budget[name=Daily, limited=true, rows=25]`. The example deliberately starts with an invalid cross-field combination. Zero is within the numeric bounds, but the record requires at least one row when the limit is enabled.
 
 ## Follow the save path
 

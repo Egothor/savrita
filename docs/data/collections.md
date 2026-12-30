@@ -99,7 +99,7 @@ public final class Browse {
 }
 ```
 
-In the application directory from [Getting started](../getting-started.md), run these commands with the core JAR in `libs/`.
+In the application directory from [development checkout](../development-build.md), run these commands with the core JAR in `libs/`.
 
 ```sh
 javac --release 25 -cp 'libs/*' -d classes Records.java Browse.java

@@ -42,14 +42,15 @@ import org.egothor.savrita.ui.Compose.Layout;
 import org.egothor.savrita.ui.Node;
 
 /**
- * Defines a public class whose {@link Part} fields compose a view tree.
+ * Defines a public class whose {@link Part} members compose a view tree.
  *
- * <p>{@link org.egothor.savrita.ui.Compose#build(Object)} reads 1 to 255 declared
- * parts in ascending order. Nested regions must be acyclic and each node ID
+ * <p>The generated {@code OwnerRegion.build(owner)} method reads 1 to 255 declared
+ * parts in ascending order. Inherited parts are unsupported. Nested regions must
+ * be acyclic and each node ID
  * must be unique in the tree. The default layout stacks parts vertically.
  */
 @Target(ElementType.TYPE)
-@Retention(RetentionPolicy.RUNTIME)
+@Retention(RetentionPolicy.SOURCE)
 public @interface Region {
     /**
      * Names the container for composition and navigation.

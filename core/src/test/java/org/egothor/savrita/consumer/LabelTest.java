@@ -34,23 +34,48 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.Map;
 import org.egothor.savrita.annotation.Label;
+import org.egothor.savrita.annotation.Part;
+import org.egothor.savrita.annotation.Region;
+import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Compose;
+import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.Root;
+import org.egothor.savrita.ui.UiOptions;
+import org.egothor.savrita.ui.View;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LabelTest {
-    @Label(value = "title", menu = "menu", page = "tab", group = "group", footer = "help")
-    record Model(@Label String name) {}
+    /**
+     * Uses independent translation keys for the group and its tab.
+     */
+    @Region(id = "pages", layout = Compose.Layout.TABS)
+    public static final class LocalizedPage {
+        /**
+         * Retains a stable focus ID across translations.
+         */
+        @Part(order = 0, label = "Account", tabCaption = "Details")
+        @Label(value = "group", page = "tab")
+        public final View name = Controls.input("Name");
+    }
 
     @Test
     void presentationKeysAreIndependentAndOptional() {
-        Label label = Model.class.getAnnotation(Label.class);
-        assertEquals("title", label.value());
-        assertEquals("menu", label.menu());
-        assertEquals("tab", label.page());
-        assertEquals("group", label.group());
-        assertEquals("help", label.footer());
-        assertEquals("", Model.class.getRecordComponents()[0].getAnnotation(Label.class).value());
-        assertNull(String.class.getAnnotation(Label.class));
+        UiOptions options = new UiOptions(Map.of("group", "Profile", "tab", "Edit"), Map.of());
+        Rect box = new Rect(0, 0, 40, 8);
+        Frame frame = new Frame(new Screen.Profile(40, 8, true));
+        try (Root root = new Root(LocalizedPageRegion.build(new LocalizedPage(), options),
+                "name", 1, 1, new Theme(""))) {
+            root.update(box, frame.profile().palette());
+            root.paint(frame, box);
+            assertTrue(frame.row(0).contains("Edit"));
+            assertTrue(frame.row(1).contains("Profile"));
+            assertEquals("name", root.focused());
+        }
     }
 }

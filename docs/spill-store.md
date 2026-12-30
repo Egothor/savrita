@@ -1,6 +1,6 @@
 # Temporary object storage
 
-The D1 owner amendment adds a local, worker-side store in `org.egothor.savrita.data`. Use a single store for objects that share a budget. Keep it open for the operation and close it in a try-with-resources block. An object handle is its opaque identity. There is no catalog, reopening by pathname or persistent database.
+Use a local, worker-side store in `org.egothor.savrita.data`. Use a single store for objects that share a budget. Keep it open for the operation and close it in a try-with-resources block. An object handle is its opaque identity. There is no catalog, reopening by pathname or persistent database.
 
 ```java
 import java.nio.file.Path;

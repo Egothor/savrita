@@ -43,8 +43,9 @@ import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Command;
 import org.egothor.savrita.annotation.BindField;
 import org.egothor.savrita.annotation.BindForm;
-import org.egothor.savrita.annotation.Validate;
 import org.egothor.savrita.annotation.Part;
+import org.egothor.savrita.annotation.Validate;
+import org.egothor.savrita.annotation.Window;
 import org.egothor.savrita.annotation.Region;
 import org.egothor.savrita.ui.Compose;
 import org.egothor.savrita.ui.Controls;
@@ -75,11 +76,9 @@ class ComposeTest {
     }
 
     @Test
-    void annotatedTabCaptionsAreIndependentOfPageIds() throws NoSuchFieldException {
-        Part part = NamedPages.class.getField("details").getAnnotation(Part.class);
-        assertEquals("中", part.tabCaption());
+    void annotatedTabCaptionsAreIndependentOfPageIds() {
         Rect box = new Rect(0, 0, 30, 4);
-        try (Root root = new Root(Compose.build(new NamedPages()), "tabs", 1, 1, new Theme(""))) {
+        try (Root root = new Root(NamedPagesRegion.build(new NamedPages()), "tabs", 1, 1, new Theme(""))) {
             Frame frame = new Frame(new Screen.Profile(30, 4, false));
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
@@ -131,14 +130,9 @@ class ComposeTest {
     }
 
     @Test
-    void annotatedGridAndDockUseTheSameGeometryAsProgrammaticNodes() throws NoSuchFieldException {
-        Region region = Tiles.class.getAnnotation(Region.class);
-        assertEquals(2, region.columns());
-        assertEquals(2, region.horizontalGap());
-        assertEquals(1, region.verticalGap());
-        assertEquals(Node.Dock.TOP, Dashboard.class.getField("heading").getAnnotation(Part.class).dock());
+    void annotatedGridAndDockUseTheSameGeometryAsProgrammaticNodes() {
         Rect box = new Rect(0, 0, 24, 4);
-        try (Root root = new Root(Compose.build(new Dashboard()), "first", 1, 1, new Theme(""))) {
+        try (Root root = new Root(DashboardRegion.build(new Dashboard()), "first", 1, 1, new Theme(""))) {
             Frame frame = new Frame(new Screen.Profile(24, 4, true));
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
@@ -175,9 +169,8 @@ class ComposeTest {
 
     @Test
     void annotatedCanvasSupportsPaging() {
-        assertEquals(Node.Overflow.PAGES, Pages.class.getAnnotation(Region.class).overflow());
         Rect box = new Rect(0, 0, 24, 2);
-        try (Root root = new Root(Compose.build(new Pages()), "first", 1, 1, new Theme("split { separation: none }"))) {
+        try (Root root = new Root(PagesRegion.build(new Pages()), "first", 1, 1, new Theme("split { separation: none }"))) {
             root.update(box, org.egothor.savrita.render.Palette.MONO);
             root.handle(new Screen.Input(Screen.Key.PAGE_DOWN));
             root.update(box, org.egothor.savrita.render.Palette.MONO);
@@ -292,77 +285,44 @@ class ComposeTest {
         String expected = exercise(explicit, direct(explicit));
         for (int i = 0; i < 2; i++) {
             Settings declared = new Settings();
-            assertEquals(expected, exercise(declared, Compose.build(declared)));
-        }
-    }
-
-    @Test void explicitMetadataIncludesLayoutAndOrder() throws NoSuchFieldException {
-        Region region = Account.class.getAnnotation(Region.class);
-        assertEquals("account", region.id());
-        assertTrue(region.horizontal());
-        Part part = Account.class.getField("name").getAnnotation(Part.class);
-        assertEquals(1, part.order());
-        assertEquals("name", part.id());
-        assertEquals(0, part.tab());
-        assertEquals(0, part.cells());
-        assertEquals("", part.label());
-    }
-
-    /**
-     * Introduces a recursive region that
-     * composition must reject.
-     */
-    @Region(id = "cycle")
-    public static final class Cycle {
-        /**
-         * References the enclosing instance
-         * to close the cycle.
-         */
-        @Part(order = 0) public final Cycle child = this;
-    }
-
-    /**
-     * Declares two parts with the
-     * same layout order.
-     */
-    @Region(id = "duplicate")
-    public static final class Duplicate {
-        /**
-         * Establishes the occupied
-         * order zero.
-         */
-        @Part(order = 0) public final View first = Controls.label("One");
-        /**
-         * Repeats order zero with a
-         * distinct field ID.
-         */
-        @Part(order = 0) public final View second = Controls.label("Two");
-    }
-
-    /**
-     * Supplies an unsupported part type to exercise
-     * declaration validation.
-     */
-    @Region(id = "invalid")
-    public static final class Invalid {
-        /**
-         * Carries a plain string where composition
-         * requires a view, node or region.
-         */
-        @Part(order = 0) public final String text;
-
-        Invalid(String text) {
-            this.text = text;
+            assertEquals(expected, exercise(declared, SettingsRegion.build(declared)));
         }
     }
 
     /**
-     * Tests rejection of a private part even when the
-     * containing region is public.
+     * Supplies a private control through a typed accessor and tracks how often
+     * the generated companion requests it.
      */
-    @Region(id = "hidden")
-    public static final class Hidden {
-        @Part(order = 0) private final View field = Controls.input("Name");
+    @Region(id = "editor")
+    @Window(title = "Editor", width = 24, height = 6, focus = "name", modal = true)
+    public static final class Editor {
+        private final View name = Controls.input("Name");
+        private int reads;
+
+        @Part(order = 0)
+        View name() {
+            reads++;
+            return name;
+        }
+    }
+
+    @Test
+    void modalWindowReadsTheAccessorOnceAndRestoresBaseFocus() {
+        Editor first = new Editor();
+        Editor second = new Editor();
+        try (Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, new Theme(""))) {
+            Root.Window one = EditorWindow.open(root, first);
+            assertEquals("name", root.focused());
+            assertEquals(1, first.reads);
+            one.close();
+            assertEquals("base", root.focused());
+            Root.Window two = EditorWindow.open(root, second);
+            assertEquals("name", root.focused());
+            assertEquals(1, second.reads);
+            assertEquals(1, first.reads);
+            two.close();
+            assertEquals("base", root.focused());
+        }
     }
 
     /**
@@ -376,66 +336,6 @@ class ComposeTest {
          * composition starts.
          */
         @Part(order = 0) public View field;
-    }
-
-    /**
-     * Reuses the region ID as a
-     * child ID.
-     */
-    @Region(id = "collision")
-    public static final class Collision {
-        /**
-         * Inherits the conflicting ID from
-         * the field name.
-         */
-        @Part(order = 0) public final View collision = Controls.label("Wrong ID");
-    }
-
-    /**
-     * Tests rejection of a static control shared
-     * across region instances.
-     */
-    @Region(id = "staticField")
-    public static final class StaticField {
-        private StaticField() {}
-
-        /**
-         * Supplies a class-level control instead
-         * of an instance part.
-         */
-        @Part(order = 0) public static final View field = Controls.label("Static");
-    }
-
-    /**
-     * Declares distinct positions with the
-     * same explicit node ID.
-     */
-    @Region(id = "ambiguous")
-    public static final class Ambiguous {
-        /**
-         * Claims the shared ID at
-         * order zero.
-         */
-        @Part(order = 0, id = "shared") public final View first = Controls.label("One");
-        /**
-         * Duplicates the first part’s
-         * ID at order one.
-         */
-        @Part(order = 1, id = "shared") public final View second = Controls.label("Two");
-    }
-
-    /**
-     * Combines a region and a leaf view in one type to
-     * test ambiguous ownership.
-     */
-    @Region(id = "mixed")
-    public static final class Mixed implements View {
-        /**
-         * Supplies a child to an object that also
-         * implements the leaf contract.
-         */
-        @Part(order = 0) public final View field = Controls.input("Name");
-        @Override public void paint(Canvas canvas) {}
     }
 
     /**
@@ -453,12 +353,12 @@ class ComposeTest {
          * Remains null to force
          * validation failure.
          */
-        @Part(order = 1) public View other;
+        @Part(order = 1, id = "name") public View other;
     }
 
     @Test void invalidSiblingLeavesSuppliedNodeUntouched() {
         Partial partial = new Partial();
-        assertThrows(IllegalArgumentException.class, () -> Compose.build(partial));
+        assertThrows(IllegalArgumentException.class, () -> PartialRegion.build(partial));
         Node tree = Node.rows("app", partial.field, Node.leaf("end", Controls.label("End")).size(1, 1, 0));
         try (Root root = new Root(tree, "name", 1, 1, new Theme("split { separation: none }"))) {
             Rect box = new Rect(0, 0, 30, 5);
@@ -469,40 +369,18 @@ class ComposeTest {
         }
     }
 
-    /**
-     * Requests horizontal placement for tabs, a combination
-     * rejected during composition.
-     */
-    @Region(id = "invalidLayout", layout = Compose.Layout.TABS, horizontal = true)
-    public static final class InvalidLayout {
-        /**
-         * Provides a valid child so the layout
-         * is the only error.
-         */
-        @Part(order = 0) public final View input = Controls.input("Value");
-    }
-
-    /**
-     * Supplies an invalid style token on an
-     * otherwise valid field.
-     */
-    @Region(id = "invalidStyle")
-    public static final class InvalidStyle {
-        /**
-         * Contains a punctuation character in its
-         * declared style name.
-         */
-        @Part(order = 0, style = "bad!style") public final View input = Controls.input("Value");
-    }
-
-    @Test void rejectsInvalidDeclarationsBeforeTransfer() {
-        assertThrows(IllegalArgumentException.class, () -> Compose.build(new InvalidLayout()));
-        assertThrows(IllegalArgumentException.class, () -> Compose.build(new InvalidStyle()));
-        for (Object invalid : new Object[]{new Cycle(), new Duplicate(), new Invalid("plain"), new Hidden(),
-                new Missing(), new Collision(), new StaticField(), new Ambiguous(), new Mixed(), new Object()}) {
-            assertThrows(IllegalArgumentException.class, () -> Compose.build(invalid));
+    @Test
+    void rejectsMissingOrReusedPartsBeforeTransfer() {
+        assertThrows(IllegalArgumentException.class, () -> MissingRegion.build(null));
+        assertThrows(IllegalArgumentException.class, () -> MissingRegion.build(new Missing()));
+        Partial partial = new Partial();
+        partial.other = Controls.input("Duplicate");
+        assertThrows(IllegalArgumentException.class, () -> PartialRegion.build(partial));
+        Settings settings = new Settings();
+        try (Root root = new Root(SettingsRegion.build(settings), "name", 1, 1, new Theme(""))) {
+            assertThrows(IllegalArgumentException.class, () -> SettingsRegion.build(settings));
+            assertEquals("name", root.focused());
         }
-        assertThrows(IllegalArgumentException.class, () -> Compose.build(null));
     }
 
     /**
@@ -525,10 +403,8 @@ class ComposeTest {
 
     @Test
     void annotationsPlaceNamedAreasByFieldId() {
-        assertArrayEquals(new String[]{"first first", ". second"}, Named.class.getAnnotation(Region.class).areas());
-        assertEquals(0, Tiles.class.getAnnotation(Region.class).areas().length);
         Rect box = new Rect(0, 0, 24, 4);
-        try (Root root = new Root(Compose.build(new Named()), "first", 1, 1, new Theme(""))) {
+        try (Root root = new Root(NamedRegion.build(new Named()), "first", 1, 1, new Theme(""))) {
             Frame frame = new Frame(new Screen.Profile(24, 4, true));
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
@@ -539,28 +415,6 @@ class ComposeTest {
             root.click(15, 2);
             assertEquals("second", root.focused());
         }
-    }
-
-    /**
-     * Distinguishes a bound model value from a temporary input
-     * that still requires validation.
-     */
-    @BindForm(model = Sample.Value.class)
-    @Region(id = "sample")
-    public static final class Sample {
-        record Value(String name) {}
-        /**
-         * Binds the stripped name and requires 1
-         * to 32 UTF-16 units.
-         */
-        @Part(order = 0) @BindField(trim = true) @Validate(required = 32)
-        public final Controls.Field name = Controls.input("Name");
-        /**
-         * Accepts an optional token matching {@code AA-####}
-         * without storing it in the model.
-         */
-        @Part(order = 1) @Validate(template = "AA-####", optional = true)
-        public final Controls.Field token = Controls.input("Token");
     }
 
     @Test

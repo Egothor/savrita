@@ -1,6 +1,6 @@
 # Temporary records and external sorting
 
-The owner-approved 0.9.2 amendment adds local temporary storage for captured records. A shared `SpillableObjectStore` owns the memory and disk budget. A `SpillableRecordStore<T>` owns one typed sequence. Use these synchronous operations on a worker or during application startup before entering the session.
+Captured records can use local temporary storage. A shared `SpillableObjectStore` owns the memory and disk budget. A `SpillableRecordStore<T>` owns one typed sequence. Use these synchronous operations on a worker or during application startup before entering the session.
 
 ## Capture and read
 

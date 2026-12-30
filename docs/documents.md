@@ -1,6 +1,6 @@
 # Documents
 
-Open **Display → Documents** in the [workbench](gallery.md#documents). The left pane edits a configuration file. The right pane follows a log. The example creates an isolated directory before the session and removes it on exit. Use **Documents → File** to open or save a file there. The Edit and View groups apply to the last document pane in focus.
+Launch [Example and Workbench](examples.md#explore-the-demonstration), then open **Display → Documents**. The left pane edits a configuration file. The right pane follows a log. The example creates an isolated directory before the session and removes it on exit. Use **Documents → File** to open or save a file there. The Edit and View groups apply to the last document pane in focus.
 
 - [Plain text and logs](document-viewer.md) covers paging, search and tail refresh.
 - [Open, Save and document lifetime](document-files.md) covers authorization, modal choices and unresolved writes.
@@ -10,9 +10,9 @@ Open **Display → Documents** in the [workbench](gallery.md#documents). The lef
 
 For a formatted report, press **F8** in Documents or choose **Edit → Markdown preview**. **F1** opens help for the current pane. See [rich text](rich-text.md), [Markdown](markdown.md), [context help](help-browser.md) and the [report example](rich-example.md).
 
-## D1 owner amendment
+## Directory browsing and storage
 
-For Savrita 0.9.2 the owner authorized temporary compressed storage, indexed records and external sorting in the existing core data package. The shared chooser uses this capture for [progressive directory browsing](widgets/file.md#progressive-listings). The original 256-entry ceiling now triggers spill under the default policy. The [object store](spill-store.md) and [record guide](data/spill-records.md) define the storage budgets and ownership. The editor and viewer share the presentation settings below. Paragraph reflow is an explicit plain-text edit. Document limits, clipboard isolation and publication safeguards retain their existing contracts.
+The core data package provides temporary compressed storage, indexed records and external sorting. The shared chooser uses this capture for [progressive directory browsing](widgets/file.md#progressive-listings). The original 256-entry ceiling now triggers spill under the default policy. The [object store](spill-store.md) and [record guide](data/spill-records.md) define the storage budgets and ownership. The editor and viewer share the presentation settings below. Paragraph reflow is an explicit plain-text edit. Document limits, clipboard isolation and publication safeguards retain their existing contracts.
 
 ## Editing
 
@@ -24,7 +24,7 @@ Use a separate `DocumentEditor` for ordinary, non-confidential text. A new edito
 
 ## Presentation
 
-The owner-approved D1 presentation amendment applies to the editor and viewer. Choose **View → Presentation** from the Documents menu. Set a margin, enter tab stops such as `L5 C12 R24` across the Tabs and More fields, and toggle the ruler and status line. Apply commits the entire configuration. Cancel leaves it intact. Use Tab to move between controls and Space to toggle a checkbox. Invalid stops leave the dialog open.
+The editor and viewer share presentation settings. Choose **View → Presentation** from the Documents menu. Set a margin, enter tab stops such as `L5 C12 R24` across the Tabs and More fields, and toggle the ruler and status line. Apply commits the entire configuration. Cancel leaves it intact. Use Tab to move between controls and Space to toggle a checkbox. Invalid stops leave the dialog open.
 
 ```java
 editor.presentation(new DocumentSurface.Presentation(72, true, List.of(

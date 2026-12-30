@@ -69,6 +69,8 @@ import org.egothor.savrita.ui.SystemMenu;
 import org.egothor.savrita.ui.StatusBar;
 import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.annotation.Action;
+import org.egothor.savrita.annotation.MenuGroup;
+import org.egothor.savrita.annotation.Place;
 import org.egothor.savrita.annotation.Part;
 import org.egothor.savrita.annotation.Region;
 import org.egothor.savrita.annotation.Window;
@@ -92,6 +94,8 @@ import org.egothor.savrita.ui.WaveText;
  * The workbench assembles the views and commands for one session. The session closes
  * the resource controller and the launcher closes the optional HTTP fixture.
  */
+@MenuGroup(id = "display", label = "Display", order = 0)
+@MenuGroup(id = "actions", label = "Action", order = 1)
 final class Workbench {
     private static final List<ThemeCatalogue.Entry> BUILT_INS = ThemeCatalogue.builtIns().entries();
     static final ThemeCatalogue CATALOGUE = ThemeCatalogue.builtIns()
@@ -164,7 +168,8 @@ final class Workbench {
         preferences = next;
     }
 
-    @Action(id = "context", label = "Context", key = FunctionKey.F9, menu = "Display", order = 4)
+    @Action(id = "context", label = "Context", key = FunctionKey.F9,
+            place = {@Place(group = "display", order = 4), @Place(surface = Place.Surface.STATUS, order = 9)})
     void context() {
         root.popup();
     }
@@ -413,7 +418,8 @@ final class Workbench {
         return Node.leaf(id, menu.withShortcuts(shortcuts).belowHeading()).size(cells, cells, 0);
     }
 
-    @Action(id = "switch", label = "Switch", key = FunctionKey.F4, menu = "Display", order = 3)
+    @Action(id = "switch", label = "Switch", key = FunctionKey.F4,
+            place = {@Place(group = "display", order = 3), @Place(surface = Place.Surface.STATUS, order = 4)})
     void switchView() {
         if (root.windows() > 1) {
             root.cycleWindows();
@@ -994,7 +1000,8 @@ final class Workbench {
                 : "Save " + action.outcome() + " " + actionKey;
     }
 
-    @Action(id = "settings", label = "Settings", key = FunctionKey.F2, menu = "Display", order = 1)
+    @Action(id = "settings", label = "Settings", key = FunctionKey.F2,
+            place = {@Place(group = "display", order = 1), @Place(surface = Place.Surface.STATUS, order = 2)})
     void settings() {
         if (settings != null && settings.open()) {
             settings.raise();
@@ -1027,6 +1034,7 @@ final class Workbench {
         clock.tick();
     }
 
+    @MenuGroup(id = "inspector", label = "Inspector", order = 0, context = true)
     @Region(id = "details", style = "window")
     @Window(title = "Live inspector", x = 24, y = 5, width = 48, height = 11, minWidth = 32, minHeight = 10, focus = "commands",
             bar = "commands", footer = "F9 Context   Ctrl-G Back")
@@ -1072,18 +1080,19 @@ final class Workbench {
         @Part(order = 5, cells = 1)
         public final View pending = new Spinner("Reading pages", Workbench.this::reading, "Ready");
 
-        @Action(id = "read", label = "Read", menu = "Inspector", button = true, context = true)
+        @Action(id = "read", label = "Read", place = {
+                @Place(group = "inspector", order = 0), @Place(surface = Place.Surface.BUTTON, order = 0)})
         void readProbe() {
             read("ok");
         }
 
-        @Action(id = "refresh", label = "Refresh", order = 1, button = true)
+        @Action(id = "refresh", label = "Refresh", place = @Place(surface = Place.Surface.BUTTON, order = 1))
         void refresh() {
             collections.forEach(Virtual::refresh);
         }
 
-        @Action(id = "close", label = "Close", menu = "Inspector", order = 2,
-                button = true, context = true, cancel = true)
+        @Action(id = "close", label = "Close", cancel = true, place = {
+                @Place(group = "inspector", order = 2), @Place(surface = Place.Surface.BUTTON, order = 2)})
         void close() {
             inspector.close();
         }
@@ -1105,7 +1114,8 @@ final class Workbench {
         return data.metrics().active() != 0;
     }
 
-    @Action(id = "inspector", label = "Inspector", key = FunctionKey.F3, menu = "Display", order = 2)
+    @Action(id = "inspector", label = "Inspector", key = FunctionKey.F3,
+            place = {@Place(group = "display", order = 2), @Place(surface = Place.Surface.STATUS, order = 3)})
     void inspectorWindow() {
         if (inspector != null && inspector.open()) {
             inspector.raise();
@@ -1156,7 +1166,8 @@ final class Workbench {
                 && collections.stream().anyMatch(Virtual::canTarget);
     }
 
-    @Action(id = "save", label = "Save selected", key = FunctionKey.F10, menu = "Action", order = 1, enabledBy = "canSave")
+    @Action(id = "save", label = "Save selected", key = FunctionKey.F10,
+            place = {@Place(group = "actions", order = 1), @Place(surface = Place.Surface.STATUS, order = 10)}, enabledBy = "canSave")
     void confirm() {
         for (Virtual view : collections) {
             if (view.canTarget()) {

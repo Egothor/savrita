@@ -136,8 +136,10 @@ final class ObserveMenu {
 
 The first update reports a line with an empty previous state and ADDED items. Later updates send changed line mode or layout first, REMOVED items in old order, then ADDED or CHANGED items in current order. An unchanged item is silent. ACTIVATED follows a successful action. MENU_OPENED and MENU_CLOSED describe popup lifetime. Text and enabled state reflect the sampled model. An action must fit and be exposed. A clock refresh changes only its item. Layout and text may contain application data.
 
-- `void StatusBar.addLineListener(Consumer<StatusBar.LineChange> listener) and void StatusBar.removeLineListener(Consumer<StatusBar.LineChange> listener)`
-- `void StatusBar.addItemListener(Consumer<StatusBar.Event> listener) and void StatusBar.removeItemListener(Consumer<StatusBar.Event> listener)`
+- `Observation.Subscription StatusBar.observeLine(Consumer<StatusBar.LineChange> listener)`
+- `Observation.Subscription StatusBar.observeItem(Consumer<StatusBar.Event> listener)`
+
+Each typed call returns an independent handle. To retire it with the attached bar, use `root.own(bar, () -> bar.observeLine(listener))`. The legacy synchronous pairs `addLineListener` and `removeLineListener`, or `addItemListener` and `removeItemListener`, require the same callback for removal.
 
 Payload components in declaration order
 
@@ -151,22 +153,20 @@ import java.util.function.Consumer;
 import org.egothor.savrita.ui.*;
 
 final class ObserveStatus {
-    static void addLineListenerStatusBar(StatusBar source, Consumer<StatusBar.LineChange> listener, Runnable operation) {
-        source.addLineListener(listener);
-        try {
+    static void line(StatusBar source, Consumer<StatusBar.LineChange> listener, Runnable operation) {
+        try (Observation.Subscription registration = source.observeLine(listener)) {
             operation.run();
-        } finally {
-            source.removeLineListener(listener);
         }
     }
 
-    static void addItemListenerStatusBar(StatusBar source, Consumer<StatusBar.Event> listener, Runnable operation) {
-        source.addItemListener(listener);
-        try {
+    static void item(StatusBar source, Consumer<StatusBar.Event> listener, Runnable operation) {
+        try (Observation.Subscription registration = source.observeItem(listener)) {
             operation.run();
-        } finally {
-            source.removeItemListener(listener);
         }
     }
 }
 ```
+
+## Desktop preference
+
+`Application.observeWorkspace(Consumer<Application.WorkspaceChange>)` returns `Observation.Subscription`. See [selection and fallback](workspace.md#observe-selection).

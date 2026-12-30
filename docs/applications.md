@@ -1,13 +1,19 @@
 # Application configurations
 
-For a formatted report, press **F8** in Documents or choose **Edit → Markdown preview**. **F1** opens help for the current pane. See [rich text](rich-text.md), [Markdown](markdown.md), [context help](help-browser.md) and the [report example](rich-example.md).
+Choose a shell by what the operator needs to do. Each factory creates an Application with one Root. The root owns the view tree, focus and windows. Running the application starts a Session that reads terminal input, routes commands, paints changes and closes the terminal on return.
 
+| What the operator needs | Start with | What you provide |
+| --- | --- | --- |
+| Commands over a work area | [Event-driven menu](applications.md#event-driven-menu) | A content tree, focus ID and command groups |
+| A sequence of decisions | [Sequential dialogs](applications.md#sequential-dialogs) | A text prompt or confirmation and a callback for each result |
+| A workspace with floating windows | [Standard desktop](applications.md#standard-desktop) | Optional application metadata, menus and [system policies](applications.md#replace-a-system-handler-and-defer-exit) |
+| Full control of the screen | [Custom canvas](applications.md#custom-canvas) | A view or tree, focus ID and your own actions |
 
-[Document examples](documents.md) show a standalone editor and a desktop log window with deferred exit and asynchronous file operations.
-
-Each program uses the same [session](sessions.md). Save a block as the named Java file in the project from [Getting Started](getting-started.md). Use its class name as the Gradle `mainClass` and run `gradle run` from a terminal. The examples use the default package. The existing handover example uses `demo.Handover`.
+Use [the first project](getting-started.md) for all five programs. Save each block as its class name plus `.java` directly under `src/main/java/` (default package). Run `gradle installDist -Pdemo=EventsApp` and `./build/install/counter/bin/counter` in a terminal. Substitute the corresponding class name for the other shells. For a direct-only project omit the processor as described in [Direct Java](direct.md).
 
 A **command** names an action, tests availability and runs a handler. The handler owns the change. A [listener](listeners.md) observes the result, for example to update contextual help. It should never rerun the command. `Application.run` delegates to `Session.run`. The session reads input, advances resources, routes commands through the root, paints changed cells and closes its owners on return. Construct and use the application on the UI owner thread.
+
+For a conventional shell, [generate the application and listener bindings](annotations/applications.md). The same factories also accept explicitly assembled commands and status items.
 
 ## Event-driven menu
 
@@ -22,7 +28,7 @@ public final class EventsApp {
     public static void main(String[] args) throws Exception {
         int[] count = {0};
         Node content = Node.leaf("counter", canvas -> canvas.text(0, "Count " + count[0]));
-        try (var app = Application.events(content, "counter", List.of(
+        try (Application app = Application.events(content, "counter", List.of(
                 new Controls.Group("Actions", List.of(
                     new Command("count", "Count", () -> true, () -> count[0]++)))),
                 EventsApp.class, org.egothor.savrita.style.ThemeCatalogue.builtIns())) {
@@ -47,8 +53,8 @@ import org.egothor.savrita.ui.Application;
 
 public final class DialogApp {
     public static void main(String[] args) throws Exception {
-        var answers = new java.util.ArrayList<String>();
-        try (var app = Application.dialogs()) {
+        java.util.List<String> answers = new java.util.ArrayList<String>();
+        try (Application app = Application.dialogs()) {
             app.prompt("Team", first -> {
                 if (first.isEmpty()) {
                     app.exit();
@@ -68,7 +74,7 @@ public final class DialogApp {
 
 ## Standard desktop
 
-Choose this for an application with floating windows. The default shell provides a Savrita system heading, an application menu, a dotted workspace and a status line. Ctrl+G opens the application menu. Select New window to open an editor. Use Alt+Y for the system menu, or F2 for Exit. About reads Implementation-Title, Implementation-Version and Implementation-Vendor from the local JAR containing the explicit anchor. A directory or missing metadata uses development defaults. The library JAR is excluded. Supply the application's own public name and version to the longer factory. Empty groups retain the default menu.
+Choose this for an application with floating windows. The default shell provides a Savrita system heading, an application menu, a workspace and a status line. This launcher uses monochrome, so the workspace appears solid. Use the [RGB launcher in Counter](getting-started.md#declare-the-desktop) to see the texture. Ctrl+G opens the application menu. Select New window to open an editor. Use Alt+Y for the system menu, or F2 for Exit. About reads Implementation-Title, Implementation-Version and Implementation-Vendor from the local JAR containing the explicit anchor. A directory or missing metadata uses development defaults. The library JAR is excluded. Supply the application's own public name and version to the longer factory. Empty groups retain the default menu.
 
 ```java
 import org.egothor.savrita.terminal.adapter.JLineBackend;
@@ -76,7 +82,7 @@ import org.egothor.savrita.ui.*;
 
 public final class DesktopApp {
     public static void main(String[] args) throws Exception {
-        try (var app = Application.desktop(DesktopApp.class)) {
+        try (Application app = Application.desktop(DesktopApp.class)) {
             app.run(new JLineBackend(false).open());
         }
     }
@@ -99,10 +105,10 @@ import org.egothor.savrita.ui.*;
 public final class CanvasApp {
     public static void main(String[] args) throws Exception {
         Node content = Node.leaf("plot", canvas -> {
-            var box = canvas.box();
+            org.egothor.savrita.layout.Rect box = canvas.box();
             canvas.text(box.height() / 2, box.width() / 2, "+");
         });
-        try (var app = Application.canvas(content, "plot")) {
+        try (Application app = Application.canvas(content, "plot")) {
             app.root().bind(Screen.Key.ENTER, new Command("done", "Done", () -> true, app::exit));
             app.run(new JLineBackend(false).open());
         }
@@ -114,7 +120,7 @@ public final class CanvasApp {
 
 For optional host export, [configure the root](document-clipboard.md#configure-an-application) with the session's resources, provider and shortcut before opening the menu. The shared system heading exposes the command. The default configuration keeps clipboard editing local.
 
-The desktop uses [SystemMenu](widgets/menu.md#optional-system-heading) commands. Replace only the named handler. The example changes About and leaves theme, glyph and window actions available. Use `theme-modernDark`, `theme-modernLight` or `theme-` plus a catalogue ID for a theme choice. Glyph choices use `glyph-modern`, `glyph-basic`, `glyph-extended`, `glyph-ascii` and `glyph-legacy`. Window IDs are `nextWindow`, `previousWindow`, `maximize`, `restoreWindow` and `closeWindow`. An override owns the action it replaces. Use `selectTheme(id)` in a replacement handler to keep the catalogue label and marks current. Glyph choices follow the actual root glyph set.
+For the [workspace menu and observation contract](workspace.md), use a desktop shell. The desktop uses [SystemMenu](widgets/menu.md#optional-system-heading) commands. Replace only the named handler. The example changes About and leaves theme, glyph and window actions available. Use `theme-modernDark`, `theme-modernLight` or `theme-` plus a catalogue ID for a theme choice. Glyph choices use `glyph-modern`, `glyph-basic`, `glyph-extended`, `glyph-ascii` and `glyph-legacy`. Window IDs are `nextWindow`, `previousWindow`, `maximize`, `restoreWindow` and `closeWindow`. An override owns the action it replaces. Use `selectTheme(id)` in a replacement handler to keep the catalogue label and marks current. Glyph choices follow the actual root glyph set.
 
 This example confirms the request, then finishes a background calculation before asking the session to close. The single-use decision prevents a second Exit from starting the work again. The worker only posts a completion. In a larger application handle a full queue explicitly and retain the outstanding request until a completion can be delivered. A failed operation cancels the request. The example uses an otherwise empty controller with one outstanding post. The session owns the terminal and controller for the run.
 
@@ -129,8 +135,8 @@ import org.egothor.savrita.ui.*;
 
 public final class DeferredApp {
     public static void main(String[] args) throws Exception {
-        try (var app = Application.desktop("Tracker", "2.0", List.of(), ThemeCatalogue.builtIns());
-             var data = new Resources("tracker")) {
+        try (Application app = Application.desktop("Tracker", "2.0", List.of(), ThemeCatalogue.builtIns());
+             Resources data = new Resources("tracker")) {
             app.onSystem("about", a -> a.root().message(new Rect(3, 3, 44, 6), "Tracker 2.0", false));
             app.onExit(request -> app.ask("Finish and leave?", answer -> {
                 if (answer != Observation.DialogResult.CONFIRMED) {

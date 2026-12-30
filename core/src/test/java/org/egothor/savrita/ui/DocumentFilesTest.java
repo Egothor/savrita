@@ -39,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
+import org.egothor.savrita.annotation.SavritaApplication;
+import org.egothor.savrita.annotation.SystemHandler;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
@@ -68,14 +71,25 @@ class DocumentFilesTest {
     @TempDir Path temp;
 
     private final DocumentEditor editor = new DocumentEditor();
-    private final Application app = Application.canvas(Node.leaf("editor", editor), "editor");
+    private final Application app = FileSessionApplication.create(new FileSession());
     private final Root root = app.root();
     private final Resources resources = new Resources("fixture");
     private DocumentFiles files;
 
+    @SavritaApplication(mode = SavritaApplication.Mode.CANVAS, content = "content", focus = "editor")
+    final class FileSession {
+        Node content() {
+            return Node.leaf("editor", editor);
+        }
+
+        @SystemHandler("exit")
+        void exit(Application.ExitRequest request) {
+            files.exit(request);
+        }
+    }
+
     private void start(LocalDocumentStore store) {
         files = new DocumentFiles(root, resources, editor, temp, ".txt", store);
-        app.onExit(files::exit);
         root.updateProfile(PROFILE);
         render();
     }
@@ -331,6 +345,41 @@ class DocumentFilesTest {
         }
     }
 
+    @Test void generatedExitKeepsDirtyDocumentAfterFailedOrUnknownPublication() throws IOException {
+        try (resources; app) {
+            AtomicInteger attempts = new AtomicInteger();
+            start(new LocalDocumentStore(temp) {
+                @Override void beforePublish(Path stage, Path target) throws IOException {
+                    if (attempts.getAndIncrement() == 0) {
+                        throw new IOException("injected");
+                    }
+                }
+
+                @Override void afterPublish(Path target) throws IOException {
+                    throw new IOException("acknowledgment lost");
+                }
+            });
+            assertTrue(editor.insert("pending"));
+            for (Phase expected : List.of(Phase.FAILED, Phase.UNKNOWN)) {
+                app.exit();
+                phase(Phase.DECIDE);
+                key(Key.ENTER);
+                phase(Phase.PICK);
+                name("pending.txt");
+                phase(expected);
+                assertFalse(root.exitRequested());
+                assertTrue(editor.dirty());
+            }
+            await(() -> resources.metrics().active() == 0);
+            files.reconcile(true);
+            phase(Phase.COMMITTED);
+            assertFalse(root.exitRequested());
+            assertFalse(editor.dirty());
+            app.exit();
+            assertTrue(root.exitRequested());
+        }
+    }
+
     @Test void dirtyExitWaitsForSaveAndAbortsWhenNewerEditsAppear() throws IOException {
         try (resources; app) {
             start(new LocalDocumentStore(temp));
@@ -375,6 +424,91 @@ class DocumentFilesTest {
             assertTrue(files.path().isEmpty());
             assertEquals("", editor.text());
             assertThrows(IOException.class, () -> new LocalDocumentStore(temp).inspect(temp.resolve("../escape.txt"), true));
+        }
+    }
+
+    @Test void provisionalSelectionSurvivesRelocationOfTheSameCapture() throws Exception {
+        try (resources; app) {
+            Path selected = selectDuringRelocation(false);
+            assertEquals(Phase.COMMITTED, files.state().phase(), () -> files.state().toString());
+            assertEquals(Optional.of(selected), files.path());
+            assertEquals(Files.readString(selected), editor.text());
+        }
+    }
+
+    @Test void relocationCannotAuthorizeAChangedFile() throws Exception {
+        try (resources; app) {
+            selectDuringRelocation(true);
+            assertEquals(Phase.CONFLICT, files.state().phase());
+            assertTrue(files.path().isEmpty());
+            assertEquals("", editor.text());
+        }
+    }
+
+    private Path selectDuringRelocation(boolean changeFile) throws Exception {
+        CountDownLatch finishListing = new CountDownLatch(1);
+        CountDownLatch finishCheck = new CountDownLatch(1);
+        AtomicReference<Thread> worker = new AtomicReference<>();
+        AtomicReference<Path> first = new AtomicReference<>();
+        try {
+            start(new LocalDocumentStore(temp) {
+                @Override Selection listed(Path path, BasicFileAttributes attributes) throws IOException {
+                    if (!first.compareAndSet(null, path)) {
+                        worker.set(Thread.currentThread());
+                        waitFor(finishListing);
+                    }
+                    return super.listed(path, attributes);
+                }
+
+                @Override Selection inspect(Path path, boolean writing) throws IOException {
+                    waitFor(finishCheck);
+                    return super.inspect(path, writing);
+                }
+
+                private void waitFor(CountDownLatch gate) throws IOException {
+                    try {
+                        if (!gate.await(5, TimeUnit.SECONDS)) {
+                            throw new IOException("Worker gate timed out");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(interrupted);
+                    }
+                }
+            });
+            Path child = Files.createDirectory(temp.resolve("child"));
+            Files.writeString(child.resolve("alpha.txt"), "alpha");
+            Files.writeString(child.resolve("beta.txt"), "beta");
+            files.open();
+            await(() -> visible("child"));
+            root.handle(new Input(Key.CLICK, 6, 4));
+            root.handle(new Input(Key.RELEASE, 6, 4));
+            await(() -> worker.get() != null && files.state().listing() == FilePicker.Status.PARTIAL);
+            assertTrue(visible(first.get().getFileName().toString()));
+            long initial = files.state().listingGeneration();
+
+            // Finish the worker's original page before changing the highlight, but leave
+            // the owner's provisional snapshot visible until after Enter.
+            finishListing.countDown();
+            worker.get().join(5000);
+            assertFalse(worker.get().isAlive());
+            root.focus("files");
+            key(Key.HOME);
+            key(Key.DOWN);
+            key(Key.ENTER);
+            assertEquals(Phase.CHECK, files.state().phase());
+            await(() -> files.state().listing() == FilePicker.Status.READY
+                    && files.state().listingGeneration() > initial);
+            assertEquals(Phase.CHECK, files.state().phase());
+            if (changeFile) {
+                Files.writeString(first.get(), "Changed during validation");
+            }
+            finishCheck.countDown();
+            await(() -> files.state().phase() == Phase.COMMITTED || files.state().phase() == Phase.CONFLICT);
+            return first.get();
+        } finally {
+            finishListing.countDown();
+            finishCheck.countDown();
         }
     }
 
@@ -1049,7 +1183,7 @@ class DocumentFilesTest {
             return super.inspect(path, writing);
         }
 
-        @Override Selection listed(Path path, java.nio.file.attribute.BasicFileAttributes attributes) throws IOException {
+        @Override Selection listed(Path path, BasicFileAttributes attributes) throws IOException {
             int number = inspections.incrementAndGet();
             if (number == 1) {
                 first.set(path);

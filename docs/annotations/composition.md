@@ -1,6 +1,6 @@
-# Compose a region at runtime
+# Generate a region at compile time
 
-Use `@Region` to describe a container and `@Part` to identify its children. The runtime composer reads a supplied object and builds a detached `Node` tree. It does not instantiate the object or its fields. A region-only application needs the core JAR and can omit annotation processing.
+Use `@Region` to describe a container and `@Part` to identify its children. The processor generates a package-local companion that reads the supplied instance once per part and calls the ordinary layout factories. The application creates the instance and its controls. Compile with the processor and run with the core library and generated classes.
 
 ## Build a search panel
 
@@ -14,7 +14,6 @@ import org.egothor.savrita.annotation.Region;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Automation;
-import org.egothor.savrita.ui.Compose;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.TextField;
@@ -30,7 +29,7 @@ public final class SearchPanel {
 
     public static void main(String[] args) {
         SearchPanel panel = new SearchPanel();
-        Root root = new Root(Compose.build(panel), "query", 20, 4, new Theme(""));
+        Root root = new Root(SearchPanelRegion.build(panel), "query", 20, 4, new Theme(""));
         try (Automation session = new Automation(new Screen.Profile(60, 12, true), root)) {
             session.send(new Screen.Input(Screen.Key.TEXT, "alpha"));
             if (!"alpha".equals(panel.term.value())) {
@@ -63,18 +62,18 @@ For a named grid, define a rectangular template with whitespace-separated IDs. A
 
 ## Compose nested regions
 
-Declare a nested region as a public class and expose it through a public instance field marked with `@Part`. Its own `@Region.id` supplies the child ID. A supplied `Node` similarly contributes its own ID and style. A field declared as a `View` becomes a leaf. Its ID defaults to the field name.
+Declare a nested region as a public class in the same package and expose it through an accessible instance field or a no-argument accessor marked with `@Part`. Its own `@Region.id` supplies the child ID. A supplied `Node` contributes its own ID and style. A `View` becomes a leaf whose ID defaults to the field or method name. For a region from another package, supply a detached `Node` through a typed factory.
 
-Use `@Part(label = "Filters")` to wrap a child in a group. For a leaf named `query`, the generated group is `query-group` and the leaf remains `query`. Fixed allocation applies to the outer group. For localized captions, use `@Label` and pass a `UiOptions` instance to `Compose.build(owner, options)`.
+Use `@Part(label = "Filters")` to wrap a child in a group. For a leaf named `query`, the generated group is `query-group` and the leaf remains `query`. Fixed allocation applies to the outer group. For localized captions, use `@Label` and pass a `UiOptions` instance to `SearchPanelRegion.build(panel, options)`.
 
 ## Validate the tree before attachment
 
-- Declare between 1 and 255 parts directly on each region. Inherited fields are outside the declaration. Use distinct nonnegative order values. Gaps in the sequence are allowed.
-- Supply non-null values through accessible public instance fields. A nested region cannot also implement `View`. A part whose declared type is `Node` must be a fresh, detached node.
-- Use unique IDs and fresh view instances throughout the tree. Cycles, aliases, duplicate IDs and already-owned nodes cause composition to fail. The composer checks the tree against a 256-node budget and a depth limit of 32. The root also accounts for its other layers.
+- Declare between 1 and 255 parts directly on each region. The processor rejects inherited or hidden parts. Use distinct nonnegative order values. Gaps in the sequence are allowed.
+- Supply non-null values through accessible instance fields or non-generic, no-argument instance methods that declare no exceptions. Use public fields for record bindings. A nested region cannot also implement `View`. A part whose declared type is `Node` must be a fresh, detached node.
+- Use unique IDs and fresh view instances throughout the tree. The processor rejects cyclic declarations and duplicate known IDs. Generated code checks supplied nodes for conflicting IDs, shared views and existing ownership. The complete tree has a 256-node budget and a depth limit of 32. The root also accounts for its other layers.
 - Keep IDs and style names compatible with the theme grammar. Use a letter followed by letters, digits, underscores or hyphens. The maximum length is 128 UTF-16 units.
 
-When `Compose.build` raises `IllegalArgumentException`, inspect the named field or node first. A shared control instance, a generated group ID collision, or a child supplied in the wrong layout position often explains the failure. See the [declaration reference](reference.md) for every option.
+Replace `Compose.build(panel)` with `SearchPanelRegion.build(panel)` in existing clients. For a dynamic layout, construct a `Node` directly. The generated build throws `IllegalArgumentException` if a supplied value violates the tree constraints. See the [declaration reference](reference.md) for every option.
 
 ## States, listeners and transitions
 

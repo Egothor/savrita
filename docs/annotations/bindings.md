@@ -26,7 +26,6 @@ import org.egothor.savrita.annotation.Validate;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Automation;
-import org.egothor.savrita.ui.Compose;
 import org.egothor.savrita.ui.InputForm;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.TextField;
@@ -50,7 +49,7 @@ public final class Editor {
         Editor editor = new Editor();
         EditorBindings.load(editor, new Saved("Original"));
         InputForm rules = EditorBindings.validation(editor);
-        Root root = new Root(Compose.build(editor), "workspaceName", 20, 4, new Theme(""));
+        Root root = new Root(EditorRegion.build(editor), "workspaceName", 20, 4, new Theme(""));
         try (Automation session = new Automation(new Screen.Profile(60, 12, true), root)) {
             editor.title.value("  Operations  ");
             editor.token.setSecret(new char[]{'x'});

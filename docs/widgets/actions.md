@@ -118,22 +118,30 @@ A command takes an ID, a caption, an availability predicate and an action. Both 
 
 ## ActionSet
 
-An `ActionSet` groups commands in declaration order. The four-argument `ActionSet.Entry(command, key, menu, status)` creates an ordinary entry. The full constructor adds four booleans in order for `button`, `defaultButton`, `context` and `cancel`. Use an empty menu caption to omit grouping. A status entry needs an assigned key to appear in the status bar.
+An `ActionSet` binds commands to a shortcut map and an optional layout. Each entry supplies a command, its function key and whether it handles Escape in a window. The layout identifies the same commands by ID and orders their presentations independently.
 
 ```java
-import org.egothor.savrita.terminal.FunctionKey;
 import java.util.List;
+import org.egothor.savrita.terminal.FunctionKey;
+import org.egothor.savrita.ui.ActionSet.Placement;
+import org.egothor.savrita.ui.ActionSet.Placement.Surface;
 
+ActionSet.Layout layout = new ActionSet.Layout(
+        List.of(new ActionSet.Group("counter", "Counter", 0, "", false)),
+        List.of(new Placement(increment.id(), Surface.MENU, "counter", 0, false, false),
+                new Placement(reset.id(), Surface.MENU, "counter", 1, true, false),
+                new Placement(increment.id(), Surface.STATUS, "", 0, false, false),
+                new Placement(reset.id(), Surface.STATUS, "", 1, false, false)));
 ActionSet counter = new ActionSet(List.of(
-        new ActionSet.Entry(increment, FunctionKey.F2, "Counter", true),
-        new ActionSet.Entry(reset, FunctionKey.F8, "Counter", true)));
+        new ActionSet.Entry(increment, FunctionKey.F2, false),
+        new ActionSet.Entry(reset, FunctionKey.F8, false)), layout);
 View line = counter.statusBar();
-List<Command> entries = counter.group("Counter");
+List<Command> entries = counter.group("counter");
 ```
 
-The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(name)` returns an immutable list, empty for an absent group. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
+The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(id)` returns an immutable list, empty for an absent group. `menu(label)` creates a fresh menu hierarchy. `buttons()` and `statusItems()` return ordered presentations. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
 
-For an annotated window, `counter.open(root, owner)` uses its `@Window` declaration. An overload accepts `UiOptions` for the same presentation used when constructing the registry. The form uses a vertical split. A button or default role adds a bar and a gap below the form by default, or to its right with `barOrientation = Controls.Orientation.VERTICAL`. Context entries produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.
+Use `counter.open(root, tree, options)` with a fresh `Node` and resolved `WindowOptions`. An [annotated window](../annotations/actions.md) supplies these arguments through its generated companion. The form uses a vertical split. A button placement adds a bar and a gap below the form by default, or to its right with `Controls.Orientation.VERTICAL`. Context groups produce a menu for the window tree. The registry installs local dispatch and the default action on the resulting window.
 
 ## Observe action results
 

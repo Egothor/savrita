@@ -32,10 +32,10 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-
 package org.egothor.savrita.ui;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -79,7 +79,7 @@ final class DocumentChooser implements AutoCloseable {
     private volatile Listing listing;
     private long request;
     private long nameRevision;
-    private long generation;
+    private FileDirectory validatedCapture;
     private String status = "Choose a file or enter a name";
     private volatile boolean closed;
     private boolean pending;
@@ -180,7 +180,7 @@ final class DocumentChooser implements AutoCloseable {
                 .onInput(input -> input.key() == org.egothor.savrita.terminal.Screen.Key.ENTER
                         && "name".equals(root.focused()) && accept.invoke());
         window = root.open(content, "name", new Rect(1, 1, 60, 14), true).title(title);
-        var scope = root.activeScope();
+        Observation.ScopeId scope = root.activeScope();
         dismissal = root.observeWindows(change -> {
             if (!closed && change.scope().equals(scope) && change.kind() == Observation.WindowKind.CLOSED) {
                 owner.withCause(change.cause(), () -> owner.selected(this, null));
@@ -201,6 +201,7 @@ final class DocumentChooser implements AutoCloseable {
     }
 
     private void cancelCheck() {
+        validatedCapture = null;
         checking.cancel();
         pending = false;
         posted = false;
@@ -240,7 +241,9 @@ final class DocumentChooser implements AutoCloseable {
         return LocalDocumentStore.validName(text) && text.endsWith(extension);
     }
 
-    /** The worker publishes each eligible entry after retaining its version. */
+    /**
+     * The worker publishes each eligible entry after retaining its version.
+     */
     private void list(String key, Source.Context context, Consumer<FileDirectory.Item> publish) throws Source.Failure {
         try {
             Path path;
@@ -258,7 +261,7 @@ final class DocumentChooser implements AutoCloseable {
                 listing = current;
             }
             store.directory(path);
-            try (var stream = Files.newDirectoryStream(path)) {
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(path)) {
                 for (Path child : stream) {
                     if (context.cancelled() || closed) {
                         return;
@@ -267,7 +270,7 @@ final class DocumentChooser implements AutoCloseable {
                     if (!LocalDocumentStore.validName(text)) {
                         continue;
                     }
-                    var attributes = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    BasicFileAttributes attributes = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                     boolean folder = attributes.isDirectory();
                     if (!folder && (!attributes.isRegularFile() || !text.endsWith(extension))) {
                         continue;
@@ -303,8 +306,7 @@ final class DocumentChooser implements AutoCloseable {
             root.invalidate();
             return;
         }
-        var state = picker.state();
-        generation = state.generation();
+        FilePicker.State state = picker.state();
         Listing current = listing;
         Path parent = folders.get(state.directory());
         if (parent == null || current != null && !current.path().equals(parent)) {
@@ -313,8 +315,9 @@ final class DocumentChooser implements AutoCloseable {
             return;
         }
         Path path = parent.resolve(text);
-        var expected = picker.known(text);
-        var capture = picker.capture();
+        FileDirectory.Item expected = picker.known(text);
+        FileDirectory capture = picker.capture();
+        validatedCapture = capture;
         submitted = text;
         pending = true;
         posted = false;
@@ -323,7 +326,7 @@ final class DocumentChooser implements AutoCloseable {
             try {
                 // Only an already captured version binds the choice. A missing row says
                 // nothing about the filesystem, so inspect the exact leaf independently.
-                var listed = expected == null ? capture.find(text, context) : expected;
+                FileDirectory.Item listed = expected == null ? capture.find(text, context) : expected;
                 Selection target = store.inspect(path, mode == Mode.SAVE_AS);
                 return Source.Work.direct(CompletableFuture.completedFuture(
                         new Validation(target, LocalDocumentStore.matches(listed, target))));
@@ -333,6 +336,13 @@ final class DocumentChooser implements AutoCloseable {
         });
         owner.pickerPhase(Phase.CHECK);
         root.invalidate();
+    }
+
+    // Relocating the highlighted page advances the worker generation within the
+    // same capture. Navigation replaces the capture. Filter and sort changes
+    // invalidate it for selection through cancelCheck even when they reuse it.
+    private boolean currentSelection() {
+        return validatedCapture != null && validatedCapture == picker.capture() && ready() && picker.admissible();
     }
 
     void update() {
@@ -346,7 +356,7 @@ final class DocumentChooser implements AutoCloseable {
         if (!pending || posted) {
             return;
         }
-        var result = checking.snapshot();
+        Resources.Snapshot<Validation> result = checking.snapshot();
         if (result.state() == Resources.State.LOADING) {
             return;
         }
@@ -354,7 +364,7 @@ final class DocumentChooser implements AutoCloseable {
         if (result.state() != Resources.State.READY) {
             status = "Unavailable. Check name, type and permissions.";
             owner.pickerPhase(Phase.FAILED);
-        } else if (picker.state().generation() != generation || !ready() || !result.value().matched()) {
+        } else if (!currentSelection() || !result.value().matched()) {
             status = "Changed since listing. Reopen the chooser.";
             owner.pickerPhase(Phase.CONFLICT);
         } else if (!postConfirmation(result.value().target())) {
@@ -401,7 +411,7 @@ final class DocumentChooser implements AutoCloseable {
         if (!owner.current(this) || !pending) {
             return;
         }
-        if (generation != picker.state().generation() || !ready() || !picker.admissible()
+        if (!currentSelection()
                 || !name.value().equals(target.path().getFileName().toString())) {
             cancelCheck();
             owner.pickerPhase(Phase.PICK);
@@ -417,7 +427,7 @@ final class DocumentChooser implements AutoCloseable {
             confirmation = root.confirmResult(new Rect(3, 3, 44, 6), "Replace the selected file?", answer -> {
                 confirmation = null;
                 if (owner.current(this)) {
-                    if (generation != picker.state().generation() || !ready() || !picker.admissible()) {
+                    if (!currentSelection()) {
                         status = "Listing changed. Select again.";
                         owner.pickerPhase(Phase.PICK);
                     } else if (answer == Observation.DialogResult.CONFIRMED) {

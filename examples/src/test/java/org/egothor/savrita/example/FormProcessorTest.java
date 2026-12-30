@@ -155,8 +155,8 @@ class FormProcessorTest {
                         @Part(order = 0) public TextField name = new TextField("Name");
                     }
                     @Part(order = 0) public TextField name = new TextField("Name");
-                    @Action(id = "yes", label = "Yes", defaultButton = true) void yes() {}
-                    @Action(id = "no", label = "No", defaultButton = true) void no() {}
+                    @Action(id = "yes", label = "Yes", place = @Place(surface = Place.Surface.BUTTON, order = 0, primary = true)) void yes() {}
+                    @Action(id = "no", label = "No", place = @Place(surface = Place.Surface.BUTTON, order = 1, primary = true)) void no() {}
                     @Every(milliseconds = 100, targets = "typo") void tick() {}
                     @Form(title = "Bad") record Model(
                         @EnabledBy("b") boolean a, @VisibleBy("a") boolean b,
@@ -177,6 +177,103 @@ class FormProcessorTest {
                 "Unknown update target", "Cyclic form dependency", "static boolean predicate",
                 "static List<String> options method", "Invalid choice input", "matching the choice inputs",
                 "Cyclic form dependency")) {
+            assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
+        }
+    }
+
+    @Test
+    void rejectsInvalidRegionShapesBeforeGeneratingCompanions(@TempDir Path temp) throws Exception {
+        Path source = temp.resolve("Invalid.java");
+        Files.writeString(source, """
+                import org.egothor.savrita.annotation.*;
+                import org.egothor.savrita.ui.Compose;
+                import org.egothor.savrita.ui.View;
+                public class Invalid {
+                    @Part(order = 0) public View orphan;
+                    @Region(id = "cycle") public static class Cycle {
+                        @Part(order = 0) public Cycle next;
+                    }
+                    @Region(id = "members") public static class Members {
+                        @Part(order = 0) private View hidden;
+                        @Part(order = 1) public static View shared;
+                        @Part(order = 1) public String invalid;
+                        @Part(order = 2, id = "members") public View duplicate;
+                        @Part(order = 3, style = "bad!style") public View badStyle;
+                        @Part(order = 4) public View accessor(int index) { return null; }
+                    }
+                    @Region(id = "layout", layout = Compose.Layout.TABS, horizontal = true)
+                    public static class InvalidLayout {
+                        @Part(order = 0) public View page;
+                    }
+                    @Region(id = "grid", layout = Compose.Layout.GRID, areas = {"first typo"})
+                    public static class InvalidGrid {
+                        @Part(order = 0) public View first;
+                    }
+                    @Region(id = "child") public static class Child {
+                        @Part(order = 0) public View name;
+                    }
+                    @Region(id = "parent") public static class Parent {
+                        @Part(order = 0) public Child child;
+                        @Part(order = 1) public View name;
+                    }
+                    @Region(id = "hidden") public static class Hidden extends Child {
+                        @Part(order = 0) public View name;
+                    }
+                    @Region(id = "mixed") public abstract static class Mixed implements View {
+                        @Part(order = 0) public View field;
+                    }
+                }
+                """);
+        List<String> errors = diagnostics(temp, source);
+        for (String expected : List.of("Expected @Region for a declared part", "Recursive region",
+                "accessible instance part", "unique nonnegative part order",
+                "Expected View, Node or @Region part", "Duplicate leaf ID: members", "Invalid part or region style",
+                "no-argument part accessor", "Invalid region layout options", "Invalid named grid",
+                "Duplicate leaf ID: name", "Inherited and hidden parts", "separate from View")) {
+            assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
+        }
+        for (String name : List.of("Cycle", "Members", "InvalidLayout", "InvalidGrid", "Parent", "Hidden", "Mixed")) {
+            assertFalse(Files.exists(temp.resolve(name + "Region.java")));
+        }
+    }
+
+    @Test
+    void rejectsInvalidPlacementTreeAndApplicationCollisions(@TempDir Path temp) throws Exception {
+        Path source = Files.writeString(temp.resolve("Invalid.java"), """
+                import org.egothor.savrita.annotation.*;
+                import org.egothor.savrita.terminal.FunctionKey;
+                @SavritaApplication(mode = SavritaApplication.Mode.EVENTS, content = "content")
+                class Unplaced {
+                    org.egothor.savrita.ui.Node content() { return null; }
+                }
+                @SavritaApplication
+                class Reserved {
+                    @Action(id = "exit", label = "Close") void close() {}
+                    @Action(id = "other", label = "Other", key = FunctionKey.F2) void other() {}
+                    @Action(id = "bad", label = "Bad") private void hidden() {}
+                }
+                @MenuGroup(id = "first", label = "First", parent = "second", order = 0)
+                @MenuGroup(id = "second", label = "Second", parent = "first", order = 0)
+                class Cycle {
+                    @Action(id = "first", label = "One", place = @Place(group = "first", order = 0)) void one() {}
+                    @Action(id = "second", label = "Two", place = @Place(group = "second", order = 0)) void two() {}
+                }
+                @MenuGroup(id = "root", label = "Root", order = 0)
+                class Positions {
+                    @Action(id = "a", label = "A", place = @Place(group = "root", order = 0)) void a() {}
+                    @Action(id = "b", label = "B", place = @Place(group = "root", order = 0)) void b() {}
+                }
+                class Missing {
+                    @Action(id = "a", label = "A", place = @Place(group = "unknown", order = 0)) void a() {}
+                }
+                class Status {
+                    @Action(id = "a", label = "A", place = @Place(surface = Place.Surface.STATUS, order = 0))
+                    void a() {}
+                }
+                """);
+        List<String> errors = diagnostics(temp, source);
+        for (String expected : List.of("signature: exit", "signature: other", "signature: bad", "Cyclic submenu",
+                "Duplicate placement or order", "Unknown menu group", "status shortcut", "requires at least one menu group")) {
             assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
         }
     }
