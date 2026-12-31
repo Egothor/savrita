@@ -185,6 +185,11 @@ final class Region {
     private Layout.Variant minimum;
     private List<Rect> separators = List.of();
     private List<Region> selected = List.of();
+    private int pinnedHeadings;
+    private int firstHeading;
+    private int nextHeading;
+    private boolean overflow;
+    private MenuBarLayout.Label caption;
     private List<Region> visible = List.of();
     private int shiftX;
     private int shiftY;
@@ -307,6 +312,10 @@ final class Region {
                 child.asciiLayout = asciiLayout;
                 child.measure(theme, palette);
             }
+        }
+        if (node.minimumCaptionLength > 0) {
+            minimum = new Layout.Variant(1, 1, Set.of());
+            return;
         }
         if (node.kind == Node.Kind.GRID || node.kind == Node.Kind.FLOW || node.kind == Node.Kind.DOCK) {
             minimum = Arrangement.measure(node, children.stream().filter(child -> child.shown).toList());
@@ -435,9 +444,14 @@ final class Region {
         }
         selected = choose(palette);
         if (selected.isEmpty()) {
+            overflow = false;
             return;
         }
         Rect body = inner.below(heading());
+        if (node.minimumCaptionLength > 0) {
+            arrangeHeadings(body, palette, order);
+            return;
+        }
         if (node.kind == Node.Kind.FLOW || node.kind == Node.Kind.GRID || node.kind == Node.Kind.DOCK) {
             List<Rect> allocations;
             if (node.kind == Node.Kind.FLOW) {
@@ -612,6 +626,89 @@ final class Region {
         int width = body.width() > 1 ? body.width() - 1 : body.width();
         logicalTrack = body.split(width)[1];
         return new Rect(body.x(), body.y(), width, extent);
+    }
+
+    private void arrangeHeadings(Rect body, Palette palette, List<Region> order) {
+        pinnedHeadings = 0;
+        Region leading = selected.getFirst();
+        if (((Controls.Menu) leading.node.view).system()) {
+            int width = Math.min(3, body.width() - (selected.size() > 1 ? 1 : 0));
+            // At one cell the arrow shares the system menu's keyboard anchor.
+            leading.arrange(body.split(Math.max(1, width))[0], palette, order);
+            body = body.split(width)[1];
+            pinnedHeadings = 1;
+        }
+        List<Controls.Menu.Caption> captions = selected.stream().skip(pinnedHeadings)
+                .map(child -> ((Controls.Menu) child.node.view).barCaption()).toList();
+        overflow = captions.size() > 1 && !MenuBarLayout.fits(captions, node.minimumCaptionLength,
+                body.width(), asciiLayout);
+        if (captions.isEmpty()) {
+            return;
+        }
+        if (!overflow || firstHeading >= captions.size()) {
+            firstHeading = 0;
+        }
+        List<MenuBarLayout.Label> page = MenuBarLayout.arrange(captions, node.minimumCaptionLength,
+                body.width(), firstHeading, asciiLayout);
+        // With only the arrow visible, retain a one-cell anchor for the current
+        // heading so keyboard activation and popup placement still work.
+        if (page.isEmpty()) {
+            page = List.of(new MenuBarLayout.Label("", -1, 1));
+        }
+        nextHeading = firstHeading + page.size();
+        int x = body.x();
+        for (int i = pinnedHeadings; i < selected.size(); i++) {
+            Region child = selected.get(i);
+            int position = i - pinnedHeadings - firstHeading;
+            if (position < 0 || position >= page.size()) {
+                child.arrange(HIDDEN, palette, order);
+                if (child.enabled()) {
+                    order.add(child);
+                }
+                continue;
+            }
+            child.caption = page.get(position);
+            int cells = child.caption.cells();
+            int left = child.caption.text().isEmpty() && overflow ? body.x() + body.width() - 1 : x;
+            child.arrange(new Rect(left, body.y(), cells, 1), palette, order);
+            x += cells + 1;
+        }
+    }
+
+    boolean pagedHeading() {
+        return parent != null && parent.overflow && parent.visible() && parent.selected.contains(this);
+    }
+
+    boolean revealHeading() {
+        if (parent == null || !parent.overflow || !shown) {
+            return false;
+        }
+        int position = parent.selected.indexOf(this) - parent.pinnedHeadings;
+        if (position < 0 || position >= parent.firstHeading && position < parent.nextHeading) {
+            return false;
+        }
+        parent.firstHeading = position;
+        return true;
+    }
+
+    boolean overflowAt(int x, int y) {
+        return overflow && hit(x, y) && x == content.x() + content.width() - 1 && y == content.y();
+    }
+
+    Region advanceHeadings(Palette palette) {
+        firstHeading = nextHeading + pinnedHeadings >= selected.size() ? 0 : nextHeading;
+        arrangeHeadings(inner, palette, new ArrayList<>());
+        for (int i = firstHeading; i < nextHeading; i++) {
+            Region heading = selected.get(i + pinnedHeadings);
+            if (heading.focusable()) {
+                return heading;
+            }
+        }
+        return null;
+    }
+
+    boolean hasOverflow() {
+        return overflow;
     }
 
     private static Rect clip(Rect logical, Rect window, int dx, int dy) {
@@ -1067,7 +1164,13 @@ final class Region {
             canvas.documentEnabled = enabled();
             canvas.clipped = clipped();
             try {
-                node.view.paint(canvas);
+                if (caption != null) {
+                    if (!caption.text().isEmpty()) {
+                        ((Controls.Menu) node.view).paintHeading(canvas, caption);
+                    }
+                } else {
+                    node.view.paint(canvas);
+                }
             } catch (RuntimeException | Error failure) {
                 java.util.logging.Logger.getLogger(Region.class.getName()).warning(() ->
                         "Widget paint failed in " + node.view.getClass().getName() + " at " + content);
@@ -1087,6 +1190,10 @@ final class Region {
         }
         for (Region child : visible) {
             child.paint(frame, theme, focus, defaultButton);
+        }
+        if (overflow) {
+            frame.text(content, content.width() - 1,
+                    frame.glyph(org.egothor.savrita.render.GlyphSet.Role.RIGHT), Surface.ink(current));
         }
         if (usable(track) && node.kind == Node.Kind.DIVIDER) {
             Surface.divider(frame, track, current, node.horizontal);

@@ -681,7 +681,7 @@ class ContextHelpTest {
     }
 
     @Test
-    void narrowWorkbenchKeepsCompleteHeadingsAndTheMainMenu() {
+    void narrowWorkbenchCompressesHeadingsAndKeepsTheMainMenu() {
         try (Resources data = new Resources("fixture");
              Root root = new Workbench(data, null, false).root()) {
             Screen.Profile profile = new Screen.Profile(40, 12, false, Palette.RGB);
@@ -689,7 +689,7 @@ class ContextHelpTest {
             Frame frame = new Frame(profile);
             root.paint(frame, new Rect(0, 0, 40, 12));
             assertTrue(frame.row(1).contains("Probe"));
-            assertFalse(frame.row(1).contains("Actio"));
+            assertTrue(frame.row(1).contains("Action Displa"), frame.row(1));
             assertTrue(frame.row(5).contains("Lvl"));
             root.handle(new Screen.Input(Screen.Key.ESCAPE));
             assertEquals("menu", root.focused());

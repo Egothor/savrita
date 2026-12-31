@@ -194,8 +194,11 @@ final class WidgetGallery {
                 sample("separator", "Separator", 1, Controls.separator()),
                 sample("statusbar", "Status bar", 1, Controls.statusBar(new StatusBar.Layout(
                         List.of(new StatusBar.Action(FunctionKey.F8, reset)), List.of()))),
-                sample("menu", "Menu", 1, Controls.menu("Actions", List.of(
-                        new Controls.Group("Counter", List.of(increment, reset)))))));
+                Node.group("menuSection", "Menu", Node.menuBar("galleryBar",
+                        Node.leaf("counterMenu", Controls.menu("Actions", List.of(
+                                new Controls.Group("Counter", List.of(increment, reset))))),
+                        Node.leaf("resetMenu", Controls.menu("Reset", List.of(
+                                new Controls.Group("Counter", List.of(reset))))))).size(3, 3, 0)));
         if (modern) {
             sections.add(extraSamples(slider));
         }

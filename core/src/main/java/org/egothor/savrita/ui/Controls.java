@@ -4833,6 +4833,24 @@ public final class Controls {
             return this;
         }
 
+        Caption barCaption() {
+            return new Caption(label, headingIndex < 0 ? 0 : Character.toLowerCase(label.charAt(headingIndex)),
+                    headingIndex);
+        }
+
+        boolean navigateHeading(Key key) {
+            return child == null && (key == Key.LEFT || key == Key.RIGHT
+                    && (!open || !submenus.containsKey(items.get(index).command.id())));
+        }
+
+        void paintHeading(Canvas canvas, MenuBarLayout.Label caption) {
+            Canvas line = canvas.focused() ? canvas.strip(0, 0, canvas.box().width(), "menuItem", "focus") : canvas;
+            line.text(0, caption.text());
+            if (caption.index() >= 0) {
+                emphasize(line, caption.text(), caption.index(), line.box().width(), !line.disabled());
+            }
+        }
+
         String label() {
             return label;
         }

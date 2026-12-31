@@ -237,20 +237,14 @@ final class Workbench {
         if (modern) {
             headings.add(Node.leaf("system", system).size(3, 3, 0));
         }
-        headings.add(Node.leaf("menu", menu).size(7, 7, 0));
+        headings.add(Node.leaf("menu", menu));
         headings.add(heading("browse", groups.get(0)));
         headings.add(heading("query", groups.get(1)));
         headings.add(heading("probeMenu", groups.get(2)));
         headings.add(heading("actionsMenu", groups.get(3)));
         headings.add(heading("display", groups.get(4)));
-        Node navigation = Node.columns("navigation", headings.toArray(Node[]::new))
-                .style("split", "menubar").size(1, 1, 0);
+        Node navigation = Node.menuBar("navigation", headings.toArray(Node[]::new));
         Set<String> required = Set.of("menu", "quit");
-        if (modern) {
-            // The main menu retains every command when there is no room for all headings.
-            navigation.variants(new Node.Variant(new Layout.Variant(54, 1, required), 0, 1, 2, 3, 4, 5, 6),
-                    new Node.Variant(new Layout.Variant(34, 1, required), 0, 1, 2, 3, 4));
-        }
         Node panes = Node.columns("panes",
                 Node.leaf("table", table).style("surface", "main").size(34, 34, 2),
                 Node.leaf("list", list).style("surface", "info").size(24, 24, 1),
@@ -418,8 +412,7 @@ final class Workbench {
             menu.shortcuts(Map.of("end", "End"));
         }
         headings.add(menu);
-        int cells = group.label().length() + 3;
-        return Node.leaf(id, menu.withShortcuts(shortcuts).belowHeading()).size(cells, cells, 0);
+        return Node.leaf(id, menu.withShortcuts(shortcuts).belowHeading());
     }
 
     @Action(id = "switch", label = "Switch", key = FunctionKey.F4,

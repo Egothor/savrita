@@ -105,6 +105,7 @@ public final class Node {
     }
 
     Overflow overflow = Overflow.SCROLL;
+    int minimumCaptionLength;
     int columns;
     int horizontalGap;
     int verticalGap;
@@ -210,6 +211,57 @@ public final class Node {
      */
     public static Node columns(String id, Node... children) {
         return split(id, true, children);
+    }
+
+    /**
+     * Arranges menu leaves in a single responsive row. Captions share the available
+     * cells and retain their marked letters. When the minimum captions cannot fit,
+     * a right-edge control advances through consecutive pages and wraps to the start.
+     * Click it or press Page Down on a closed heading. Left and Right navigate
+     * headings, with Right opening a selected submenu first.
+     *
+     * @param id unique nonblank theme identifier of at most 128 UTF-16 units
+     * @param headings one to 256 ordered menu leaves, optionally starting with a fixed system menu
+     * @return the bar with a minimum of three meaningful graphemes per caption
+     * @throws IllegalArgumentException for an invalid identifier, count or non-menu heading
+     * @throws NullPointerException for a null identifier, array or heading
+     */
+    public static Node menuBar(String id, Node... headings) {
+        Node bar = columns(id, headings);
+        for (Node heading : bar.children) {
+            checkHeading(heading, heading == bar.children.getFirst());
+        }
+        bar.minimumCaptionLength = 3;
+        return bar.style("split", "menubar").size(1, 1, 0);
+    }
+
+    static void checkHeading(Node heading, boolean first) {
+        if (!(heading.view instanceof Controls.Menu menu) || menu.system() && !first) {
+            throw new IllegalArgumentException("Expected menu leaves with the system menu first");
+        }
+    }
+
+    /**
+     * Sets the minimum number of meaningful graphemes retained when compressing
+     * each heading. Spaces, ellipses and mnemonic markers do not count. Shorter
+     * captions use their full length. A single heading may compress further when
+     * even one minimum caption and the overflow control exceed the row width.
+     *
+     * @param length minimum from 1 to 128
+     * @return this bar
+     * @throws IllegalArgumentException for a length outside the supported range
+     * @throws IllegalStateException on another node or after transfer
+     */
+    public Node minimumCaptionLength(int length) {
+        configurable();
+        if (minimumCaptionLength == 0) {
+            throw new IllegalStateException("Expected a menu bar");
+        }
+        if (length < 1 || length > 128) {
+            throw new IllegalArgumentException("Expected 1–128 graphemes");
+        }
+        minimumCaptionLength = length;
+        return this;
     }
 
     /**
@@ -629,7 +681,7 @@ public final class Node {
      */
     public Node variants(Variant... choices) {
         configurable();
-        if (view != null || kind != Kind.SPLIT || choices.length < 1 || choices.length > 4) {
+        if (view != null || minimumCaptionLength > 0 || kind != Kind.SPLIT || choices.length < 1 || choices.length > 4) {
             throw new IllegalArgumentException("Expected 1–4 split variants");
         }
         for (Variant choice : choices) {

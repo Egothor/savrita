@@ -601,7 +601,7 @@ class WorkbenchIT {
         try (Driver ui = new Driver(null)) {
             ui.resize(100, 25);
             ui.waitFor(6, "R0");
-            assertTrue(ui.row(1).startsWith(" Menu   Browse   Query   Probe   Action   Display"));
+            assertTrue(ui.row(1).startsWith("Menu Browse Query Probe Action Display"));
             assertTrue(ui.row(24).contains("-F10 Save selected"));
             ui.input(FunctionKey.F10.input());
             assertEquals(1, ui.root.windows());
@@ -1203,8 +1203,8 @@ class WorkbenchIT {
     void displayMenuOpensStableThemeSubmenuByMouseAndKeyboard() {
         try (Driver ui = new Driver(null)) {
             ui.resize(100, 25);
-            ui.input(new Screen.Input(CLICK, 44, 1));
-            String first = ui.row(2).substring(40, 63);
+            ui.input(new Screen.Input(CLICK, ui.row(1).indexOf("Display"), 1));
+            String first = ui.row(2);
             assertTrue(first.contains("Display: Theme"), first);
             assertTrue(ui.row(7).contains("-".repeat(32)), ui.row(7));
             ui.input(new Screen.Input(CLICK, 44, 7));
@@ -1225,7 +1225,7 @@ class WorkbenchIT {
             ui.input(new Screen.Input(RELEASE, light, 3));
             assertTrue(ui.row(0).contains("Light"));
             assertEquals("table", ui.root.focused());
-            ui.input(new Screen.Input(CLICK, 44, 1));
+            ui.input(new Screen.Input(CLICK, ui.row(1).indexOf("Display"), 1));
             assertTrue(ui.row(2).contains("Display: Theme"));
             ui.key(RIGHT);
             assertTrue(ui.row(3).contains("(*) Theme: Light"), ui.row(3));
@@ -1239,21 +1239,21 @@ class WorkbenchIT {
     void editorMenuTogglesAreIndependentAndRetained() {
         try (Driver ui = new Driver(null)) {
             ui.resize(100, 25);
-            ui.input(new Screen.Input(CLICK, 44, 1));
+            ui.input(new Screen.Input(CLICK, ui.row(1).indexOf("Display"), 1));
             ui.key(END);
             ui.key(UP);
             ui.key(ENTER);
             assertTrue(ui.row(19).contains("[ ] Editor: Word wrap"), ui.row(19));
             assertTrue(ui.row(20).contains("[x] Editor: Line numbers"), ui.row(20));
             ui.key(ENTER);
-            ui.input(new Screen.Input(CLICK, 44, 1));
+            ui.input(new Screen.Input(CLICK, ui.row(1).indexOf("Display"), 1));
             ui.key(END);
             ui.key(UP);
             ui.key(ENTER);
             assertTrue(ui.row(19).contains("[x] Editor: Word wrap"), ui.row(19));
             ui.key(DOWN);
             ui.key(ENTER);
-            ui.input(new Screen.Input(CLICK, 44, 1));
+            ui.input(new Screen.Input(CLICK, ui.row(1).indexOf("Display"), 1));
             ui.key(END);
             ui.key(UP);
             ui.key(ENTER);

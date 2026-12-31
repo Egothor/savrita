@@ -1443,7 +1443,7 @@ public final class Root implements Session.View {
     private boolean openHeading(Scope owner, char letter) {
         for (Region heading : owner.regions.values()) {
             if (heading.node.view instanceof Controls.Menu menu && menu.headingKeys().contains(letter)
-                    && heading.focusable() && (!prepared || heading.visible())) {
+                    && heading.focusable() && (!prepared || heading.visible() || heading.pagedHeading())) {
                 // Match a click on the ordinary base heading, including command scope.
                 Scope origin = scope();
                 if (owner != origin) {
@@ -1469,7 +1469,7 @@ public final class Root implements Session.View {
 
     private void focusMenu(Scope active, Region target) {
         if (active.focus != target) {
-            Region previous = active.focus;
+            Region previous = active.previous == null ? active.focus : active.previous;
             active.focus(target);
             active.previous = previous;
         }
@@ -3803,6 +3803,49 @@ public final class Root implements Session.View {
         }
     }
 
+    private boolean navigateBar(Scope active, Region target, Screen.Key key) {
+        Controls.Menu menu = (Controls.Menu) target.node.view;
+        Region bar = target.parent;
+        if (key == Screen.Key.PAGE_DOWN && !menu.opened() && bar.hasOverflow()) {
+            advanceBar(active, bar);
+            return true;
+        }
+        if (!menu.navigateHeading(key)) {
+            return false;
+        }
+        List<Region> headings = bar.children;
+        int direction = key == Screen.Key.LEFT ? -1 : 1;
+        int start = headings.indexOf(target);
+        for (int step = 1; step < headings.size(); step++) {
+            Region next = headings.get(Math.floorMod(start + direction * step, headings.size()));
+            if (next.focusable()) {
+                if (menu.opened()) {
+                    Scope origin = active.headingOrigin;
+                    focusMenu(active, next);
+                    active.headingOrigin = origin;
+                    ((Controls.Menu) next.node.view).open();
+                } else {
+                    active.focus(next);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void advanceBar(Scope active, Region bar) {
+        Region next = bar.advanceHeadings(active.palette);
+        if (active.focus != null && active.focus.parent == bar) {
+            for (int page = 1; next == null && page < bar.children.size(); page++) {
+                next = bar.advanceHeadings(active.palette);
+            }
+            if (next != null) {
+                active.focus(next);
+            }
+        }
+        active.changed();
+    }
+
     private boolean keyboard(Scope active, Screen.Input input) {
         Region target = active.focus;
         boolean defaultEnter = input.standard() && input.key() == Screen.Key.ENTER && active.defaultButton != null;
@@ -3818,6 +3861,10 @@ public final class Root implements Session.View {
         if (target != null && target.focusable()) {
             if (input.standard() && input.key() == Screen.Key.ENTER && target.node.view instanceof Button && prepared
                     && active.mask != null && !active.mask.intersects(target.content)) {
+                return false;
+            }
+            if (input.standard() && target.parent != null && target.parent.node.minimumCaptionLength > 0
+                    && navigateBar(active, target, input.key())) {
                 return false;
             }
             if (target.node.view != null && (defaultEnter
@@ -4194,6 +4241,9 @@ public final class Root implements Session.View {
                 }
             } else if (input.key() == Screen.Key.CLICK) {
                 active.cancelPopup();
+                if (clickOverflow(active, x, y)) {
+                    return;
+                }
                 for (Region leaf : active.leaves) {
                     if (leaf.hit(x, y) && leaf.node.view instanceof Controls.Menu && leaf.focusable()) {
                         openMenu(leaf.node.id);
@@ -4219,9 +4269,21 @@ public final class Root implements Session.View {
         if (layer != null) {
             activate(layer);
             if (input.key() != Screen.Key.CLICK || !framePress(layer, x, y, previous)) {
-                pointer(layer, input);
+                if (input.key() != Screen.Key.CLICK || !clickOverflow(layer, x, y)) {
+                    pointer(layer, input);
+                }
             }
         }
+    }
+
+    private boolean clickOverflow(Scope active, int x, int y) {
+        for (Region bar : active.regions.values()) {
+            if (bar.enabled() && bar.overflowAt(x, y)) {
+                advanceBar(active, bar);
+                return true;
+            }
+        }
+        return false;
     }
 
     private Region systemMenuAt(Scope active, int x, int y) {
@@ -4817,6 +4879,9 @@ public final class Root implements Session.View {
         }
 
         void replace(Region branch, Node replacement) {
+            if (replacement != null && branch.parent != null && branch.parent.node.minimumCaptionLength > 0) {
+                Node.checkHeading(replacement, branch == branch.parent.children.getFirst());
+            }
             Scope.Candidate candidate = new Candidate(branch);
             int depth = 1;
             for (Region ancestor = branch.parent; ancestor != null; ancestor = ancestor.parent) {
@@ -4928,6 +4993,7 @@ public final class Root implements Session.View {
                 if (target != null) {
                     scrollTarget = null;
                     layoutChanged |= target.select();
+                    layoutChanged |= target.revealHeading();
                     suspended = null;
                     reveal = true;
                 }
@@ -5119,6 +5185,20 @@ public final class Root implements Session.View {
                 } else {
                     y++;
                 }
+            } else if (focus != null && focus.parent != null && focus.parent.node.minimumCaptionLength > 0
+                    && view == focus.node.view) {
+                int below = viewport.y() + viewport.height() - anchor.y() - 1;
+                int above = anchor.y() - viewport.y();
+                if (below == 0 && above == 0) {
+                    cancelPopup();
+                    return;
+                }
+                if (below < rows && above > below) {
+                    rows = Math.min(rows, above);
+                    y = anchor.y() - rows;
+                } else {
+                    y++;
+                }
             } else if (view instanceof Controls.Choice || view instanceof Controls.Menu menu && menu.below()) {
                 y++;
                 if (view instanceof Controls.Choice && y + rows > viewport.y() + viewport.height()) {
@@ -5198,6 +5278,10 @@ public final class Root implements Session.View {
                 tree.measure(theme, palette);
                 candidates = new ArrayList<>();
                 tree.arrange(box, palette, candidates);
+                if (focus != null && focus.revealHeading()) {
+                    candidates.clear();
+                    tree.arrange(box, palette, candidates);
+                }
                 eligibilityChanged = true;
                 layoutChanged = false;
                 projectionChanged = true;

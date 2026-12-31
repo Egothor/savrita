@@ -47,6 +47,26 @@ From an editor, press Alt+F to open File, E to open Export and C to run CSV. Low
 
 The menu reads one marked letter at a time. A single plain letter works only while its menu is open. An Alt letter also works at that level. Bracketed paste and function keys cannot select items by letter. Duplicate letters in the same level fail when you construct the menu. A child can reuse a parent's letter. At the main level a marked item takes priority over a matching group heading. A heading letter alone moves the highlight to that group's first item.
 
+## Responsive menu bar
+
+Use `Node.menuBar` for an ordered row of ordinary menu leaves. The bar measures the captions in terminal cells. It shows the full text when it fits, then shares the remaining cells across the headings. A shortened caption keeps its marked letter, even when the letter occurs near the end.
+
+```java
+Controls.Menu recording = Controls.menu("~Recording", List.of(
+        new Controls.Group("Recording", List.of(
+                new Command("start", "Start", () -> true, () -> {})))));
+Node bar = Node.menuBar("navigation", heading, Node.leaf("recording", recording))
+        .minimumCaptionLength(2);
+```
+
+The default minimum is three meaningful graphemes. Choose 1–128 before attaching the tree. Spaces, ellipses and mnemonic markers do not count. A short caption such as Go needs only two letters. The bar can shorten a single heading further when the terminal is exceptionally narrow.
+
+When the minimum captions exceed the available width, the last cell shows a right arrow (`>` in ASCII). Click the arrow or press Page Down on a focused, closed heading to advance to the next group. The last group wraps to the first. Widening the terminal restores the complete row as soon as all minimum captions fit.
+
+Tab reaches each heading in traversal order. Left and Right move between headings and reveal them as needed. With a dropdown open, Right opens the selected submenu first. Left inside a submenu returns to its parent. Escape closes the dropdown and returns to the previous focus. Alt+R opens Recording even when it is on another page. The usual modal and active menu rules apply.
+
+To keep the system menu at the left, pass it as the first leaf. It reserves three cells and stays in place as the other headings rotate. The Workbench uses this arrangement. The widget gallery shows a two-heading bar under Menu.
+
 ## Main heading shortcuts
 
 ![Modern Dark Workbench at 100 × 28 cells with Browse open and Table highlighted](../assets/presentation/gb1-browse.webp)
@@ -66,7 +86,7 @@ The marker occupies no cell. The highlighted letter uses the shortcut key style 
 
 Use `~~` for a literal tilde in a marked caption. A trailing marker, multiple markers, a marked combining sequence or a conflicting explicit letter raises `IllegalArgumentException`. Application titles are literal. In command captions, use `~~` for a literal tilde. The `label()` accessor preserves the original markup and `displayLabel()` returns the visible caption.
 
-A hidden or disabled heading is ineligible. With a modeless window active, a main shortcut activates the base for the menu command. Escape restores the original window if still live. An open popup, window operation or modal retains priority.
+A heading explicitly hidden by the application or disabled is ineligible. An off-page heading remains eligible. With a modeless window active, a main shortcut activates the base for the menu command. Escape restores the original window if still live. An open popup, window operation or modal retains priority.
 
 The [Counter starter](../getting-started.md#declare-the-desktop) supplies the shared setup. The direct example uses the same translated caption and command ID. Put the annotation on the Counter class.
 
@@ -294,7 +314,7 @@ Opening a child sends its own `OPENED`. Closing the tree sends `CLOSED` from the
 
 ## Navigate and invoke
 
-Enter opens the focused heading. Up and Down cycle past separators. Home and End jump to endpoints. Page Up and Page Down move by a viewport. Enter runs an enabled action. Right or Enter opens a submenu. Left or Escape dismisses the current level. Tab and Shift+Tab dismiss and traverse.
+Enter opens the focused heading. Up and Down cycle past separators. Home and End jump to endpoints. Page Up and Page Down move by a viewport. Enter runs an enabled action. Right or Enter opens a submenu. Left or Escape dismisses the current level in a standalone menu. On a responsive bar, Left at the top level switches headings. Tab and Shift+Tab dismiss and traverse.
 
 Pressing the mouse button on a row highlights it immediately. Releasing over the same enabled item runs it or opens its submenu. Releasing elsewhere cancels activation and retains the highlight. The frame and separators have no action. The wheel moves the highlight and dismisses any open child menu.
 
