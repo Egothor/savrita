@@ -150,6 +150,62 @@ class KeyDecoderTest {
     }
 
     @Test
+    void resolvesEscapeOnceAndPreservesTheNextPrefix() {
+        long delay = 150_000_000L;
+        assertNull(decoder.accept('\033', 0));
+        assertNull(decoder.expire(delay - 1));
+        assertEquals(new Input(ESCAPE), decoder.expire(delay));
+        assertNull(decoder.expire(delay));
+        assertNull(decoder.accept('\033', delay));
+        assertEquals(new Input(ESCAPE), decoder.accept('\033', delay + 1));
+        assertEquals(new Input(ESCAPE), decoder.expire(2 * delay + 1));
+        assertNull(feed("\033"));
+        assertEquals(new Input(ESCAPE), feed("\033"));
+        assertEquals(new Input(FUNCTION, "h"), feed("OP"));
+        assertEquals(new Input(TEXT, "z"), feed("z"));
+    }
+
+    @Test
+    void renewsTheConfiguredDeadlineForFragmentedKeys() {
+        decoder = new KeyDecoder(false, 10);
+        assertNull(decoder.accept('\033', 0));
+        assertEquals(10_000_000L, decoder.remaining(0));
+        assertNull(decoder.accept('[', 9_000_000L));
+        assertNull(decoder.expire(10_000_000L));
+        assertEquals(new Input(UP), decoder.accept('A', 18_000_000L));
+        assertEquals(Long.MAX_VALUE, decoder.remaining(18_000_000L));
+    }
+
+    @Test
+    void expiresIncompleteSequencesWithoutDispatchingTheirContents() {
+        for (String prefix : new String[]{"\033[1;", "\033O", "\033]52;c;", "\033[200~private"}) {
+            decoder.confidential(true);
+            assertNull(feed(prefix));
+            assertNull(decoder.expire(System.nanoTime() + 6_000_000_000L));
+            assertNull(decoder.takeSecret());
+            assertEquals(new Input(ESCAPE), feed("\007"));
+            assertEquals(Long.MAX_VALUE, decoder.remaining(System.nanoTime()));
+        }
+        assertNull(feed("\033[\007A"));
+        assertNull(feed("\033O\007P"));
+        assertNull(feed("\033[" + "1".repeat(32) + "Z"));
+    }
+
+    @Test
+    void latePayloadCannotBecomeACommand() {
+        for (String prefix : new String[]{"\033[200~private", "\033]52;c;"}) {
+            assertNull(feed(prefix));
+            long now = System.nanoTime() + 6_000_000_000L;
+            assertNull(decoder.expire(now));
+            String suffix = "late\021\033q" + (prefix.endsWith(";") ? "\033\\" : "\033[201~");
+            for (char unit : suffix.toCharArray()) {
+                assertNull(decoder.accept(unit, now));
+            }
+            assertEquals(new Input(ENTER), decoder.accept('\r', now));
+        }
+    }
+
+    @Test
     void fragmentedKeysAndData() {
         assertNull(feed("\033["));
         assertEquals(new Input(PREVIOUS), feed("Z"));
@@ -192,7 +248,7 @@ class KeyDecoderTest {
         assertNull(feed("\033[99;6u"));
         assertNull(feed("\033[27;6;99~"));
         assertEquals(new Input(MNEMONIC, "c"), feed("\033c"));
-        assertEquals(new Input(MNEMONIC, "c"), feed("\033[20~"));
+        assertEquals(new Input(FUNCTION, "c"), feed("\033[20~"));
         assertEquals(new Input(MNEMONIC, "y"), feed("\033y"));
         assertEquals(new Input(COPY), feed("\003"));
         assertEquals(new Input(PASTE), feed("\026"));
@@ -203,18 +259,21 @@ class KeyDecoderTest {
 
     @Test
     void acceptsAltEncodingsAndFunctionKeyFallbacksWithoutConsumingText() {
-        for (String sequence : new String[]{"\033h", "\033OP", "\033[11~", "\033[1;1P"}) {
-            assertEquals(new Input(MNEMONIC, "h"), feed(sequence));
+        for (String sequence : new String[]{"\033OP", "\033[11~", "\033[1;1P"}) {
+            assertEquals(new Input(FUNCTION, "h"), feed(sequence));
         }
-        for (String sequence : new String[]{"\033s", "\033S", "\033[115;3u", "\033[27;3;115~", "\033OQ", "\033[12~"}) {
+        assertEquals(new Input(MNEMONIC, "h"), feed("\033h"));
+        for (String sequence : new String[]{"\033s", "\033S", "\033[115;3u", "\033[27;3;115~"}) {
             assertEquals(new Input(MNEMONIC, "s"), feed(sequence));
         }
-        assertEquals(new Input(MNEMONIC, "i"), feed("\033OR"));
-        assertEquals(new Input(MNEMONIC, "w"), feed("\033OS"));
-        assertEquals(new Input(MNEMONIC, "a"), feed("\033[19~"));
-        assertEquals(new Input(MNEMONIC, "w"), feed("\033[14~"));
-        assertEquals(new Input(MNEMONIC, "c"), feed("\033[20~"));
-        assertEquals(new Input(MNEMONIC, "d"), feed("\033[21~"));
+        assertEquals(new Input(FUNCTION, "s"), feed("\033OQ"));
+        assertEquals(new Input(FUNCTION, "s"), feed("\033[12~"));
+        assertEquals(new Input(FUNCTION, "i"), feed("\033OR"));
+        assertEquals(new Input(FUNCTION, "w"), feed("\033OS"));
+        assertEquals(new Input(FUNCTION, "a"), feed("\033[19~"));
+        assertEquals(new Input(FUNCTION, "w"), feed("\033[14~"));
+        assertEquals(new Input(FUNCTION, "c"), feed("\033[20~"));
+        assertEquals(new Input(FUNCTION, "d"), feed("\033[21~"));
         assertNull(feed("\033[115;5u"));
         assertNull(feed("\033[27;3;999~"));
         assertEquals(new Input(TEXT, "s"), feed("s"));

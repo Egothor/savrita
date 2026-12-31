@@ -79,7 +79,7 @@ See [keyboard and mouse input](keyboard.md) for the physical key mappings, paste
 | Alt+letter | Dispatch a mnemonic. A function key creates the corresponding mnemonic event. |
 | Primary press, drag, release and wheel | Interact with controls in a mouse-capable profile. |
 
-A literal escape byte begins a terminal sequence. Use Ctrl+G for a standalone dismissal. Bracketed paste produces a text event. ISO control characters become question marks. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT`. The control's own length and line-break rules still apply.
+Standalone Escape resolves after the [keyboard timeout](keyboard.md#escape-and-paste). Ctrl+G dismisses immediately. Bracketed paste produces a text event. ISO control characters become question marks. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT`. The control's own length and line-break rules still apply.
 
 | Key | Mnemonic | Key | Mnemonic | Key | Mnemonic |
 | --- | --- | --- | --- | --- | --- |

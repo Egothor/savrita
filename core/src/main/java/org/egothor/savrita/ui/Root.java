@@ -115,6 +115,7 @@ public final class Root implements Session.View {
     private int builds;
     private char operation;
     private Region captured;
+    private Rect heldGeometry;
     private int thumbGrab = -1;
     private Rect grabTrack;
     private boolean deferredPress;
@@ -861,7 +862,7 @@ public final class Root implements Session.View {
     public void bind(Screen.Key key, Command command) {
         live();
         Objects.requireNonNull(command);
-        if (key == Screen.Key.MNEMONIC || key == Screen.Key.CLICK || key == Screen.Key.DRAG
+        if (key == Screen.Key.FUNCTION || key == Screen.Key.MNEMONIC || key == Screen.Key.CLICK || key == Screen.Key.DRAG
                 || key == Screen.Key.RELEASE || key == Screen.Key.WHEEL_UP
                 || key == Screen.Key.WHEEL_DOWN || key == Screen.Key.TEXT || key == Screen.Key.PASTE_LIMIT || key == Screen.Key.RESIZE
                 || key == Screen.Key.QUIT || key == Screen.Key.COPY || key == Screen.Key.PASTE
@@ -881,12 +882,16 @@ public final class Root implements Session.View {
      */
     public void mnemonic(char letter, Command command) {
         live();
-        if (letter < 'a' || letter > 'z' || "mrx".indexOf(letter) >= 0
+        if (letter < 'a' || letter > 'z' || "mrx".indexOf(letter) >= 0 || linked(letter)
                 || base.views.keySet().stream().anyMatch(view -> view instanceof Controls.Menu menu
                         && menu.headingKeys().contains(letter))
                 || mnemonics.putIfAbsent(letter, Objects.requireNonNull(command)) != null) {
             throw new IllegalArgumentException("Expected a unique lowercase ASCII mnemonic");
         }
+    }
+
+    private boolean linked(char letter) {
+        return layers.stream().anyMatch(layer -> layer.hasLink(letter));
     }
 
     void checkBindings(Controls.Menu menu, StatusBar status) {
@@ -908,12 +913,12 @@ public final class Root implements Session.View {
         Map<FunctionKey, Command> oldKeys = previous.assignments();
         Map<FunctionKey, Command> newKeys = replacement.assignments();
         for (FunctionKey key : newKeys.keySet()) {
-            if (mnemonics.containsKey(key.mnemonic()) && !oldKeys.containsKey(key)) {
+            if (linked(key.mnemonic()) || mnemonics.containsKey(key.mnemonic()) && !oldKeys.containsKey(key)) {
                 throw new IllegalArgumentException("Already bound: " + key);
             }
         }
         for (char letter : headings.keySet()) {
-            if (mnemonics.containsKey(letter) || base.views.keySet().stream().anyMatch(
+            if (linked(letter) || mnemonics.containsKey(letter) || base.views.keySet().stream().anyMatch(
                     view -> view != menu && view instanceof Controls.Menu other
                             && other.headingKeys().contains(letter))) {
                 throw new IllegalArgumentException("Already bound: Alt+" + letter);
@@ -2066,6 +2071,13 @@ public final class Root implements Session.View {
          */
         void commands(ActionSet commands) {
             check();
+            for (View view : layer.views.keySet()) {
+                Controls.Menu.Caption caption = Controls.mnemonicOf(view);
+                if (caption != null && commands.shortcuts().assignments().keySet().stream()
+                        .anyMatch(key -> key.mnemonic() == caption.key())) {
+                    throw new IllegalArgumentException("Unavailable label mnemonic: " + caption.key());
+                }
+            }
             layer.commands = commands;
         }
 
@@ -3022,6 +3034,15 @@ public final class Root implements Session.View {
         if (!prepared) {
             return;
         }
+        Controls.NumberField number = heldSpinner();
+        if (number != null) {
+            Cause prior = delivery.begin(Cause.POINTER);
+            try {
+                number.pulse(now);
+            } finally {
+                finish(prior);
+            }
+        }
         for (Scope layer : layers) {
             for (Region leaf : layer.animations) {
                 if (animates(layer, leaf)) {
@@ -3034,8 +3055,24 @@ public final class Root implements Session.View {
         }
     }
 
+    private Controls.NumberField heldSpinner() {
+        if (!deferredPress || !(captured.node.view instanceof Controls.NumberField number) || !number.holding()) {
+            return null;
+        }
+        Scope active = scope();
+        if (active.layoutChanged || active.projectionChanged || active.focus != captured
+                || active.popupView() != null || !active.leaves.contains(captured)
+                || !captured.focusable() || !captured.content.equals(heldGeometry) || active.mask == null
+                || !active.mask.intersects(new Rect(heldGeometry.x() + number.heldColumn(), heldGeometry.y(), 1, 1))) {
+            cancelCapture();
+            return null;
+        }
+        return number;
+    }
+
     long nextWaitNanos(long now) {
-        long wait = Long.MAX_VALUE;
+        Controls.NumberField number = heldSpinner();
+        long wait = number == null ? Long.MAX_VALUE : number.nextWaitNanos(now);
         for (Scope layer : layers) {
             for (Region leaf : layer.animations) {
                 if (animates(layer, leaf)) {
@@ -3523,6 +3560,17 @@ public final class Root implements Session.View {
     private void process(Screen.Input input) {
         live();
         Scope active = scope();
+        boolean function = input.key() == Screen.Key.FUNCTION;
+        if (function) {
+            input = new Screen.Input(Screen.Key.MNEMONIC, input.text());
+        }
+        if (input.key() == Screen.Key.ESCAPE && (captured != null || dragOrigin != null)) {
+            cancelCapture();
+            dragOrigin = null;
+            titlePress = null;
+            dirty = true;
+            return;
+        }
         if (input.key() == Screen.Key.HOST_COPY || input.key() == Screen.Key.HOST_COPY_ALT) {
             if (hostClipboard != null && hostClipboard.matches(input.key()) && (!prepared || fits(viewport))) {
                 invoke(hostClipboard.command(), Observation.Surface.SHORTCUT);
@@ -3583,7 +3631,7 @@ public final class Root implements Session.View {
             }
         } else {
             if (!manage(input)) {
-                keyboard(active, input);
+                keyboard(active, input, function);
             }
         }
         Scope origin = active.headingOrigin;
@@ -3609,6 +3657,7 @@ public final class Root implements Session.View {
         thumbGrab = -1;
         grabTrack = null;
         deferredPress = false;
+        heldGeometry = null;
         if (pending != null) {
             dirty = true;
             pending.node.view.cancelPress();
@@ -3624,6 +3673,7 @@ public final class Root implements Session.View {
             target.gesture(ScrollBar.Kind.DRAG_FINISHED);
         }
         boolean deferred = deferredPress;
+        heldGeometry = null;
         captured = null;
         thumbGrab = -1;
         grabTrack = null;
@@ -3658,7 +3708,7 @@ public final class Root implements Session.View {
         }
     }
 
-    private void keyboard(Scope active, Screen.Input input) {
+    private void keyboard(Scope active, Screen.Input input, boolean function) {
         if (input.key() == Screen.Key.COPY || input.key() == Screen.Key.PASTE) {
             if (!active.modal && active.popupView() == null) {
                 invoke(input.key() == Screen.Key.COPY ? clipboard().copy() : clipboard().paste(),
@@ -3669,6 +3719,10 @@ public final class Root implements Session.View {
         Region target = active.focus;
         boolean defaultEnter = input.key() == Screen.Key.ENTER && active.defaultButton != null;
         if (target != null && target.focusable()) {
+            if (input.key() == Screen.Key.ENTER && target.node.view instanceof Button && prepared
+                    && active.mask != null && !active.mask.intersects(target.content)) {
+                return;
+            }
             if (active == base && layers.size() > 1 && active.mask != null && !active.mask.intersects(target.content)
                     && active.popupView() == null && input.key() != Screen.Key.ESCAPE
                     && input.key() != Screen.Key.MNEMONIC && input.key() != Screen.Key.NEXT
@@ -3710,15 +3764,15 @@ public final class Root implements Session.View {
             }
         }
         if (defaultEnter) {
-            if (target != null && target.node.view instanceof Button button
-                    && button.command() == active.defaultButton && target.enabled() && target.visible()) {
-                button.handle(input);
-                return;
-            }
             for (Region leaf : active.leaves) {
                 if (leaf.node.view instanceof Button button && button.command() == active.defaultButton
-                        && leaf.enabled() && leaf.visible()) {
+                        && leaf.enabled() && leaf.visible() && active.mask != null && active.mask.intersects(leaf.content)) {
                     button.handle(input);
+                    return;
+                }
+            }
+            for (Region region : active.regions.values()) {
+                if (region.node.view instanceof Button button && button.command() == active.defaultButton) {
                     return;
                 }
             }
@@ -3729,16 +3783,17 @@ public final class Root implements Session.View {
             case NEXT -> active.move(1);
             case PREVIOUS -> active.move(-1);
             default -> {
-                if (active.modal || active != base) {
-                    if (input.key() == Screen.Key.ESCAPE) {
-                        active.handle.requestDismissal();
-                    }
-                } else {
-                    Command binding = input.key() == Screen.Key.MNEMONIC
-                            ? mnemonics.get(input.text().charAt(0)) : bindings.get(input.key());
-                    if (binding != null) {
-                        invoke(binding, Observation.Surface.SHORTCUT);
-                    }
+                if (input.key() == Screen.Key.ESCAPE && active != base
+                        && (active.modal || active.handle.dismissal != null)) {
+                    active.handle.requestDismissal();
+                    return;
+                }
+                Command binding = active.modal ? null : input.key() == Screen.Key.MNEMONIC
+                        ? mnemonics.get(input.text().charAt(0)) : bindings.get(input.key());
+                if (binding != null && (active == base || input.key() == Screen.Key.ESCAPE)) {
+                    invoke(binding, Observation.Surface.SHORTCUT);
+                } else if (!function && input.key() == Screen.Key.MNEMONIC) {
+                    active.link(input.text().charAt(0));
                 }
             }
         }
@@ -3757,6 +3812,9 @@ public final class Root implements Session.View {
         if (x >= 0 && y >= 0 && x < 65536 && y < 65536) {
             handle(new Screen.Input(Screen.Key.CLICK, x, y));
             // The one-shot helper historically starts thumb tracking for a subsequent drag.
+            if (!deferredPress && captured != null && captured.node.view instanceof Controls.Choice) {
+                cancelCapture();
+            }
             if (deferredPress && !(captured.node.view instanceof ScrollBar)
                     && !(captured.node.view instanceof Virtual)) {
                 handle(new Screen.Input(Screen.Key.RELEASE, x, y));
@@ -3792,11 +3850,19 @@ public final class Root implements Session.View {
             adjustGeometry(active, initial, dx, dy, operation == 'r');
             return true;
         }
-        if (input.key() != Screen.Key.MNEMONIC) {
+        if (input.key() == Screen.Key.ESCAPE && active.focus != null && active.focus.focusable()
+                && active.focus.node.view instanceof Controls.Choice choice && choice.opened()) {
+            choice.handle(input);
+            return true;
+        }
+        if (input.key() != Screen.Key.MNEMONIC && input.key() != Screen.Key.ESCAPE) {
             return false;
         }
         if (active != base && active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
             return true;
+        }
+        if (input.key() == Screen.Key.ESCAPE) {
+            return false;
         }
         char key = input.text().charAt(0);
         Region status = activeStatus(active);
@@ -4139,6 +4205,10 @@ public final class Root implements Session.View {
                 return;
             }
             if (click) {
+                if (leaf.node.view instanceof Controls.LinkedLabel) {
+                    active.link(leaf);
+                    return;
+                }
                 if (leaf.focusable()) {
                     if (leaf.node.view instanceof Controls.Menu menu && !menu.opened()) {
                         openMenu(leaf.node.id);
@@ -4147,12 +4217,20 @@ public final class Root implements Session.View {
                         active.focus(leaf);
                     }
                 }
+                ControlEvents events = ControlEvents.of(leaf.node.view);
+                if (events != null && events.captionHit(y - leaf.content.y(), x - leaf.content.x())) {
+                    return;
+                }
                 if (leaf.focusable()) {
                     captured = leaf;
                 }
                 boolean deferred = leaf.node.view.press(y - leaf.content.y(), x - leaf.content.x());
                 if (captured == leaf) {
                     deferredPress = deferred;
+                    heldGeometry = deferred ? leaf.content : null;
+                    if (!deferred && leaf.node.view instanceof Controls.NumberField) {
+                        captured = null;
+                    }
                 }
             } else if (leaf.node.view instanceof Controls.Choice choice && choice.combo()
                     && leaf.focusable()) {
@@ -4415,6 +4493,11 @@ public final class Root implements Session.View {
             return regions.size() + contexts.size();
         }
 
+        private boolean externalHeading(char letter) {
+            return base != null && Scope.this != base && base.views.keySet().stream()
+                    .anyMatch(view -> view instanceof Controls.Menu menu && menu.headingKeys().contains(letter));
+        }
+
         private final class Candidate {
             private final Map<String, Region> nodes = new HashMap<>();
             private final Map<View, Region> views = new IdentityHashMap<>();
@@ -4429,6 +4512,10 @@ public final class Root implements Session.View {
                     for (Region region : regions.values()) {
                         if (region.node.view instanceof Controls.Menu menu && !inside(region, replaced)) {
                             headings.addAll(menu.headingKeys());
+                        }
+                        Controls.Menu.Caption caption = Controls.mnemonicOf(region.node.view);
+                        if (caption != null && caption.key() != 0 && !inside(region, replaced)) {
+                            headings.add(caption.key());
                         }
                         if (inside(region, replaced)) {
                             existing -= contexts.containsKey(region) ? 2 : 1;
@@ -4449,9 +4536,17 @@ public final class Root implements Session.View {
                         || owned(node.view))) {
                     throw new IllegalArgumentException("View already owned: " + node.id);
                 }
+                Controls.Menu.Caption caption = Controls.mnemonicOf(node.view);
+                if (caption != null && caption.key() != 0 && (!headings.add(caption.key())
+                        || externalHeading(caption.key()) || mnemonics.containsKey(caption.key()) || commands != null
+                        && commands.shortcuts().assignments().keySet().stream()
+                        .anyMatch(key -> key.mnemonic() == caption.key()))) {
+                    throw new IllegalArgumentException("Unavailable label mnemonic: " + caption.key());
+                }
                 if (node.view instanceof Controls.Menu menu) {
                     for (char letter : menu.headingKeys()) {
                         if (base != null && Scope.this != base || mnemonics.containsKey(letter)
+                                || layers.stream().anyMatch(layer -> layer != Scope.this && layer.hasLink(letter))
                                 || !headings.add(letter)) {
                             throw new IllegalArgumentException("Unavailable main heading mnemonic: " + letter);
                         }
@@ -4461,6 +4556,40 @@ public final class Root implements Session.View {
                     region.children.add(register(child, region, depth + 1));
                 }
                 return region;
+            }
+        }
+
+        private boolean hasLink(char letter) {
+            for (View view : views.keySet()) {
+                Controls.Menu.Caption caption = Controls.mnemonicOf(view);
+                if (caption != null && caption.key() == letter) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void link(char letter) {
+            for (Region source : regions.values()) {
+                Controls.Menu.Caption caption = Controls.mnemonicOf(source.node.view);
+                if (caption != null && caption.key() == letter) {
+                    link(source);
+                    return;
+                }
+            }
+        }
+
+        private void link(Region source) {
+            Region target = source;
+            if (source.node.view instanceof Controls.LinkedLabel label) {
+                target = regions.get(label.targetId);
+                if (target == null || target.identity != label.target) {
+                    return;
+                }
+            }
+            if (source.enabled() && target.focusable() && (!prepared || mask != null
+                    && mask.intersects(source.content) && mask.intersects(target.content))) {
+                focus(target);
             }
         }
 
@@ -4492,6 +4621,10 @@ public final class Root implements Session.View {
             }
             for (View view : additions.keySet()) {
                 Region leaf = additions.get(view);
+                if (view instanceof Controls.LinkedLabel label) {
+                    Region target = regions.get(label.targetId);
+                    label.target = target == null ? null : target.identity;
+                }
                 DisplayEvents<?> display = DisplayEvents.of(view);
                 if (display != null) {
                     display.bind(delivery, leaf.identity);

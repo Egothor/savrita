@@ -58,6 +58,13 @@ public @interface Label {
     String value() default "";
 
     /**
+     * Enables tilde markup on a generated record form control after translation.
+     *
+     * @return true to interpret one mnemonic marker and doubled literal tildes
+     */
+    boolean mnemonic() default false;
+
+    /**
      * Overrides the tab caption without changing the page identity.
      *
      * @return the translation key for the page or tab caption, or an empty string to use the declared

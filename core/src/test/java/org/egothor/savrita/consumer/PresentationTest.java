@@ -42,6 +42,7 @@ import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.GlyphSet.Role;
+import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
@@ -78,7 +79,7 @@ class PresentationTest {
 
     @Test
     void modernAndLegacySwitchWithoutReallocatingOrLosingFocus() {
-        var updates = new AtomicInteger();
+        AtomicInteger updates = new AtomicInteger();
         View counter = new View() {
             @Override public void update(Rect box) {
                 updates.incrementAndGet();
@@ -87,7 +88,7 @@ class PresentationTest {
                 canvas.text(0, canvas.glyph(Role.SYSTEM_MENU));
             }
         };
-        var check = new CheckBox("Ready", true);
+        CheckBox check = new CheckBox("Ready", true);
         Node tree = Node.rows("tree", Node.leaf("check", check).size(1, 1, 0), Node.leaf("counter", counter));
         try (Root root = new Root(tree, "check", 1, 1, Theme.modernDark())) {
             Frame before = paint(root, false, Palette.RGB);
@@ -119,19 +120,19 @@ class PresentationTest {
         try (Root root = new Root(Node.leaf("field", input), "field", 1, 1, Theme.modernLight())) {
             root.glyphs(GlyphSet.MODERN);
             Frame unicode = paint(root, false, Palette.RGB);
-            assertTrue(unicode.row(0).startsWith("›中·: 中·e\u0301X "));
-            assertTrue(unicode.ink(9, 0).reverse());
-            root.click(6, 0);
-            Frame wide = paint(root, false, Palette.RGB);
-            assertTrue(wide.ink(5, 0).reverse());
-            assertEquals(wide.ink(5, 0), wide.ink(6, 0));
+            assertTrue(unicode.row(0).startsWith("›中·:  中·e\u0301X "));
+            assertTrue(unicode.ink(10, 0).reverse());
             root.click(7, 0);
+            Frame wide = paint(root, false, Palette.RGB);
+            assertTrue(wide.ink(6, 0).reverse());
+            assertEquals(wide.ink(6, 0), wide.ink(7, 0));
+            root.click(8, 0);
             root.handle(new Screen.Input(Screen.Key.TEXT, "A"));
             assertEquals("中Ae\u0301X", input.value());
             Frame ascii = paint(root, true, Palette.MONO);
-            assertTrue(ascii.row(0).startsWith(">?: ?A?X"));
-            assertNotEquals(ascii.ink(5, 0).reverse(), ascii.ink(6, 0).reverse());
-            root.click(5, 0);
+            assertTrue(ascii.row(0).startsWith(">?:  ?A?X"));
+            assertNotEquals(ascii.ink(6, 0).reverse(), ascii.ink(7, 0).reverse());
+            root.click(6, 0);
             root.handle(new Screen.Input(Screen.Key.TEXT, "B"));
             assertEquals("中BAe\u0301X", input.value());
         }
@@ -139,12 +140,12 @@ class PresentationTest {
 
     @Test
     void narrowAsciiSelectorAndShortcutUseTheDisplayedWidth() {
-        var selector = new Select("中", List.of("A", "B"));
-        var calls = new AtomicInteger();
-        var action = new Command("save", "中", () -> true, calls::incrementAndGet);
-        var status = Controls.statusBar(Map.of(action, "F2"));
+        Select selector = new Select("中", List.of("A", "B"));
+        AtomicInteger calls = new AtomicInteger();
+        Command action = new Command("save", "中", () -> true, calls::incrementAndGet);
+        View status = Controls.statusBar(Map.of(action, "F2"));
         Node tree = Node.rows("tree", Node.leaf("select", selector).size(1, 1, 0), Node.leaf("status", status));
-        var profile = new Screen.Profile(7, 2, true);
+        Screen.Profile profile = new Screen.Profile(7, 2, true);
         try (Root root = new Root(tree, "select", 1, 1, new Theme("split { separation: none }"))) {
             root.updateProfile(profile);
             Frame frame = new Frame(profile);
@@ -158,8 +159,8 @@ class PresentationTest {
 
     @Test
     void explicitApplicationUnderliningRemainsAvailableOnFocusedText() {
-        var theme = new Theme(".fieldValue:focus { underline: true } .fieldLabel { color: white }");
-        var field = Controls.input("Name");
+        Theme theme = new Theme(".fieldValue:focus { underline: true } .fieldLabel { color: white }");
+        Controls.Field field = Controls.input("Name");
         field.value("Test");
         try (Root root = new Root(Node.leaf("entry", field), "entry", 1, 1, theme)) {
             root.glyphs(GlyphSet.MODERN);
@@ -174,10 +175,10 @@ class PresentationTest {
     @Test
     void modernMemoFocusChangesOnlyTheEditingSurface() {
         for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
-            var memo = Controls.multiline("Notes");
+            Controls.Field memo = Controls.multiline("Notes");
             memo.value("a".repeat(36) + "\nb\nc\nd\ne");
-            var input = Controls.input("Name");
-            var tree = Node.rows("form", Node.leaf("memo", memo).size(6, 6, 0), Node.leaf("name", input));
+            Controls.Field input = Controls.input("Name");
+            Node tree = Node.rows("form", Node.leaf("memo", memo).size(6, 6, 0), Node.leaf("name", input));
             try (Root root = new Root(tree, "name", 1, 1, theme)) {
                 root.glyphs(GlyphSet.MODERN);
                 for (Palette palette : Palette.values()) {
@@ -208,9 +209,9 @@ class PresentationTest {
     @Test
     void themeStatesKeepGeometryAndContrastAcrossProfiles() {
         for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
-            var parent = theme.resolve(new Theme.Node("app", "", "", Set.of()), null);
-            var field = theme.resolve(new Theme.Node("surface", "", "fieldValue", Set.of()), parent);
-            var focus = theme.resolve(new Theme.Node("surface", "", "fieldValue part", Set.of("focus", "selected")), parent);
+            Theme.Style parent = theme.resolve(new Theme.Node("app", "", "", Set.of()), null);
+            Theme.Style field = theme.resolve(new Theme.Node("surface", "", "fieldValue", Set.of()), parent);
+            Theme.Style focus = theme.resolve(new Theme.Node("surface", "", "fieldValue part", Set.of("focus", "selected")), parent);
             assertEquals(field.padding(), focus.padding());
             assertEquals(field.gap(), focus.gap());
             assertEquals(field.border(), focus.border());
@@ -234,12 +235,12 @@ class PresentationTest {
 
     @Test
     void shortMenuUsesAnInverseSurfaceAndRetainsPointerActivation() {
-        var calls = new AtomicInteger();
-        var action = new Command("save", "Save", () -> true, calls::incrementAndGet);
-        var menu = Controls.menu("Menu", List.of(new Controls.Group("File", List.of(action)))).belowHeading();
+        AtomicInteger calls = new AtomicInteger();
+        Command action = new Command("save", "Save", () -> true, calls::incrementAndGet);
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("File", List.of(action)))).belowHeading();
         try (Root root = new Root(Node.leaf("menu", menu), "menu", 1, 1, Theme.modernDark())) {
             root.glyphs(GlyphSet.ASCII);
-            var profile = new Screen.Profile(32, 2, true, Palette.MONO);
+            Screen.Profile profile = new Screen.Profile(32, 2, true, Palette.MONO);
             root.updateProfile(profile);
             root.openMenu("menu");
             root.updateProfile(profile);
@@ -254,10 +255,10 @@ class PresentationTest {
 
     @Test
     void compactMonoPopupRetainsTheLastAvailableRowAndItsHitTarget() {
-        var choice = Controls.combo("Pick", List.of("First", "Second"), false);
+        Controls.Choice choice = Controls.combo("Pick", List.of("First", "Second"), false);
         try (Root root = new Root(Node.leaf("choice", choice), "choice", 1, 1, Theme.modernDark())) {
             root.glyphs(GlyphSet.ASCII);
-            var profile = new Screen.Profile(32, 2, true, Palette.MONO);
+            Screen.Profile profile = new Screen.Profile(32, 2, true, Palette.MONO);
             root.updateProfile(profile);
             root.handle(new Screen.Input(Screen.Key.DOWN));
             root.updateProfile(profile);
@@ -298,9 +299,9 @@ class PresentationTest {
         for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
             try (Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, theme)) {
                 root.glyphs(GlyphSet.MODERN);
-                var outer = root.open(Node.leaf("first", Controls.input("One")),
+                Root.Window outer = root.open(Node.leaf("first", Controls.input("One")),
                         "first", new Rect(1, 1, 29, 6), false).title("First");
-                var modal = root.open(Node.leaf("second", Controls.input("Two")),
+                Root.Window modal = root.open(Node.leaf("second", Controls.input("Two")),
                         "second", new Rect(5, 3, 24, 5), true).title("Second");
                 for (Palette palette : Palette.values()) {
                     Frame frame = paint(root, false, palette);
@@ -330,14 +331,14 @@ class PresentationTest {
 
     @Test
     void fieldAndCommandFacesKeepDistinctStatesAndReadableMappedInk() {
-        var input = Controls.input("Open");
-        var locked = Controls.input("Locked");
+        Controls.Field input = Controls.input("Open");
+        Controls.Field locked = Controls.input("Locked");
         locked.readOnly(true);
-        var disabled = Controls.input("Off");
+        Controls.Field disabled = Controls.input("Off");
         disabled.enabled(false);
-        var button = new Button(new Command("save", "Save", () -> true, () -> {}));
+        Button button = new Button(new Command("save", "Save", () -> true, () -> {}));
         for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
-            var tree = Node.rows("tree", Node.leaf("input", input).size(1, 1, 0),
+            Node tree = Node.rows("tree", Node.leaf("input", input).size(1, 1, 0),
                     Node.leaf("lock", locked).size(1, 1, 0), Node.leaf("off", disabled).size(1, 1, 0),
                     Node.leaf("save", button).size(1, 1, 0));
             try (Root root = new Root(tree, "input", 1, 1, theme)) {
@@ -354,7 +355,7 @@ class PresentationTest {
                     }
                     for (int y = 0; y < 4; y++) {
                         for (int x = 0; x < 32; x++) {
-                            var ink = frame.ink(x, y);
+                            Ink ink = frame.ink(x, y);
                             assertEquals(0, ink.attributes() & 2);
                             if (ink.background() >= 0) {
                                 assertTrue(Palette.contrast(ink.foreground(), ink.background()) >= 4.5,

@@ -79,9 +79,9 @@ class ControlsTest {
 
     @Test
     void configurableCapacityRejectsWholeEditsAndKeepsThePreviousLimit() {
-        var field = new org.egothor.savrita.ui.TextField("Name");
-        var changes = new java.util.ArrayList<org.egothor.savrita.ui.Observation.TextChange>();
-        var warnings = new java.util.ArrayList<org.egothor.savrita.ui.Observation.Validation>();
+        org.egothor.savrita.ui.TextField field = new org.egothor.savrita.ui.TextField("Name");
+        java.util.ArrayList<org.egothor.savrita.ui.Observation.TextChange> changes = new java.util.ArrayList<org.egothor.savrita.ui.Observation.TextChange>();
+        java.util.ArrayList<org.egothor.savrita.ui.Observation.Validation> warnings = new java.util.ArrayList<org.egothor.savrita.ui.Observation.Validation>();
         field.textChanges().observeText(changes::add);
         field.observeValidation(warnings::add);
         field.maxLength(16);
@@ -140,11 +140,11 @@ class ControlsTest {
             String plain = paint(root, 9, 1).row(0);
             field.setSecret("中中中中中中".toCharArray());
             assertEquals(plain, paint(root, 9, 1).row(0));
-            assertTrue(plain.endsWith("**** "));
-            assertTrue(paint(root, 9, 1).ink(8, 0).reverse());
+            assertTrue(plain.endsWith("<**  "));
+            assertTrue(paint(root, 9, 1).ink(7, 0).reverse());
             Frame narrow = paint(root, 1, 1);
-            assertEquals(" ", narrow.row(0));
-            assertTrue(narrow.ink(0, 0).reverse());
+            assertEquals("<", narrow.row(0));
+            assertFalse(narrow.ink(0, 0).reverse());
             field.validation("中");
             assertFalse(paint(root, 40, 1).row(0).contains("中"));
             assertTrue(paint(root, 40, 1).row(0).contains("Invalid input"));
@@ -288,7 +288,7 @@ class ControlsTest {
         assertThrows(IllegalArgumentException.class, () -> spinner.value(4));
         assertThrows(IllegalArgumentException.class, () -> Controls.slider("Rate", 5, 0, 0));
         try (Root root = root(spinner)) {
-            assertTrue(paint(root, 32, 1).row(0).endsWith("-+"));
+            assertTrue(paint(root, 32, 1).row(0).endsWith("-1 .+"));
             root.click(31, 0);
             assertEquals(0, spinner.value());
             root.click(30, 0);
@@ -327,7 +327,7 @@ class ControlsTest {
 
     @Test
     void constructingABarDoesNotReadTheModelBeforeItIsReady() {
-        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean ready = new java.util.concurrent.atomic.AtomicBoolean();
         Command save = new Command("save", "Save", () -> {
             assertTrue(ready.get());
             return true;
@@ -341,14 +341,14 @@ class ControlsTest {
 
     @Test
     void selectionListenersTrackNavigationPointerAndAvailabilityWithoutInvokingActions() {
-        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
-        var calls = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        AtomicInteger calls = new AtomicInteger();
         Command save = new Command("save", "Save", enabled::get, calls::incrementAndGet);
         Command off = new Command("off", "Off", () -> false, () -> fail("disabled"));
         Command reset = new Command("reset", "Reset", enabled::get, calls::incrementAndGet);
         for (Controls.Orientation direction : Controls.Orientation.values()) {
-            var bar = Controls.actionBar(List.of(save, off, reset), direction, 3);
-            var events = new java.util.ArrayList<Controls.SelectionChange>();
+            Controls.ActionBar bar = Controls.actionBar(List.of(save, off, reset), direction, 3);
+            java.util.ArrayList<Controls.SelectionChange> events = new java.util.ArrayList<Controls.SelectionChange>();
             java.util.function.Consumer<Controls.SelectionChange> observer = events::add;
             bar.addSelectionListener(observer);
             bar.addSelectionListener(observer);
@@ -387,7 +387,7 @@ class ControlsTest {
     void commandBarsCenterCaptionsInEqualWidthFaces() {
         Command save = new Command("save", "Save", () -> true, () -> {});
         Command cancel = new Command("cancel", "Cancel", () -> true, () -> {});
-        var commands = List.of(save, cancel);
+        List<Command> commands = List.of(save, cancel);
         try (Root root = root(Controls.bar(commands, Controls.Orientation.HORIZONTAL, 2))) {
             assertEquals(" [> Save  ] [ Cancel ] ", paint(root, 23, 1).row(0));
         }

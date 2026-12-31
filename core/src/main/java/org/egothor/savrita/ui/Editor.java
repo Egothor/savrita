@@ -36,6 +36,7 @@ package org.egothor.savrita.ui;
 
 import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
+import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -241,10 +242,8 @@ final class Editor {
         rejected = false;
     }
 
-    private int leftMarker;
-
     int leftMarker() {
-        return leftMarker;
+        return lineLayout.width > 0 ? 1 : 0;
     }
 
     boolean rejected() {
@@ -389,15 +388,18 @@ final class Editor {
     }
 
     void paintForm(org.egothor.savrita.render.Frame frame, org.egothor.savrita.layout.Rect box, boolean focused) {
-        String text = lines(1, box.width(), frame.profile().ascii(), false, focused)[0];
+        boolean narrow = frame.profile().ascii();
+        int content = contentWidth(box.width(), narrow, focused);
+        String text = padded(lines(1, content, narrow, false, focused)[0],
+                frame.glyph(Role.PREVIOUS), frame.glyph(Role.NEXT));
         frame.text(box, 0, text, focused);
-        if (focused) {
-            frame.invert(box, display.column);
+        if (caretRow(0)) {
+            frame.invert(box, leftMarker() + display.column);
         }
     }
 
     boolean caretRow(int row) {
-        return display != null && display.focused && row == display.row;
+        return display != null && display.focused && row == display.row && display.column < display.width;
     }
 
     int caretColumn() {
@@ -453,7 +455,7 @@ final class Editor {
 
     private record Slice(int start, int end) {}
     private record LineLayout(int caret, int width, boolean narrow, boolean focused,
-                              int content, int offset, int marker) {}
+                              int content, int offset, Slice visible) {}
     private LineLayout lineLayout;
 
     private Slice slice(int columns, boolean narrow, boolean focused) {
@@ -477,24 +479,16 @@ final class Editor {
         return new Slice(left, right);
     }
 
-    // Reserve marker cells only when the corresponding content is clipped.
+    // Both margins remain reserved even when the entire value fits.
     private int contentWidth(int width, boolean narrow, boolean focused) {
         if (lineLayout != null && lineLayout.caret == cursor && lineLayout.width == width
                 && lineLayout.narrow == narrow && lineLayout.focused == focused) {
-            leftMarker = lineLayout.marker;
             return lineLayout.content;
         }
-        Slice visible = slice(width, narrow, focused);
-        int minimum = focused ? caretWidth(narrow) : 1;
-        boolean left = visible.start > 0 && width > minimum;
-        boolean right = visible.end < count && width > minimum + (left ? 1 : 0);
-        if (left && !right && width >= minimum + 2 && slice(width - 1, narrow, focused).end < count) {
-            right = true;
-        }
-        leftMarker = left ? 1 : 0;
-        int content = width - leftMarker - (right ? 1 : 0);
-        int offset = columns(0, slice(content, narrow, focused).start, narrow);
-        lineLayout = new LineLayout(cursor, width, narrow, focused, content, offset, leftMarker);
+        int content = Math.max(0, width - 2);
+        Slice visible = slice(content, narrow, focused);
+        int offset = columns(0, visible.start, narrow);
+        lineLayout = new LineLayout(cursor, width, narrow, focused, content, offset, visible);
         return content;
     }
 
@@ -511,8 +505,37 @@ final class Editor {
         boolean focused = canvas.focused();
         int content = contentWidth(width, narrow, focused);
         String text = lines(1, content, narrow, masked, focused)[0];
-        return (leftMarker > 0 ? canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.PREVIOUS) : "")
-                + text + (content + leftMarker < width ? canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.NEXT) : "");
+        return padded(text, canvas.glyph(Role.PREVIOUS), canvas.glyph(Role.NEXT));
+    }
+
+    private String padded(String text, String previous, String next) {
+        Slice visible = lineLayout.visible;
+        String left = visible.start > 0 ? previous : " ";
+        String right = visible.end < count ? next : " ";
+        if (lineLayout.width < 2) {
+            return lineLayout.width == 0 ? "" : visible.start > 0 ? left : right;
+        }
+        // The frame already supplies blank cells. Avoid filling a wide allocation
+        // with a string that exceeds the frame's per-call text limit.
+        if (visible.end == count) {
+            return left + text;
+        }
+        int used = columns(visible.start, visible.end, lineLayout.narrow);
+        return left + text + " ".repeat(lineLayout.content - used) + right;
+    }
+
+    // Navigate only on an exposed marker. Dragging uses the normal selection mapping.
+    boolean navigateMarker(int column) {
+        if (lineLayout == null || lineLayout.width == 0) {
+            return false;
+        }
+        if (column == 0 && lineLayout.visible.start > 0) {
+            return edit(new Input(Key.LEFT));
+        }
+        if (column == lineLayout.width - 1 && lineLayout.visible.end < count) {
+            return edit(new Input(Key.RIGHT));
+        }
+        return false;
     }
 
     void place(int row, int column) {
@@ -522,6 +545,9 @@ final class Editor {
         int index = display.starts[row];
         int last = end(index);
         int remaining = Math.max(0, column);
+        if (display.height == 1 && lineLayout != null && display.width == lineLayout.content) {
+            last = lineLayout.visible.end;
+        }
         while (index < last && remaining >= width(index, display.narrow)) {
             remaining -= width(index++, display.narrow);
         }

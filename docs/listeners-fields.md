@@ -164,7 +164,7 @@ final class ObserveChoice {
 
 ## Integer values and slider capture
 
-Setter, key steps, wheel and pointer input share the bounded integer transition. A step clamped to the current value is silent. Track press starts slider capture before any value change. Release finishes it. Cancellation preserves already committed steps. A number spinner rejects observeGestures. The slider handle role is presentation only.
+Setter, key steps, wheel and pointer input share the bounded integer transition. A step clamped to the current value is silent. A spinner press and each eligible repeat emit a change only when the integer changes. Release adds no step. Track press starts slider capture before any value change. Release finishes it. Cancellation preserves already committed steps. A number spinner rejects observeGestures. The slider handle role is presentation only.
 
 - `Observation.Subscription IntValue.observeInt(Consumer<Observation.IntChange> listener)`
 - `Observation.Subscription Controls.NumberField.observeGestures(Consumer<Observation.Gesture> listener)`

@@ -51,6 +51,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FormProcessorTest {
     @Test
+    void rejectsNonpositiveStepsAndSliderStepOverrides(@TempDir Path temp) throws Exception {
+        Path source = temp.resolve("Invalid.java");
+        Files.writeString(source, """
+                import org.egothor.savrita.annotation.*;
+                @Form(title = "Invalid")
+                public record Invalid(@Range(min = 0, max = 10, step = 0) int zero,
+                                      @Range(min = 0, max = 10, step = -1) int negative,
+                                      @Range(min = 0, max = 10, kind = RangeKind.SLIDER, step = 2) int slider) {}
+                """);
+        List<String> errors = diagnostics(temp, source);
+        assertEquals(3, errors.stream().filter(error -> error.contains("positive spinner step")).count());
+        assertFalse(Files.exists(temp.resolve("InvalidForm.java")));
+    }
+
+    @Test
     void settingsRoundTripIncludesAllValuesButExcludesTheTemporaryToken() {
         Settings.Saved values = new Settings.Saved("Example", "even", "Custom", 1, Set.of(0, 2),
                 2, 8, 92, false, true, 3, "Notes");

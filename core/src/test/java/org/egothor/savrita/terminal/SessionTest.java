@@ -304,9 +304,9 @@ class SessionTest {
         Session.run(screen, form);
         assertEquals(6, screen.runs.size());
         assertEquals("Savrita  Ctrl-Q quit", screen.runs.get(0).text());
-        assertEquals(">Name: ", screen.runs.get(1).text());
+        assertEquals(">Name:  ", screen.runs.get(1).text());
         assertEquals(" ", screen.runs.get(2).text());
-        assertEquals(" ".repeat(12), screen.runs.get(3).text());
+        assertEquals(" ".repeat(11), screen.runs.get(3).text());
         assertEquals(" [Save]             ", screen.runs.get(4).text());
         assertEquals("Ready               ", screen.runs.get(5).text());
         assertTrue(screen.runs.get(1).reverse());

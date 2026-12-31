@@ -1,6 +1,6 @@
 # Configure annotation processing in a separate application
 
-The processor generates Java during compilation. The runtime needs the compiled companions and the libraries they call. The examples use Savrita 0.9.4. For development builds see [checkout setup](../development-build.md).
+The processor generates Java during compilation. The runtime needs the compiled companions and the libraries they call. The examples use Savrita 0.9.5. For development builds see [checkout setup](../development-build.md).
 
 ## Configure Gradle
 

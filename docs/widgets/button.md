@@ -122,7 +122,7 @@ stateDiagram-v2
     Idle --> Idle : disabled press / no event
 ```
 
-Space activates the focused button. Enter invokes the window default when one exists. A keyboard activation delivers the press and outcome in one input turn. If multiple buttons share the default command, the focused matching button receives the events. Otherwise the first visible matching button receives them. A menu or shortcut can invoke the same command directly without a button gesture.
+Space and Enter activate the focused button. The window default applies after other controls and enclosing handlers decline Enter. A keyboard activation delivers the press and outcome in one input turn. If multiple buttons share the default command, the focused matching button receives the events. Otherwise the first visible matching button receives them. A menu or shortcut can invoke the same command directly without a button gesture.
 
 ## Command contract
 

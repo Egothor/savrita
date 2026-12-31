@@ -256,7 +256,8 @@ public final class Draft<T> implements FormChanges {
         Controls.caption(title);
         Command save = new Command("save", options.text("draft.save", root.messages().text("draft.save")), () -> true, this::save);
         Command cancel = new Command("cancel", options.text("draft.cancel", root.messages().text("draft.cancel")), () -> true, this::cancel);
-        ActionSet actions = new ActionSet(List.of(new ActionSet.Entry(save, key, false)));
+        ActionSet actions = new ActionSet(List.of(new ActionSet.Entry(save, key, false),
+                new ActionSet.Entry(cancel, FunctionKey.NONE, true)));
         Node tree = Node.rows("draft-form", pages(parts, pageLabels, groupLabels),
                 Node.leaf("draft-error", Controls.text(() -> error))
                 .style("surface", "error").size(1, 1, 0),

@@ -21,7 +21,7 @@ Observation.Subscription choices = period.observeSelection(change ->
 period.loadText("Weekly");
 ```
 
-The equivalent constructor is `new ChoiceField("Period", options, ChoiceField.Kind.COMBO, 1)`. The first caption is selected initially. Use `loadText("Weekly")` to match a caption exactly. An unknown caption raises `IllegalArgumentException`. The closed control shows its label, current value and a downward arrow. The final cell uses `.comboArrow` or `.comboArrow:focus` when the width exceeds two cells. ASCII displays `v`.
+The equivalent constructor is `new ChoiceField("Period", options, ChoiceField.Kind.COMBO, 1)`. The first caption is selected initially. Use `loadText("Weekly")` to match a caption exactly. An unknown caption raises `IllegalArgumentException`. The closed control shows its label, current value and a downward arrow. The final cell uses `.comboArrow` or `.comboArrow:focus` when the control is visible. ASCII displays `v`.
 
 Click, press Enter or Space, or navigate to open a preview. Move to Monthly and compare `period.index()` with `period.committedIndex()`. Only the highlight changes. Press Enter or Space or click an option to commit. Escape or loss of focus restores the original highlight. Use `period.opened()` to check preview visibility. Allow enough rows for the choices or navigate the visible range.
 

@@ -121,7 +121,7 @@ In the counter example, moving from Count to Reset is an **Selected → Selected
 
 Left or Up moves back. Right or Down moves forward. Navigation wraps and skips disabled commands. Home and End select the first and last enabled entries. When space runs out, the bar scrolls along its own axis to keep the current entry visible. A vertical bar with enough height reserves a row below each face for the shadow. In a shorter allocation the faces occupy consecutive rows.
 
-Space activates the highlighted entry. Enter does the same unless a window default takes precedence. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside removes the pressed appearance. Returning inside restores it. Release outside cancels activation.
+Space activates the highlighted entry. Enter activates the highlighted entry even when the window has a default. Set `window.defaultButton(increment)` to mark Count as the default. A press selects an enabled face and release inside it invokes the command. Dragging outside removes the pressed appearance. Returning inside restores it. Release outside cancels activation.
 
 The widest caption determines the common width. Count two extra cells for the default marker and at least three cells on each side. Shorter captions are centered. Use `Controls.bar(commands, Controls.Orientation.VERTICAL, 2)` for narrower padding. The side width includes the outer edge and accepts 2 through 128 cells. The [button appearance](button.md#edges-and-shadow) applies to both controls. The `.button` role supports `:focus`, `:pressed` and `:disabled`. Allow spare space to the right and below for the full shadow. Use `.buttonShadow` to style them.
 

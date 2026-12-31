@@ -278,7 +278,7 @@ public class TextTable implements View {
             throw new IllegalArgumentException("Expected one descriptor per column");
         }
         if (!columns.equals(metadata)) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 State before = snapshot();
                 columns = metadata;
@@ -314,7 +314,7 @@ public class TextTable implements View {
         }
         List<Integer> next = Arrays.stream(cells).boxed().toList();
         if (!fixed.equals(next)) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 State before = snapshot();
                 widths = cells.length == 0 ? null : cells.clone();
@@ -336,7 +336,7 @@ public class TextTable implements View {
      */
     public void readOnly(int index, boolean locked) {
         if (readOnly[Objects.checkIndex(index, headers.size())] != locked) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 State before = snapshot();
                 readOnly[index] = locked;
@@ -368,7 +368,7 @@ public class TextTable implements View {
         }
         Editor check = new Editor();
         cells.forEach(check::set);
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             State before = snapshot();
             values.add(index, new Row(values.size() + 1, new ArrayList<>(cells)));
@@ -440,7 +440,7 @@ public class TextTable implements View {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(Rect box) {
-        var prior = events.begin(Observation.Cause.LAYOUT);
+        Observation.Cause prior = events.begin(Observation.Cause.LAYOUT);
         try {
             State before = snapshot();
             fit(box);
@@ -495,17 +495,31 @@ public class TextTable implements View {
                 boolean selected = y > 0 && marked(index, col);
                 String text = y == 0 ? headers.get(col) : values.get(index).cells.get(col);
                 if (current && editing) {
-                    text = editor.lines(1, Math.max(1, size - 2), canvas.ascii(), false, canvas.focused())[0];
+                    text = editor.line(canvas, Math.max(0, size - 2), false);
                 }
                 if (canvas.legacy()) {
                     Canvas cell = canvas.strip(y, start, Math.max(1, size - 1), y == 0 ? "columnHeader" : "record",
                             current && canvas.focused() ? "focus" : selected || current ? "selected" : "");
-                    cell.text(0, (current ? ">" : selected ? "*" : y == 0 && readOnly[col] ? "=" : " ") + text);
+                    cell.text(0, current ? ">" : selected ? "*" : y == 0 && readOnly[col] ? "=" : " ");
                     if (current && editing) {
-                        cell.caret(0, 1 + editor.caretColumn());
+                        cell.text(0, 1, text);
+                        if (editor.caretRow(0)) {
+                            cell.caret(0, 1 + editor.leftMarker() + editor.caretColumn());
+                        }
+                    } else {
+                        if (y == 0 && !columns.caption(col).isEmpty()) {
+                            text = columns.caption(col);
+                        }
+                        columns.draw(cell, 1, size - 2, col, text, y == 0);
                     }
                 } else {
                     paintCell(canvas, y, start, size, col, text, current, selected);
+                }
+                if (y == 0 && col == left && left > 0) {
+                    canvas.text(0, start, canvas.glyph(Role.PREVIOUS));
+                }
+                if (y == 0 && offset == available && (col + 1 < headers.size() || size < size(col))) {
+                    canvas.text(0, offset - 1, canvas.glyph(Role.NEXT));
                 }
             }
         }
@@ -531,7 +545,9 @@ public class TextTable implements View {
             if (draft) {
                 View.Canvas target = cell.strip(0, 1, size - 2, role, state);
                 target.text(0, text);
-                target.caret(0, editor.caretColumn());
+                if (editor.caretRow(0)) {
+                    target.caret(0, editor.leftMarker() + editor.caretColumn());
+                }
             } else {
                 columns.draw(cell, 1, size - 2, col, text, header);
             }
@@ -548,7 +564,7 @@ public class TextTable implements View {
      * @return true if the table handled the input
      */
     @Override public boolean handle(Input input) {
-        var prior = events.begin(Observation.Cause.KEYBOARD);
+        Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             if (editing && input.key() != Key.ENTER && input.key() != Key.ESCAPE) {
                 return editor.edit(input);
@@ -608,7 +624,7 @@ public class TextTable implements View {
      */
     @Override public void blur() {
         if (editing) {
-            var prior = events.begin(Observation.Cause.LIFECYCLE);
+            Observation.Cause prior = events.begin(Observation.Cause.LIFECYCLE);
             try {
                 State before = snapshot();
                 editing = false;
@@ -637,7 +653,7 @@ public class TextTable implements View {
         if (target >= headers.size() || target >= left + width) {
             return false;
         }
-        var prior = events.begin(Observation.Cause.POINTER);
+        Observation.Cause prior = events.begin(Observation.Cause.POINTER);
         try {
             State before = snapshot();
             int next = top + y - 1;
@@ -665,7 +681,7 @@ public class TextTable implements View {
      * @return true if the press began on a data cell
      */
     @Override public boolean press(int y, int x) {
-        var prior = events.begin(Observation.Cause.POINTER);
+        Observation.Cause prior = events.begin(Observation.Cause.POINTER);
         try {
             dragging = false;
             dragging = hit(y, x);
@@ -694,7 +710,7 @@ public class TextTable implements View {
      * @param x column relative to the content origin
      */
     @Override public void release(int y, int x) {
-        var prior = events.begin(Observation.Cause.POINTER);
+        Observation.Cause prior = events.begin(Observation.Cause.POINTER);
         try {
             drag(y, x);
             dragging = false;

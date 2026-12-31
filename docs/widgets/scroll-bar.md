@@ -36,7 +36,7 @@ The track belongs to the [tree](tree.md) in this example. Reduce the outline hei
 
 ## Read and style the track
 
-In legacy presentation the thumb covers the entire track when there is no scroll range. Otherwise its length is the track length multiplied by the page size and divided by the total, rounded down to at least one cell. The start position is proportional to the available travel, rounded to the nearest cell. For a ten-cell track with a page of 20 out of 100, a position of 40 puts a two-cell thumb halfway along its travel.
+A fully visible range has no thumb or active direction. The bar retains its allocation. At either bound the corresponding endpoint is blank. When scrolling is available the thumb length is the track length multiplied by the page size and divided by the total, rounded down to at least one cell. The start position is proportional to the available travel, rounded to the nearest cell. For a ten-cell track with a page of 20 out of 100, a position of 40 puts a two-cell thumb halfway along its travel.
 
 Legacy Unicode uses `░` for the track, `●` for the thumb start and `▒` for the rest. ASCII uses dots and hash marks. Use `.track` for the whole bar's background and `.thumb` or `.thumb:focus` for the handle's foreground. A separate bar seeks along its model. A [scroll panel](scroll-vertical.md) pages when clicked outside the thumb.
 

@@ -63,6 +63,8 @@ Left and Right move by grapheme cluster. Home and End move to the current line's
 
 Use `new TextField("Name")` for the default LINE mode. Enter passes to the enclosing handler or window default. A click places the caret. Long values scroll horizontally to keep the insertion point visible.
 
+The editable width includes two reserved cells. The first and last cells stay blank unless text continues past that edge. The current glyph set supplies ‹ and › or the ASCII alternatives `<` and `>`. Clicking a visible indicator moves the caret one grapheme in that direction without editing the value. With two cells only the edge indicators fit. With one cell the left indicator has priority when both directions are hidden. The editor retains its value and logical limit at every size.
+
 ## Validation on submission
 
 ```java

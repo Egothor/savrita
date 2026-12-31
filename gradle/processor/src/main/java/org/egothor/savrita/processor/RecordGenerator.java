@@ -368,9 +368,14 @@ final class RecordGenerator {
             init.add("Controls.Check " + control + " = " + factory + "(" + label + ", " + original + ");");
             read = control + ".checked()";
         } else if (type.getKind() == TypeKind.INT && range != null && range.min() <= range.max()) {
+            if (range.step() <= 0 || range.kind() == RangeKind.SLIDER && range.step() != 1) {
+                error(field, "Expected a positive spinner step or the default slider step");
+                return;
+            }
             String factory = range.kind() == RangeKind.SLIDER ? "slider" : "spinner";
+            String step = range.step() == 1 ? "" : ", " + range.step();
             init.add("Controls.NumberField " + control + " = Controls." + factory + "(" + label + ", "
-                    + range.min() + ", " + range.max() + ", " + original + ");");
+                    + range.min() + ", " + range.max() + ", " + original + step + ");");
             read = control + ".value()";
         } else if (choice != null || count == 0 && isEnum(type)) {
             read = choice(field, choice, control, label, original);
@@ -383,6 +388,9 @@ final class RecordGenerator {
         values.put(name, readOnly ? original : read);
         Label translation = field.getAnnotation(Label.class);
         if (translation != null) {
+            if (translation.mnemonic()) {
+                init.add("Controls.mnemonic(" + control + ");");
+            }
             registerKey(field, pageKeys, page == null ? "" : page.value(), translation.page());
             registerKey(field, groupKeys, group == null ? "" : group.value(), translation.group());
         }

@@ -35,6 +35,7 @@
 package org.egothor.savrita.terminal.adapter;
 
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen.Input;
@@ -42,7 +43,7 @@ import static org.egothor.savrita.terminal.Screen.Key.*;
 
 /**
  * Decodes the xterm character stream into terminal input events.
- * The decoder retains incomplete escape sequences and paste data across polling timeouts.
+ * Polling preserves fragments until their inter-character deadline.
  */
 final class KeyDecoder {
     private enum State { KEY, ESC, CSI, SS3, STRING, STRING_ESC, PASTE }
@@ -50,13 +51,17 @@ final class KeyDecoder {
     private static final int PASTE_BYTES = 1024;
     private static final Pattern POINTER = Pattern.compile("<(0|32|64|65);([1-9][0-9]{0,4});([1-9][0-9]{0,4})([Mm])");
     private static final Pattern ALT = Pattern.compile("(?:27;3;([0-9]{2,3})~|([0-9]{2,3});3u)");
+    private static final long PAYLOAD_TIMEOUT = TimeUnit.SECONDS.toNanos(5);
     private final boolean mouse;
+    private final long escapeTimeout;
+    private long deadline;
     private boolean pressed;
     private State state = State.KEY;
     private final StringBuilder buffer = new StringBuilder();
     private boolean overflow;
     private boolean confidential;
     private boolean discard;
+    private boolean recovering;
     private final java.util.concurrent.atomic.AtomicReference<char[]> secret = new java.util.concurrent.atomic.AtomicReference<>();
     private final char[] paste = new char[PASTE_BYTES + PASTE_END.length()];
     private int used;
@@ -64,7 +69,7 @@ final class KeyDecoder {
     void confidential(boolean enabled) {
         if (confidential != enabled) {
             discard = state == State.PASTE;
-            int prefix = discard ? delimiterPrefix() : 0;
+            int prefix = recovering ? used : discard ? delimiterPrefix() : 0;
             clear();
             // Retain only protocol progress, never the unfinished payload.
             PASTE_END.getChars(0, prefix, paste, 0);
@@ -111,6 +116,7 @@ final class KeyDecoder {
         }
         return new Input(TEXT, new String(units));
     }
+
     private boolean osc;
     private char high;
 
@@ -119,13 +125,70 @@ final class KeyDecoder {
     }
 
     KeyDecoder(boolean mouse) {
+        this(mouse, 150);
+    }
+
+    KeyDecoder(boolean mouse, int escapeMillis) {
         this.mouse = mouse;
+        escapeTimeout = TimeUnit.MILLISECONDS.toNanos(escapeMillis);
+    }
+
+    long remaining(long now) {
+        return state == State.KEY ? Long.MAX_VALUE : Math.max(0, deadline - now);
+    }
+
+    Input expire(long now) {
+        if (remaining(now) != 0) {
+            return null;
+        }
+        State previous = state;
+        state = State.KEY;
+        buffer.setLength(0);
+        clear();
+        // Clear the payload immediately. Allow one bounded interval for a late
+        // terminator without interpreting its suffix as shortcuts or text.
+        if (!recovering && (previous == State.PASTE || previous == State.STRING || previous == State.STRING_ESC)) {
+            recovering = true;
+            state = previous;
+            deadline = now + PAYLOAD_TIMEOUT;
+        } else {
+            recovering = false;
+        }
+        return previous == State.ESC ? new Input(ESCAPE) : null;
     }
 
     Input accept(char c) {
+        return accept(c, System.nanoTime());
+    }
+
+    Input accept(char c, long now) {
+        if (recovering && c == 7) {
+            clear();
+            state = State.KEY;
+            recovering = false;
+            return new Input(ESCAPE);
+        }
+        Input event = decode(c);
+        if (recovering) {
+            if (state == State.KEY) {
+                recovering = false;
+            }
+            return null;
+        }
+        if (state != State.KEY) {
+            boolean payload = state == State.PASTE || state == State.STRING || state == State.STRING_ESC;
+            deadline = now + (payload ? PAYLOAD_TIMEOUT : escapeTimeout);
+        }
+        return event;
+    }
+
+    private Input decode(char c) {
         return switch (state) {
             case KEY -> key(c);
             case ESC -> {
+                if (c == 27) {
+                    yield new Input(ESCAPE);
+                }
                 osc = c == ']';
                 state = switch (c) {
                     case '[' -> State.CSI;
@@ -134,6 +197,7 @@ final class KeyDecoder {
                     default -> State.KEY;
                 };
                 buffer.setLength(0);
+                overflow = false;
                 yield switch (c) {
                     case 3 -> new Input(HOST_COPY);
                     case 25 -> new Input(HOST_COPY_ALT);
@@ -142,12 +206,19 @@ final class KeyDecoder {
             }
             case CSI -> csi(c);
             case SS3 -> {
+                if (c < '@' || c > '~') {
+                    overflow = true;
+                    yield null;
+                }
                 state = State.KEY;
+                if (overflow) {
+                    yield null;
+                }
                 yield switch (c) {
-                    case 'P' -> FunctionKey.F1.input();
-                    case 'Q' -> FunctionKey.F2.input();
-                    case 'R' -> FunctionKey.F3.input();
-                    case 'S' -> FunctionKey.F4.input();
+                    case 'P' -> function(FunctionKey.F1);
+                    case 'Q' -> function(FunctionKey.F2);
+                    case 'R' -> function(FunctionKey.F3);
+                    case 'S' -> function(FunctionKey.F4);
                     case 'H' -> new Input(HOME);
                     case 'F' -> new Input(END);
                     default -> null;
@@ -164,6 +235,10 @@ final class KeyDecoder {
             }
             case PASTE -> paste(c);
         };
+    }
+
+    private static Input function(FunctionKey key) {
+        return new Input(FUNCTION, Character.toString(key.mnemonic()));
     }
 
     private static Input mnemonic(int code) {
@@ -197,11 +272,13 @@ final class KeyDecoder {
                 yield null;
             }
             case 0x9b -> {
+                overflow = false;
                 buffer.setLength(0);
                 state = State.CSI;
                 yield null;
             }
             case 0x8f -> {
+                overflow = false;
                 state = State.SS3;
                 yield null;
             }
@@ -216,13 +293,18 @@ final class KeyDecoder {
     }
 
     private Input csi(char c) {
-        if (buffer.length() < 32) {
+        if (buffer.length() < 32 && c >= ' ' && c <= '~') {
             buffer.append(c);
+        } else {
+            overflow = true;
         }
         if (c < '@' || c > '~') {
             return null;
         }
         state = State.KEY;
+        if (overflow) {
+            return null;
+        }
         if (buffer.length() == 1) {
             return switch (c) {
                 case 'A' -> new Input(UP);
@@ -245,19 +327,19 @@ final class KeyDecoder {
         return switch (buffer.toString()) {
             case "99;7u", "27;7;99~" -> new Input(HOST_COPY);
             case "121;7u", "27;7;121~" -> new Input(HOST_COPY_ALT);
-            case "1;1P", "11~" -> FunctionKey.F1.input();
-            case "1;1Q" -> FunctionKey.F2.input();
-            case "1;1R" -> FunctionKey.F3.input();
-            case "1;1S" -> FunctionKey.F4.input();
-            case "12~" -> FunctionKey.F2.input();
-            case "13~" -> FunctionKey.F3.input();
-            case "14~" -> FunctionKey.F4.input();
-            case "15~" -> FunctionKey.F5.input();
-            case "17~" -> FunctionKey.F6.input();
-            case "18~" -> FunctionKey.F7.input();
-            case "19~" -> FunctionKey.F8.input();
-            case "20~" -> FunctionKey.F9.input();
-            case "21~" -> FunctionKey.F10.input();
+            case "1;1P", "11~" -> function(FunctionKey.F1);
+            case "1;1Q" -> function(FunctionKey.F2);
+            case "1;1R" -> function(FunctionKey.F3);
+            case "1;1S" -> function(FunctionKey.F4);
+            case "12~" -> function(FunctionKey.F2);
+            case "13~" -> function(FunctionKey.F3);
+            case "14~" -> function(FunctionKey.F4);
+            case "15~" -> function(FunctionKey.F5);
+            case "17~" -> function(FunctionKey.F6);
+            case "18~" -> function(FunctionKey.F7);
+            case "19~" -> function(FunctionKey.F8);
+            case "20~" -> function(FunctionKey.F9);
+            case "21~" -> function(FunctionKey.F10);
             case "1~", "7~" -> new Input(HOME);
             case "4~", "8~" -> new Input(END);
             case "3~" -> new Input(DELETE);
@@ -308,6 +390,18 @@ final class KeyDecoder {
     }
 
     private Input paste(char c) {
+        if (recovering) {
+            // Keep only the delimiter prefix, never delayed confidential text.
+            if (c == PASTE_END.charAt(used)) {
+                if (++used == PASTE_END.length()) {
+                    used = 0;
+                    state = State.KEY;
+                }
+            } else {
+                used = c == PASTE_END.charAt(0) ? 1 : 0;
+            }
+            return null;
+        }
         if (used == paste.length) {
             overflow = true;
             int keep = PASTE_END.length() - 1;

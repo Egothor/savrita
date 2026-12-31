@@ -681,7 +681,7 @@ public final class ActionSet {
                     menu.separatorBefore(item.command());
                 }
                 if (cancel != null && cancel.id().equals(item.command()) && shortcuts.hint(cancel) == null) {
-                    menu.shortcuts(Map.of(cancel.id(), "Ctrl-G")).withShortcuts(shortcuts);
+                    menu.shortcuts(Map.of(cancel.id(), "Esc")).withShortcuts(shortcuts);
                 }
                 List<Group> children = layout.levels.get(item.command());
                 if (children != null) {
@@ -734,7 +734,7 @@ public final class ActionSet {
             Invocation.run(root, target, Observation.Surface.ACTION_SET, cancel, Observation.Cause.KEYBOARD, null);
             return true;
         }
-        if (input.key() == Screen.Key.MNEMONIC) {
+        if (input.key() == Screen.Key.MNEMONIC || input.key() == Screen.Key.FUNCTION) {
             for (Map.Entry<FunctionKey, Command> entry : keys.entrySet()) {
                 if (entry.getKey().mnemonic() == input.text().charAt(0)) {
                     Invocation.run(root, target, Observation.Surface.ACTION_SET, entry.getValue(),

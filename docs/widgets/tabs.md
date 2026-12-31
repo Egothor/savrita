@@ -19,7 +19,7 @@ Supply 1–256 pages. The first available page starts active. Focus the strip an
 
 ## Switch pages and style the strip
 
-Click a visible enabled caption or use Left and Right while the strip has focus. Up and Down also navigate. Hidden pages disappear and disabled pages remain visible but are skipped. The strip keeps the active caption in view, fitting preceding captions where possible. Each caption needs four cells in addition to its text. A narrow strip clips the visible ends of the sequence.
+Click a visible enabled caption or use Left and Right while the strip has focus. Up and Down also navigate. Hidden pages disappear and disabled pages remain visible but are skipped. The strip keeps the active caption in view, fitting preceding captions where possible. Each caption needs four cells in addition to its text. A narrow strip shows a directional indicator wherever more visible pages extend beyond the allocation.
 
 === "Daily with strip focus"
 

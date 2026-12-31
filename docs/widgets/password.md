@@ -66,7 +66,7 @@ The modern roles are `.fieldLabel`, `.fieldValue`, `.fieldPlaceholder` and `.fie
 
 ## Edit and navigate
 
-The caret inverts the grapheme at the insertion point. At the end it inverts a blank cell. Moving it does not insert a character. A wide grapheme occupies two cells and both invert together. A click on either cell selects the same insertion boundary.
+The caret inverts the grapheme at the insertion point. At the end it inverts a blank cell. Moving it does not insert a character. Each masked grapheme occupies one cell. The [editor margins](input.md) show overflow and support caret navigation without exposing the original characters.
 
 Left and Right move by grapheme cluster. Home and End move to the current line's endpoints. Backspace and Delete remove the previous and next grapheme respectively. Both CR and LF are forbidden. Invalid assignments throw `IllegalArgumentException`. Invalid insertions preserve the value and show a warning. A discarded paste produces a separate warning.
 

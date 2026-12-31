@@ -14,7 +14,7 @@ Use radio buttons when operators should see every alternative at once. The galle
 
     ![Radio buttons in the widget gallery, Retro](../assets/screens/parts/radio-retro.webp)
 
-Modern groups show the label once. `SelectionChanges.observeSelection` reports highlight and committed option changes as distinct notifications. Navigation selects immediately. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
+The group label occupies a separate column beside the first row. All options start at the same column. `SelectionChanges.observeSelection` reports highlight and committed option changes as distinct notifications. Navigation selects immediately. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
 
 ## Create the control
 
@@ -31,7 +31,7 @@ Observation.Subscription choices = period.observeSelection(change ->
 period.select(1);
 ```
 
-The equivalent constructor is `new ChoiceField("Period", options, ChoiceField.Kind.RADIO, 1)`. The first caption is initially selected. Legacy rows repeat the label and show `(*)` for the committed option or `( )` for an alternative. Navigation commits immediately. Click a row to select it. Enter or Space commits the highlighted row. Use `period.loadText("Weekly")` for an exact caption match. An unknown caption raises `IllegalArgumentException`.
+The equivalent constructor is `new ChoiceField("Period", options, ChoiceField.Kind.RADIO, 1)`. The first caption is initially selected. Legacy rows show `(*)` for the committed option or `( )` for an alternative. Navigation commits immediately. Click a row to select it. Enter or Space commits the highlighted row. Use `period.loadText("Weekly")` for an exact caption match. An unknown caption raises `IllegalArgumentException`.
 
 ## Configuration
 

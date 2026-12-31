@@ -127,7 +127,8 @@ final class ReferenceForm {
                 .style("split", "formSurface");
         window = root.open(content, "recipient", new Rect(8, 2, 54, 21), false)
                 .title("Delivery preferences").defaultButton(validate);
-        var hint = new StatusBar.Text("deliveryHelp", this::help);
+        window.onDismiss(window::close);
+        StatusBar.Text hint = new StatusBar.Text("deliveryHelp", this::help);
         window.statusBar(new StatusBar.Layout(List.of(hint), List.of(new StatusBar.Action(FunctionKey.F8, validate))));
         return window;
     }

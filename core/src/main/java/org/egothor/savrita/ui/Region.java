@@ -354,6 +354,9 @@ final class Region {
             return new Layout.Part(node.part.minimum() + edges, node.part.preferred() + edges, node.part.weight());
         }
         int cells = size(horizontal) + edges;
+        if (horizontal && node.view instanceof Controls.NumberField number) {
+            return new Layout.Part(cells, Math.max(cells, number.preferredWidth() + edges), 1);
+        }
         return new Layout.Part(cells, cells, 1);
     }
 
@@ -893,19 +896,24 @@ final class Region {
             frame.repeat(strip, baseline, Surface.ink(style));
             int column = 0;
             int first = firstTab();
-            for (int i = first; i < children.size() && column < content.width(); i++) {
-                Region page = children.get(i);
+            int next = first;
+            while (next < children.size() && column < content.width()) {
+                Region page = children.get(next++);
                 if (page.shown) {
                     int width = Editor.cells(tabLabel(page), asciiLayout);
                     Rect area = strip.split(column)[1].split(width)[0];
                     if (frame.visible(area)) {
-                        paintTab(frame, theme, focus, page, area, i);
+                        paintTab(frame, theme, focus, page, area, next - 1);
                     }
                     column += width;
                 }
             }
-            if (modern && node.tabStyle != Node.TabStyle.ANGLED && first > 0) {
+            if (first > 0 && children.subList(0, first).stream().anyMatch(page -> page.shown)) {
                 frame.text(strip, 0, frame.glyph(org.egothor.savrita.render.GlyphSet.Role.LEFT), Surface.ink(style));
+            }
+            if (column > content.width() || children.subList(next, children.size()).stream().anyMatch(page -> page.shown)) {
+                frame.text(strip, content.width() - 1,
+                        frame.glyph(org.egothor.savrita.render.GlyphSet.Role.RIGHT), Surface.ink(style));
             }
         }
     }
@@ -988,7 +996,11 @@ final class Region {
                 String glyph = inset() > 0 && (position == 0 || position == length() - 1)
                         ? ScrollBar.endpoint(frame.glyphs(), frame.profile(), node.horizontal, position != 0)
                         : ScrollBar.glyph(frame.glyphs(), frame.profile(), node.horizontal, position, start, end);
-                frame.text(cell, 0, glyph, inks.cell(position >= start && position < end));
+                if (maximum == 0 || inset() > 0 && (position == 0 && offset == 0
+                        || position == length() - 1 && offset == maximum)) {
+                    glyph = " ";
+                }
+                frame.text(cell, 0, glyph, inks.cell(maximum > 0 && position >= start && position < end));
             }
         }
     }
@@ -1003,7 +1015,8 @@ final class Region {
 
     private Theme.Style paintStyle(Theme theme, Region focus) {
         // An action draws its focus on the face, not on its layout allocation.
-        if (!enabled() && node.view != null && (node.view instanceof ScrollBar || node.view instanceof Tree
+        if (!enabled() && node.view != null && (node.view instanceof Controls.NumberField
+                || node.view instanceof ScrollBar || node.view instanceof Tree
                 || node.view instanceof TextTable || node.view instanceof Virtual || node.view instanceof FilePicker)) {
             return style(theme, Set.of("disabled"));
         }

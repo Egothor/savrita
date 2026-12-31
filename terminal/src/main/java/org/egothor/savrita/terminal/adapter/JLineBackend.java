@@ -68,6 +68,7 @@ public final class JLineBackend implements TerminalBackend {
     private final boolean ascii;
     private final Palette palette;
     private final boolean mouse;
+    private final int escapeMillis;
 
     /**
      * Selects a monochrome display policy.
@@ -103,6 +104,25 @@ public final class JLineBackend implements TerminalBackend {
      * @throws NullPointerException for a null palette
      */
     public JLineBackend(boolean ascii, Palette palette, boolean mouse) {
+        this(ascii, palette, mouse, 150);
+    }
+
+    /**
+     * Configures the delay for distinguishing standalone Escape from a sequence prefix.
+     * Each subsequent character renews the deadline for a fragmented key.
+     *
+     * @param ascii true for ASCII-only output, false for limited Unicode
+     * @param palette explicit color model, or MONO or UNKNOWN for default colors
+     * @param mouse true to enable SGR mouse reporting
+     * @param escapeMillis inter-character timeout from 10 through 1000 milliseconds
+     * @throws IllegalArgumentException if the timeout is outside the supported range
+     * @throws NullPointerException for a null palette
+     */
+    public JLineBackend(boolean ascii, Palette palette, boolean mouse, int escapeMillis) {
+        if (escapeMillis < 10 || escapeMillis > 1000) {
+            throw new IllegalArgumentException("Expected 10–1000 milliseconds");
+        }
+        this.escapeMillis = escapeMillis;
         this.ascii = ascii;
         this.palette = Objects.requireNonNull(palette);
         this.mouse = mouse;
@@ -139,7 +159,7 @@ public final class JLineBackend implements TerminalBackend {
         claim();
         Connection screen;
         try {
-            screen = new Connection(ascii, palette, mouse);
+            screen = new Connection(ascii, palette, mouse, escapeMillis);
         } catch (IOException | RuntimeException | Error failure) {
             release();
             throw failure;
@@ -249,6 +269,7 @@ public final class JLineBackend implements TerminalBackend {
         private final Palette palette;
         private final AtomicBoolean resized = new AtomicBoolean();
         private final int[] incoming = new int[64];
+        private final long[] received = new long[incoming.length];
         private int head;
         private int queued;
         private boolean ended;
@@ -263,11 +284,11 @@ public final class JLineBackend implements TerminalBackend {
         private boolean active;
         private Ink current = new Ink(-1, -1, 0);
 
-        Connection(boolean ascii, Palette palette, boolean mouse) throws IOException {
+        Connection(boolean ascii, Palette palette, boolean mouse, int escapeMillis) throws IOException {
             this.ascii = ascii;
             this.palette = palette;
             this.mouse = mouse;
-            decoder = new KeyDecoder(mouse);
+            decoder = new KeyDecoder(mouse, escapeMillis);
             terminal = systemTerminal();
             osc52 = new Osc52(terminal.output(), () -> active && !stopped);
         }
@@ -353,7 +374,9 @@ public final class JLineBackend implements TerminalBackend {
                         if (stopped) {
                             return;
                         }
-                        incoming[(head + queued) % incoming.length] = character;
+                        int tail = (head + queued) % incoming.length;
+                        incoming[tail] = character;
+                        received[tail] = System.nanoTime();
                         queued++;
                         incoming.notifyAll();
                     }
@@ -437,6 +460,7 @@ public final class JLineBackend implements TerminalBackend {
                 throw new IllegalArgumentException("Negative input timeout");
             }
             synchronized (incoming) {
+                nanos = Math.min(nanos, decoder.remaining(System.nanoTime()));
                 if (queued == 0 && !signalled && inputFailure == null && nanos > 0) {
                     try {
                         if (nanos == Long.MAX_VALUE) {
@@ -456,6 +480,12 @@ public final class JLineBackend implements TerminalBackend {
                 }
                 // Drain only the bounded batch already available, through one decoded event.
                 while (queued > 0) {
+                    // Compare arrival times even when rendering delayed the owner.
+                    long arrival = received[head];
+                    Input expired = decoder.expire(arrival);
+                    if (expired != null) {
+                        return expired;
+                    }
                     int character = incoming[head];
                     incoming[head] = 0;
                     head = (head + 1) % incoming.length;
@@ -466,15 +496,16 @@ public final class JLineBackend implements TerminalBackend {
                         decoder.clear();
                         return new Input(Key.QUIT);
                     }
-                    Input input = decoder.accept((char) character);
-                    if (input != null && input.x() < currentProfile.columns() && input.y() < currentProfile.rows()) {
+                    Input input = decoder.accept((char) character, arrival);
+                    if (input != null && (input.key() == Key.RELEASE || input.key() == Key.DRAG
+                            || input.x() < currentProfile.columns() && input.y() < currentProfile.rows())) {
                         return input;
                     }
                 }
                 if (inputFailure != null) {
                     throw inputFailure;
                 }
-                return null;
+                return decoder.expire(System.nanoTime());
             }
         }
 

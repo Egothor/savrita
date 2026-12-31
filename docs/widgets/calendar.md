@@ -47,7 +47,7 @@ Use the direct picker for date arithmetic. For a generated form with textual dat
 
 ## Select a day
 
-Allow 22 columns and eight rows. The header displays the highlighted year and month. The week starts on Monday. Each day occupies three cells. Click a date or use the arrows at the ends of the header to change months.
+Allow 22 columns and eight rows. The header displays the highlighted year and month. The week starts on Monday. Each day occupies three cells. Modern presentation uses `>` for the selected date, `^` for a separate navigation cursor and `.` for today when no other marker takes priority. A marked date uses `*`, a marked selection uses `+` and a marked cursor uses `!`. Click a date or use the arrows at the ends of the header to change months.
 
 | Key | Movement |
 | --- | --- |

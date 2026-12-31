@@ -33,7 +33,7 @@ period.value("Every two weeks");
 
 The equivalent constructor is `new ChoiceField("Period", options, ChoiceField.Kind.EDITABLE, 1)`. Options must fit one line. The first caption is the initial text. Use `value(text)` or `loadText(text)` to assign a single line of up to 128 UTF-16 units. CR and LF are rejected. An exact match selects the corresponding option. Free text can have no committed option.
 
-While closed, type text including spaces. The current grapheme or a blank at the end is inverted. Left, Right, Home and End move the caret. Backspace and Delete remove graphemes. The closed arrow uses `.comboArrow` or `.comboArrow:focus` when the width exceeds two cells. ASCII displays `v`.
+While closed, type text including spaces. The current grapheme or a blank at the end is inverted. Left, Right, Home and End move the caret. Backspace and Delete remove graphemes. The first and last editable cells reserve space for [overflow indicators](input.md). Click an indicator to move one grapheme. The separate expansion arrow uses `.comboArrow` or `.comboArrow:focus` at the right edge. ASCII displays `v`.
 
 Press Enter, click the arrow or use Up or Down to open a preview. A click inside the closed text area positions the caret. Space or Enter accepts the highlighted option while open. Click a row to commit it. Escape or loss of focus discards the preview. Check `opened()` for visibility. Use `value()` for the text and `selected()` for a matching option. `committedIndex()` is unavailable in editable mode.
 

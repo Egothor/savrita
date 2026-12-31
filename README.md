@@ -32,7 +32,7 @@ Test the same interface in memory. [Automation](docs/automation.md) lets you sen
 
 The root `VERSION` file supplies the default. Use `./gradlew clean build` for a normal build and `./gradlew -q printVersion` to inspect its version. For a local release build, supply `-PreleaseVersion=MAJOR.MINOR.PATCH` to each Gradle invocation. Use three decimal components without leading zeros or suffixes.
 
-The override leaves `VERSION` intact. It can replace a `-SNAPSHOT` default. For a release default, Gradle requires an exact match. For example, `-PreleaseVersion=0.9.2` conflicts with `VERSION` set to `0.9.1`. The [starter](docs/getting-started.md) uses Savrita 0.9.4. Choose Maven Central when the artifacts are available there or use a local repository for a candidate build.
+The override leaves `VERSION` intact. It can replace a `-SNAPSHOT` default. For a release default, Gradle requires an exact match. For example, `-PreleaseVersion=0.9.2` conflicts with `VERSION` set to `0.9.1`. The [starter](docs/getting-started.md) uses Savrita 0.9.5. Choose Maven Central when the artifacts are available there or use a local repository for a candidate build.
 
 After approving the clean release commit and publication, the owner can create an annotated `release@MAJOR.MINOR.PATCH` tag on that commit and push the tag. The release workflow checks the tag and commit, then passes the extracted version to the same Gradle override. The tag push initiates automatic Maven Central publication and a GitHub release. Ordinary branch builds do not run this workflow.
 

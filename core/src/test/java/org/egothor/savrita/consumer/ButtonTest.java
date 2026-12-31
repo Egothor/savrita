@@ -34,6 +34,9 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Palette;
@@ -50,18 +53,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class ButtonTest {
     @Test
     void modernShadowStaysOutsideTheFaceAndRespectsRestrictedProfiles() {
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var run = new Command("run", "Run", () -> true, calls::incrementAndGet);
-        var theme = new Theme(":root { background-color: white } .button { shadow: true; background-color: blue }"
+        AtomicInteger calls = new AtomicInteger();
+        Command run = new Command("run", "Run", () -> true, calls::incrementAndGet);
+        Theme theme = new Theme(":root { background-color: white } .button { shadow: true; background-color: blue }"
                 + " .buttonShadow { background-color: black }");
-        var button = new Button(run);
+        Button button = new Button(run);
         try (Root root = new Root(Node.leaf("run", button), "run", 1, 1, theme)) {
             for (Palette palette : java.util.List.of(Palette.RGB, Palette.ANSI256, Palette.ANSI16, Palette.MONO)) {
                 for (boolean ascii : java.util.List.of(false, true)) {
                     root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
-                    var profile = new Screen.Profile(16, 2, ascii, palette);
+                    Screen.Profile profile = new Screen.Profile(16, 2, ascii, palette);
                     root.updateProfile(profile);
-                    var frame = new Frame(profile);
+                    Frame frame = new Frame(profile);
                     root.paint(frame, new Rect(0, 0, 16, 2));
                     boolean mono = palette == Palette.MONO;
                     assertEquals(ascii || mono ? '|' : '▖', frame.row(0).charAt(10));
@@ -117,7 +120,7 @@ class ButtonTest {
     }
 
     @Test void commandIsSharedWithTheButton() {
-        java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger count = new AtomicInteger();
         Command action = new Command("save", "Save", () -> count.get() == 0, count::incrementAndGet);
         Button button = new Button(action);
         assertSame(action, button.command());
@@ -129,7 +132,7 @@ class ButtonTest {
 
     @Test
     void gestureActivatesOnlyOnReleaseOverTheOriginalButton() {
-        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
         Button button = new Button(new Command("run", "Run", () -> true, calls::incrementAndGet));
         Rect box = new Rect(0, 0, 16, 2);
         Theme theme = new Theme(
@@ -208,9 +211,9 @@ class ButtonTest {
 
     @Test
     void listenersReceiveOneOutcomeForEachAcceptedPress() {
-        var enabled = new java.util.concurrent.atomic.AtomicBoolean(true);
-        var events = new java.util.ArrayList<Button.Event>();
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicBoolean enabled = new AtomicBoolean(true);
+        ArrayList<Button.Event> events = new ArrayList<Button.Event>();
+        AtomicInteger calls = new AtomicInteger();
         Button button = new Button(new Command("save", "Save", enabled::get, calls::incrementAndGet));
         java.util.function.Consumer<Button.Event> listener = events::add;
         button.addListener(listener);
@@ -252,12 +255,12 @@ class ButtonTest {
     }
 
     @Test
-    void defaultEnterNotifiesOnlyTheDefaultButtonEvenWhenItsActionClosesTheWindow() {
-        var events = new java.util.ArrayList<Button.Event>();
+    void enterNotifiesOnlyTheFocusedButtonEvenWhenItsActionClosesTheWindow() {
+        ArrayList<Button.Event> events = new ArrayList<Button.Event>();
         Rect box = new Rect(0, 0, 32, 6);
         try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1, new Theme(""))) {
-            Button save = new Button(new Command("save", "Save", () -> true, root::dismiss));
-            Button other = new Button(new Command("other", "Other", () -> true, () -> fail("other")));
+            Button save = new Button(new Command("save", "Save", () -> true, () -> fail("save")));
+            Button other = new Button(new Command("other", "Other", () -> true, root::dismiss));
             save.addListener(events::add);
             other.addListener(events::add);
             root.open(Node.rows("dialog", Node.leaf("save", save), Node.leaf("other", other)),
@@ -266,14 +269,14 @@ class ButtonTest {
             root.handle(new Screen.Input(Screen.Key.ENTER));
             assertEquals(1, root.windows());
             assertEquals(2, events.size());
-            assertSame(save, events.getFirst().button());
+            assertSame(other, events.getFirst().button());
             assertEquals(Button.Kind.RELEASED_WITH_ACTION, events.getLast().kind());
         }
     }
 
     @Test
     void asciiReplacementKeepsTheRightEdgeAndTheHitAreaAligned() {
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
         Button button = new Button(new Command("wide", "界", () -> true, calls::incrementAndGet));
         Rect box = new Rect(0, 0, 8, 1);
         try (Root root = new Root(Node.leaf("wide", button), "wide", 1, 1, new Theme(""))) {
@@ -288,7 +291,7 @@ class ButtonTest {
 
     @Test
     void sharedDefaultCommandNotifiesTheFocusedPresentation() {
-        var events = new java.util.ArrayList<Button.Event>();
+        ArrayList<Button.Event> events = new ArrayList<Button.Event>();
         Command action = new Command("save", "Save", () -> true, () -> {});
         Button first = new Button(action);
         Button second = new Button(action);
@@ -307,7 +310,7 @@ class ButtonTest {
 
     @Test
     void movingTheWindowCancelsItsPendingAction() {
-        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
         Button button = new Button(new Command("run", "Run", () -> true, calls::incrementAndGet));
         Rect box = new Rect(0, 0, 32, 6);
         Node base = Node.leaf("base",

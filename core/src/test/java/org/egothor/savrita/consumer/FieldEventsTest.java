@@ -62,7 +62,7 @@ class FieldEventsTest {
     }
 
     private static Frame paint(Root root, int width, int height) {
-        var profile = new Screen.Profile(width, height, false, Palette.RGB);
+        Screen.Profile profile = new Screen.Profile(width, height, false, Palette.RGB);
         root.updateProfile(profile);
         Frame frame = new Frame(profile);
         root.paint(frame, new Rect(0, 0, width, height));
@@ -70,13 +70,13 @@ class FieldEventsTest {
     }
 
     @Test void localAccessIsSeparateFromEffectiveNodeExposureAndCommittedValue() {
-        var check = new Toggle("Updates", true);
-        var choice = new Select("Mode", List.of("One", "Two"));
-        var access = new ArrayList<Access>();
-        var values = new ArrayList<BooleanChange>();
-        try (var _ = check.observeAccess(access::add);
-             var _ = choice.observeAccess(access::add);
-             var _ = check.observeBoolean(values::add)) {
+        Toggle check = new Toggle("Updates", true);
+        Select choice = new Select("Mode", List.of("One", "Two"));
+        ArrayList<Access> access = new ArrayList<Access>();
+        ArrayList<BooleanChange> values = new ArrayList<BooleanChange>();
+        try (Subscription _ = check.observeAccess(access::add);
+             Subscription _ = choice.observeAccess(access::add);
+             Subscription _ = check.observeBoolean(values::add)) {
             check.enabled(false);
             check.enabled(false);
             choice.enabled(false);
@@ -99,11 +99,11 @@ class FieldEventsTest {
     }
 
     @Test void closingPreviewOnDisableReportsRollbackBeforeAccess() {
-        var choice = Controls.combo("Pick", List.of("A", "B"), false);
-        var order = new ArrayList<String>();
-        try (var _ = choice.observeSelection(e -> order.add(e.kind().name()));
-             var _ = choice.observeViewport(e -> order.add("rows=" + e.after().capacity()));
-             var _ = choice.observeAccess(e -> order.add("enabled=" + e.enabled()))) {
+        Controls.Choice choice = Controls.combo("Pick", List.of("A", "B"), false);
+        ArrayList<String> order = new ArrayList<String>();
+        try (Subscription _ = choice.observeSelection(e -> order.add(e.kind().name()));
+             Subscription _ = choice.observeViewport(e -> order.add("rows=" + e.after().capacity()));
+             Subscription _ = choice.observeAccess(e -> order.add("enabled=" + e.enabled()))) {
             choice.update(new Rect(0, 0, 20, 2));
             choice.handle(new Input(Key.DOWN));
             choice.enabled(false);
@@ -114,9 +114,9 @@ class FieldEventsTest {
     }
 
     @Test void optionViewportTracksRealOffsetAndResizeSeparatelyFromSelection() {
-        var list = Controls.list("Options", List.of("A", "B", "C", "D"), 2);
-        var changes = new ArrayList<ListViewportChange>();
-        try (var _ = list.observeViewport(changes::add)) {
+        Controls.Choice list = Controls.list("Options", List.of("A", "B", "C", "D"), 2);
+        ArrayList<ListViewportChange> changes = new ArrayList<ListViewportChange>();
+        try (Subscription _ = list.observeViewport(changes::add)) {
             list.update(new Rect(0, 0, 20, 2));
             list.handle(new Input(Key.END));
             list.handle(new Input(Key.END));
@@ -130,7 +130,7 @@ class FieldEventsTest {
     }
 
     @Test void checkedAndNumericConsumersShareStateAcrossFactoriesAndWrappers() {
-        var booleans = new ArrayList<BooleanChange>();
+        ArrayList<BooleanChange> booleans = new ArrayList<BooleanChange>();
         for (Controls.Check check : List.of(new Toggle("Toggle", false), new CheckBox("Check", false),
                 Controls.checkbox("Factory", false))) {
             BooleanValue value = check;
@@ -146,14 +146,14 @@ class FieldEventsTest {
         assertEquals(6, booleans.size());
         assertEquals(Cause.KEYBOARD, booleans.getFirst().cause());
         assertEquals(Cause.PROGRAMMATIC, booleans.getLast().cause());
-        var check = new TriStateCheck("Mixed", TriStateChanges.State.MIXED);
-        var states = new ArrayList<TriStateChange>();
+        TriStateCheck check = new TriStateCheck("Mixed", TriStateChanges.State.MIXED);
+        ArrayList<TriStateChange> states = new ArrayList<TriStateChange>();
         check.observeState(states::add);
         check.handle(new Input(Key.ENTER));
         assertEquals(TriStateChanges.State.CHECKED, check.state());
         assertEquals(TriStateChanges.State.MIXED, states.getFirst().previous());
-        var numbers = new ArrayList<IntChange>();
-        for (var number : List.of(Controls.spinner("X", Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE),
+        ArrayList<IntChange> numbers = new ArrayList<IntChange>();
+        for (Controls.NumberField number : List.of(Controls.spinner("X", Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE),
                 Controls.slider("Y", Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE))) {
             IntValue value = number;
             value.observeInt(numbers::add);
@@ -166,7 +166,7 @@ class FieldEventsTest {
         assertEquals(4, numbers.size());
         assertEquals(Integer.MIN_VALUE, numbers.getFirst().previous());
         assertEquals(Integer.MAX_VALUE, numbers.getFirst().current());
-        var single = Controls.spinner("Fixed", 2, 2, 2);
+        Controls.NumberField single = Controls.spinner("Fixed", 2, 2, 2);
         single.observeInt(numbers::add);
         single.scroll(-1);
         assertEquals(4, numbers.size());
@@ -174,10 +174,10 @@ class FieldEventsTest {
     }
 
     @Test void maskedProducerRedactsEvenRejectedInputAndFormDiagnostics() {
-        for (var field : List.of(Controls.password("Token"), new TextField("Key", TextField.Kind.PASSWORD))) {
-            var changes = new ArrayList<SecretChange>();
-            var errors = new ArrayList<Validation>();
-            var forms = new ArrayList<FormChange>();
+        for (Controls.Field field : List.of(Controls.password("Token"), new TextField("Key", TextField.Kind.PASSWORD))) {
+            ArrayList<SecretChange> changes = new ArrayList<SecretChange>();
+            ArrayList<Validation> errors = new ArrayList<Validation>();
+            ArrayList<FormChange> forms = new ArrayList<FormChange>();
             assertThrows(IllegalStateException.class, field::textChanges);
             field.secretChanges().observeSecret(changes::add);
             field.observeValidation(errors::add);
@@ -207,10 +207,10 @@ class FieldEventsTest {
     }
 
     @Test void ordinaryEditorReportsCaretViewportRejectionsAndBinding() {
-        var memo = Controls.multiline("Memo");
-        var changes = new ArrayList<TextChange>();
-        var errors = new ArrayList<Validation>();
-        var access = new ArrayList<Access>();
+        Controls.Field memo = Controls.multiline("Memo");
+        ArrayList<TextChange> changes = new ArrayList<TextChange>();
+        ArrayList<Validation> errors = new ArrayList<Validation>();
+        ArrayList<Access> access = new ArrayList<Access>();
         memo.textChanges().observeText(changes::add);
         memo.observeValidation(errors::add);
         memo.observeAccess(access::add);
@@ -236,9 +236,9 @@ class FieldEventsTest {
     }
 
     @Test void choiceEventsSeparatePreviewFromImmediateSelectionAndRefresh() {
-        var events = new ArrayList<ChoiceChange>();
-        var options = List.of("A", "B", "C");
-        for (var choice : List.of(Controls.radio("Radio", options), new Select("Inline", options),
+        ArrayList<ChoiceChange> events = new ArrayList<ChoiceChange>();
+        List<String> options = List.of("A", "B", "C");
+        for (Controls.Choice choice : List.of(Controls.radio("Radio", options), new Select("Inline", options),
                 Controls.list("Single", options, 1))) {
             SelectionChanges selection = choice;
             selection.observeSelection(events::add);
@@ -248,15 +248,15 @@ class FieldEventsTest {
         }
         assertEquals(6, events.size());
         assertTrue(events.stream().noneMatch(e -> e.kind() == ChoiceKind.COMMITTED));
-        var multi = Controls.list("Multiple", options, 2);
+        Controls.Choice multi = Controls.list("Multiple", options, 2);
         multi.observeSelection(events::add);
         multi.selected(Set.of(0, 2));
         multi.selected(Set.of(1, 2));
         assertEquals(Set.of("B"), events.getLast().added());
         assertEquals(Set.of("A"), events.getLast().removed());
         assertThrows(UnsupportedOperationException.class, () -> events.getLast().added().clear());
-        var combo = Controls.combo("Combo", options, false);
-        var generation = new AtomicInteger();
+        Controls.Choice combo = Controls.combo("Combo", options, false);
+        AtomicInteger generation = new AtomicInteger();
         combo.refreshOn(() -> List.of(generation.get()), () -> List.of("C", "A", "B"));
         events.clear();
         combo.observeSelection(events::add);
@@ -274,8 +274,8 @@ class FieldEventsTest {
         assertEquals(ChoiceKind.OPTIONS, events.getLast().kind());
         assertEquals("B", combo.value());
         assertEquals(2, combo.committedIndex());
-        var editable = Controls.combo("Edit", options, true);
-        var edits = new ArrayList<TextChange>();
+        Controls.Choice editable = Controls.combo("Edit", options, true);
+        ArrayList<TextChange> edits = new ArrayList<TextChange>();
         editable.textChanges().observeText(edits::add);
         editable.value("custom");
         assertEquals("custom", edits.getFirst().current());
@@ -285,34 +285,34 @@ class FieldEventsTest {
     }
 
     @Test void editableChoiceReportsValidationAndRejectsFixedChoiceRegistration() {
-        var choice = Controls.combo("Edit", List.of("A"), true);
-        var errors = new ArrayList<Validation>();
-        var subscription = choice.observeValidation(errors::add);
+        Controls.Choice choice = Controls.combo("Edit", List.of("A"), true);
+        ArrayList<Validation> errors = new ArrayList<Validation>();
+        Subscription subscription = choice.observeValidation(errors::add);
         choice.validation("Invalid");
         choice.validation("Invalid");
         choice.validation(null);
         subscription.close();
         choice.validation("Invalid");
         assertEquals(List.of(true, false), errors.stream().map(Validation::invalid).toList());
-        var fixed = Controls.combo("Fixed", List.of("A"), false);
+        Controls.Choice fixed = Controls.combo("Fixed", List.of("A"), false);
         assertThrows(IllegalStateException.class, () -> fixed.observeValidation(errors::add));
     }
 
     @Test void modernLabelsHonorExplicitWidthsAndEmptyFieldHints() {
-        var field = Controls.input("A");
-        var choice = Controls.combo("B", List.of("Option"), false);
+        Controls.Field field = Controls.input("A");
+        Controls.Choice choice = Controls.combo("B", List.of("Option"), false);
         field.placeholder("Hint");
         field.labelWidth(10);
         choice.labelWidth(12);
-        var tree = Node.rows("tree", Node.leaf("field", field), Node.leaf("choice", choice));
+        Node tree = Node.rows("tree", Node.leaf("field", field), Node.leaf("choice", choice));
         try (Root root = root(tree, "choice")) {
             Frame frame = paint(root, 40, 2);
-            assertEquals(10, frame.row(0).indexOf("Hint"));
+            assertEquals(11, frame.row(0).indexOf("Hint"));
             int position = frame.row(1).indexOf("Option");
             choice.labelWidth(16);
             assertEquals(position + 4, paint(root, 40, 2).row(1).indexOf("Option"));
             field.labelWidth(4096);
-            assertEquals(20, paint(root, 40, 2).row(0).indexOf("Hint"));
+            assertEquals(21, paint(root, 40, 2).row(0).indexOf("Hint"));
             field.labelWidth(0);
             choice.labelWidth(0);
             root.focus("field");
@@ -324,16 +324,16 @@ class FieldEventsTest {
         assertThrows(IllegalArgumentException.class, () -> field.placeholder(" "));
         assertThrows(IllegalArgumentException.class, () -> field.labelWidth(-1));
         assertThrows(IllegalArgumentException.class, () -> choice.labelWidth(4097));
-        var radio = Controls.radio("Radio", List.of("A"));
+        Controls.Choice radio = Controls.radio("Radio", List.of("A"));
         assertThrows(IllegalArgumentException.class, () -> radio.labelWidth(10));
     }
 
     @Test void popupFollowsWindowAndClosesOnModalDisableAndRemoval() {
-        var combo = Controls.combo("Choice", List.of("A", "B", "C", "D", "E", "F"), false);
-        var changes = new ArrayList<ChoiceChange>();
+        Controls.Choice combo = Controls.combo("Choice", List.of("A", "B", "C", "D", "E", "F"), false);
+        ArrayList<ChoiceChange> changes = new ArrayList<ChoiceChange>();
         combo.observeSelection(changes::add);
         try (Root root = root(Node.leaf("base", Controls.input("Base")), "base")) {
-            var window = root.open(Node.rows("panel", Node.leaf("choice", combo).size(1, 1, 0),
+            Root.Window window = root.open(Node.rows("panel", Node.leaf("choice", combo).size(1, 1, 0),
                     Node.leaf("other", Controls.input("Other"))), "choice", new Rect(4, 1, 24, 4), false);
             paint(root, 44, 10);
             root.handle(new Input(Key.DOWN));
@@ -372,11 +372,11 @@ class FieldEventsTest {
     }
 
     @Test void sliderCaptureAndCalendarNavigationHaveRealBoundaries() {
-        var slider = Controls.slider("Level", -10, 10, 0);
-        var gestures = new ArrayList<Gesture>();
+        Controls.NumberField slider = Controls.slider("Level", -10, 10, 0);
+        ArrayList<Gesture> gestures = new ArrayList<Gesture>();
         slider.observeGestures(gestures::add);
-        var date = new DatePicker(LocalDate.of(2024, 1, 31));
-        var history = new ArrayList<DateChange>();
+        DatePicker date = new DatePicker(LocalDate.of(2024, 1, 31));
+        ArrayList<DateChange> history = new ArrayList<DateChange>();
         date.observeDate(history::add);
         date.today(date.value());
         try (Root root = root(Node.rows("tree", Node.leaf("slider", slider).size(1, 1, 0),
@@ -402,12 +402,12 @@ class FieldEventsTest {
     }
 
     @Test void draftValidationSubmissionApplicationAndCancellationAreDistinct() {
-        var name = Controls.input("Name");
-        var submitted = new ArrayList<String>();
-        var events = new ArrayList<FormChange>();
+        Controls.Field name = Controls.input("Name");
+        ArrayList<String> submitted = new ArrayList<String>();
+        ArrayList<FormChange> events = new ArrayList<FormChange>();
         try (Root root = root(Node.leaf("base", Controls.input("Base")), "base")) {
-            var rules = new InputForm().field("name", name, InputForm.required(20));
-            var draft = new Draft<>(root, "Draft", 36, 8,
+            InputForm rules = new InputForm().field("name", name, InputForm.required(20));
+            Draft<String> draft = new Draft<>(root, "Draft", 36, 8,
                     List.of(new Draft.Part(Node.leaf("name", name), "", "", null, null)),
                     rules, name::value, value -> List.of(), submitted::add);
             draft.observeForm(events::add);
@@ -433,17 +433,17 @@ class FieldEventsTest {
     }
 
     @Test void alignmentSurvivesHiddenFieldsAndCompactWidths() {
-        var shortField = Controls.input("A");
-        var wideField = new TextField("中中中");
+        Controls.Field shortField = Controls.input("A");
+        TextField wideField = new TextField("中中中");
         shortField.value("abc");
         wideField.value("def");
         try (Root root = root(Node.rows("tree", Node.leaf("short", shortField).size(2, 2, 0),
                 Node.leaf("wide", wideField).size(2, 2, 0)), "short")) {
             Frame frame = paint(root, 36, 4);
-            assertEquals(9, frame.row(0).indexOf("abc"));
-            assertEquals(9, frame.row(2).indexOf("def"));
+            assertEquals(10, frame.row(0).indexOf("abc"));
+            assertEquals(10, frame.row(2).indexOf("def"));
             root.visible("wide", false);
-            assertEquals(9, paint(root, 36, 4).row(0).indexOf("abc"));
+            assertEquals(10, paint(root, 36, 4).row(0).indexOf("abc"));
             frame = paint(root, 8, 4);
             assertTrue(frame.row(1).contains("abc"));
             shortField.value("abcdefghijklmnop");
@@ -455,10 +455,10 @@ class FieldEventsTest {
     }
 
     @Test void fieldListenersUseSnapshotOrderAndDetachWithTheirOwner() {
-        var field = new TextField("Name");
-        var order = new ArrayList<String>();
-        var text = field.textChanges();
-        var remove = new Subscription[1];
+        TextField field = new TextField("Name");
+        ArrayList<String> order = new ArrayList<String>();
+        TextChanges text = field.textChanges();
+        Subscription[] remove = new Subscription[1];
         Consumer<TextChange> late = event -> order.add("late " + event.current());
         text.observeText(event -> {
             order.add("first " + event.current());
@@ -480,9 +480,9 @@ class FieldEventsTest {
     }
 
     @Test void inputFormTracksActualDirtyTransitionsAndResetsAfterLoading() {
-        var field = Controls.input("Name");
-        var form = new InputForm().field("name", field, InputForm.required(20));
-        var events = new ArrayList<FormChange>();
+        Controls.Field field = Controls.input("Name");
+        InputForm form = new InputForm().field("name", field, InputForm.required(20));
+        ArrayList<FormChange> events = new ArrayList<FormChange>();
         form.observeForm(events::add);
         field.value("A");
         field.value("B");
@@ -494,14 +494,14 @@ class FieldEventsTest {
     }
 
     @Test void sharedFormMembershipAndRetainedChoiceEndWithTheirOwner() {
-        var field = Controls.input("Name");
-        var first = new InputForm().field("name", field, InputForm.required(20));
-        var second = new InputForm().field("name", field, InputForm.required(20));
-        var one = new ArrayList<FormChange>();
-        var two = new ArrayList<FormChange>();
-        var registration = first.observeForm(one::add);
+        Controls.Field field = Controls.input("Name");
+        InputForm first = new InputForm().field("name", field, InputForm.required(20));
+        InputForm second = new InputForm().field("name", field, InputForm.required(20));
+        ArrayList<FormChange> one = new ArrayList<FormChange>();
+        ArrayList<FormChange> two = new ArrayList<FormChange>();
+        Subscription registration = first.observeForm(one::add);
         second.observeForm(two::add);
-        var combo = Controls.combo("Pick", List.of("A", "B"), false);
+        Controls.Choice combo = Controls.combo("Pick", List.of("A", "B"), false);
         try (Root root = root(Node.rows("tree", Node.leaf("name", field), Node.leaf("choice", combo)), "choice")) {
             field.value("A");
             assertEquals(1, one.size());
@@ -518,9 +518,9 @@ class FieldEventsTest {
     }
 
     @Test void refreshSupplierReentryDoesNotDuplicateCommitOrClosure() {
-        var combo = Controls.combo("Choice", List.of("A", "B"), false);
-        var events = new ArrayList<ChoiceChange>();
-        var generation = new AtomicInteger();
+        Controls.Choice combo = Controls.combo("Choice", List.of("A", "B"), false);
+        ArrayList<ChoiceChange> events = new ArrayList<ChoiceChange>();
+        AtomicInteger generation = new AtomicInteger();
         combo.observeSelection(events::add);
         combo.refreshOn(() -> List.of(generation.get()), () -> {
             combo.handle(new Input(Key.ENTER));
@@ -537,10 +537,10 @@ class FieldEventsTest {
     }
 
     @Test void confidentialDraftReportsOnlySafeErrorsAndPreservesFirstEligibleResult() {
-        var input = Controls.password("Secret");
-        var events = new ArrayList<FormChange>();
+        Controls.Field input = Controls.password("Secret");
+        ArrayList<FormChange> events = new ArrayList<FormChange>();
         try (Root root = root(Node.leaf("base", Controls.input("Base")), "base")) {
-            var draft = new Draft<>(root, "Draft", 36, 8,
+            Draft<char[]> draft = new Draft<>(root, "Draft", 36, 8,
                     List.of(new Draft.Part(Node.leaf("secret", input), "", "", null, null)),
                     new InputForm(), input::copySecret,
                     value -> List.of(new FieldError("secret", "private-123"), new FieldError("unknown", "private-123")),
@@ -562,8 +562,8 @@ class FieldEventsTest {
 
     @Test void observersDoNotChangeDispositionOrCreateEndpointEvents() {
         for (boolean observe : List.of(false, true)) {
-            var combo = Controls.combo("Pick", List.of("A", "B"), false);
-            var events = new ArrayList<ChoiceChange>();
+            Controls.Choice combo = Controls.combo("Pick", List.of("A", "B"), false);
+            ArrayList<ChoiceChange> events = new ArrayList<ChoiceChange>();
             if (observe) {
                 combo.observeSelection(events::add);
             }
@@ -590,11 +590,11 @@ class FieldEventsTest {
     }
 
     @Test void modernGlyphsRespectCompactAllocationsAndProfileChanges() {
-        var toggle = new Toggle("Updates", true);
-        var mixed = new TriStateCheck("Selection", TriStateChanges.State.MIXED);
-        var slider = Controls.slider("Value", Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
+        Toggle toggle = new Toggle("Updates", true);
+        TriStateCheck mixed = new TriStateCheck("Selection", TriStateChanges.State.MIXED);
+        Controls.NumberField slider = Controls.slider("Value", Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
         slider.sliderHandle(GlyphSet.Role.SLIDER_DIAMOND);
-        var picker = new DatePicker(LocalDate.of(2024, 2, 1));
+        DatePicker picker = new DatePicker(LocalDate.of(2024, 2, 1));
         picker.today(picker.value());
         picker.locale(java.util.Locale.ENGLISH);
         picker.marked(Set.of(picker.value()));
@@ -619,11 +619,11 @@ class FieldEventsTest {
     }
 
     @Test void boundedBranchingAndFanoutKeepAllCommittedChanges() {
-        var field = Controls.input("Name");
-        var received = new AtomicInteger();
-        var admitted = new AtomicInteger();
-        var rejected = new AtomicInteger();
-        var text = field.textChanges();
+        Controls.Field field = Controls.input("Name");
+        AtomicInteger received = new AtomicInteger();
+        AtomicInteger admitted = new AtomicInteger();
+        AtomicInteger rejected = new AtomicInteger();
+        TextChanges text = field.textChanges();
         for (int i = 0; i < 300; i++) {
             text.observeText(e -> received.incrementAndGet());
         }

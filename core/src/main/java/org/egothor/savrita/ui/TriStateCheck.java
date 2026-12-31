@@ -79,7 +79,7 @@ public final class TriStateCheck implements View, TriStateChanges {
         if (state == Objects.requireNonNull(next)) {
             return;
         }
-        var prior = events.begin(cause);
+        Observation.Cause prior = events.begin(cause);
         try {
             State before = state;
             state = next;
@@ -127,8 +127,9 @@ public final class TriStateCheck implements View, TriStateChanges {
             case UNCHECKED -> Role.CHECK_EMPTY;
             case MIXED -> Role.MIXED;
         };
-        canvas.text(0, canvas.focused() ? canvas.glyph(Role.FOCUS) : " ");
-        canvas.strip(0, 1, 1, "checkMark", canvas.focused() ? "focus" : "").text(0, canvas.glyph(role));
+        String style = canvas.disabled() ? "disabled" : canvas.focused() ? "focus" : "";
+        canvas.text(0, canvas.disabled() ? "-" : canvas.focused() ? canvas.glyph(Role.FOCUS) : " ");
+        canvas.strip(0, 1, 1, "checkMark", style).text(0, canvas.glyph(role));
         canvas.text(0, 2, " " + label);
     }
 }

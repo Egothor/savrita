@@ -1,8 +1,20 @@
-# Savrita 0.9.4
+# Savrita 0.9.5
 
 Java 25 · Linux terminal adapter · BSD 3-Clause License
 
-## Changes since 0.9.3
+## Changes since 0.9.4
+
+- [Escape and Ctrl+G](docs/keyboard.md) cancel one active context. The adapter distinguishes standalone Escape after 150 ms by default. Function input retains command aliases and Alt activates [linked labels](docs/widgets/label.md).
+- Numeric spinners support custom steps and bounded pointer repetition. Single-line editors reserve overflow cells while preserving input capacity. Updated control states use the existing themes and glyph profiles.
+- **Enter now activates the focused button or highlighted action.** A focused Cancel takes priority over default Save. Editors and enclosing handlers retain first refusal before the default.
+
+Use matching core, terminal and processor artifacts. Rebuild generated companions and review [migration](docs/api.md#moving-from-094) for modeless cancellation and physical function events.
+
+## Savrita 0.9.4
+
+Java 25 · Linux terminal adapter · BSD 3-Clause License
+
+### Changes since 0.9.3
 
 - [Navigation and commands](docs/commands.md) support localized menu headings, keyboard fallback and validated runtime key changes. Conflicting assignments leave the current bindings in effect.
 - [Preferences](docs/widgets/preferences.md) save selected settings to an application-authorized file. Language changes take effect on restart. [Workspace layouts](docs/widgets/workspace.md) separately restore modeless windows, tabs and split preferences. Tile and cascade use the current desktop size.

@@ -25,12 +25,12 @@ java {
 }
 
 dependencies {
-    implementation 'org.egothor:savrita-core:0.9.4'
-    implementation 'org.egothor:savrita-terminal:0.9.4'
+    implementation 'org.egothor:savrita-core:0.9.5'
+    implementation 'org.egothor:savrita-terminal:0.9.5'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
-    annotationProcessor 'org.egothor:savrita-processor:0.9.4'
-    annotationProcessor 'org.egothor:savrita-core:0.9.4'
+    annotationProcessor 'org.egothor:savrita-processor:0.9.5'
+    annotationProcessor 'org.egothor:savrita-core:0.9.5'
 }
 
 tasks.withType(JavaCompile).configureEach {

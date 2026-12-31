@@ -492,11 +492,12 @@ public class Button implements View, Profiled {
     }
 
     /**
-     * Defers Enter to the window default action.
+     * Gives this focused button priority over the window default.
      *
-     * @return false so the window can dispatch Enter
+     * @return true after handling the focused activation
      */
     @Override public boolean handleDefaultEnter() {
-        return false;
+        activate(Source.KEYBOARD);
+        return true;
     }
 }

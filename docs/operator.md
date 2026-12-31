@@ -34,7 +34,7 @@ The workbench starts in Modern Dark. Choose `--modern-light`, `--dark`, `--light
 | --- | --- |
 | **Tab**, **Shift+Tab** | Move forward or backward through eligible controls. |
 | **Enter** | Activate the focused control or the window's default command. In a collection, select the current record. |
-| **Ctrl+G** | Dismiss a dialog or menu. At the workbench base screen, open the main menu. Use this key for Escape because a literal Escape byte starts a terminal sequence. |
+| **Escape or Ctrl+G** | Dismiss a dialog or menu. At the workbench base screen, open the main menu. Ctrl+G bypasses the Escape timeout. |
 | **Arrow keys**, **Home**, **End** | Move the cursor or navigate the focused control. |
 | **Backspace**, **Delete** | Erase text in an editor. In a collection, Backspace requests a retry. |
 | **Page Up**, **Page Down** | Move between pages in a collection or scroll a view that supports paging. |

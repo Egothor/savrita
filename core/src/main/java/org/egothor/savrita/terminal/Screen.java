@@ -50,7 +50,8 @@ public interface Screen extends TerminalBackend.Lease {
      */
     interface Timed extends Screen {
         /**
-         * Reads at most one event. Partial input must survive a timeout.
+         * Reads at most one event. A polling timeout preserves partial input
+         * until the protocol's own deadline.
          *
          * @param timeoutMillis positive upper bound on the input wait in milliseconds
          * @return the next event or null if none is ready
@@ -168,8 +169,8 @@ public interface Screen extends TerminalBackend.Lease {
          */
         RIGHT,
         /**
-         * Requests dismissal of the current overlay.
-         * The xterm profile maps Ctrl+G to this event.
+         * Requests contextual cancellation.
+         * The xterm profile maps standalone Escape and Ctrl+G to this event.
          */
         ESCAPE,
         /**
@@ -222,6 +223,11 @@ public interface Screen extends TerminalBackend.Lease {
          * The payload contains exactly one lowercase ASCII letter.
          */
         MNEMONIC,
+        /**
+         * Reports a physical F1–F10 key with its historical lowercase command alias.
+         * The alias participates in command routing without activating linked labels.
+         */
+        FUNCTION,
         /**
          * Reports a primary mouse button press.
          * The coordinates identify the cell where the press began.
@@ -295,7 +301,7 @@ public interface Screen extends TerminalBackend.Lease {
      * independently of the current screen size.
      *
      * @param key non-null event kind
-     * @param text up to 1024 UTF-16 units for TEXT, lowercase ASCII letter for MNEMONIC, empty otherwise
+     * @param text up to 1024 UTF-16 units for TEXT, lowercase ASCII letter for MNEMONIC or FUNCTION, empty otherwise
      * @param x pointer column from 0 through 65,535, or -1 for other events
      * @param y pointer row from 0 through 65,535, or -1 for other events
      */
@@ -341,7 +347,7 @@ public interface Screen extends TerminalBackend.Lease {
          *
          * @param key event kind
          * @param text up to 1,024 UTF-16 units for TEXT, one lowercase ASCII letter for
-         *         MNEMONIC, or an empty string for other keys
+         *         MNEMONIC or FUNCTION, or an empty string for other keys
          * @param x pointer column or -1
          * @param y pointer row or -1
          * @throws NullPointerException for a null key or text
@@ -355,9 +361,10 @@ public interface Screen extends TerminalBackend.Lease {
             if (pointer ? x < 0 || y < 0 || x >= 65536 || y >= 65536 : x != -1 || y != -1) {
                 throw new IllegalArgumentException("Invalid input coordinates");
             }
+            boolean mnemonic = key == Key.MNEMONIC || key == Key.FUNCTION;
             if (text.length() > 1024
-                    || key == Key.MNEMONIC && (text.length() != 1 || text.charAt(0) < 'a' || text.charAt(0) > 'z')
-                    || key != Key.TEXT && key != Key.MNEMONIC && !text.isEmpty()) {
+                    || mnemonic && (text.length() != 1 || text.charAt(0) < 'a' || text.charAt(0) > 'z')
+                    || key != Key.TEXT && !mnemonic && !text.isEmpty()) {
                 throw new IllegalArgumentException("Invalid input payload");
             }
         }

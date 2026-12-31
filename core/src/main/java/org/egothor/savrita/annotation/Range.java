@@ -72,6 +72,14 @@ public @interface Range {
     int max();
 
     /**
+     * Configures spinner adjustments. Page keys move by ten steps.
+     * The processor rejects nonpositive steps and custom steps on sliders.
+     *
+     * @return positive spinner increment, defaulting to one
+     */
+    int step() default 1;
+
+    /**
      * Selects the interaction used to change the value.
      *
      * @return the integer control presentation, defaulting to a spinner

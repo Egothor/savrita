@@ -38,6 +38,7 @@ import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.ui.Form;
+import org.egothor.savrita.ui.Observation.Subscription;
 import org.junit.jupiter.api.Test;
 import static org.egothor.savrita.terminal.Screen.Key.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,10 +54,10 @@ class FormTest {
 
     @Test
     void standaloneEditorReportsOnlyActualFocusTextCaretAndRejection() {
-        var order = new java.util.ArrayList<String>();
-        try (var _ = form.observeFocus(e -> order.add(e.previous() + ">" + e.current()));
-             var _ = form.textChanges().observeText(e -> order.add(e.current() + "@" + e.caret()));
-             var _ = form.observeValidation(e -> order.add(e.code().name()))) {
+        java.util.ArrayList<String> order = new java.util.ArrayList<String>();
+        try (Subscription _ = form.observeFocus(e -> order.add(e.previous() + ">" + e.current()));
+             Subscription _ = form.textChanges().observeText(e -> order.add(e.current() + "@" + e.caret()));
+             Subscription _ = form.observeValidation(e -> order.add(e.code().name()))) {
             form.handle(new Input(LEFT));
             form.handle(new Input(TEXT, "AB"));
             form.handle(new Input(LEFT));
@@ -76,14 +77,14 @@ class FormTest {
     void focusRoutesTextAndButtonActivation() {
         form.handle(new Input(TEXT, "Ae\u0301"));
         form.handle(new Input(BACKSPACE));
-        assertEquals(">Name: A            ", row(1));
+        assertEquals(">Name:  A           ", row(1));
         form.handle(new Input(NEXT));
         form.handle(new Input(TEXT, "ignored"));
         assertEquals(">[Save]             ", row(2));
         form.handle(new Input(ENTER));
         assertEquals("Saved A             ", row(3));
         form.handle(new Input(PREVIOUS));
-        assertEquals(">Name: A            ", row(1));
+        assertEquals(">Name:  A           ", row(1));
     }
 
     @Test
@@ -91,12 +92,12 @@ class FormTest {
         form.handle(new Input(TEXT, "a".repeat(128)));
         form.handle(new Input(TEXT, "x"));
         assertEquals("Input limit         ", row(3));
-        assertEquals(">Name: aaaaaaaaaaaa ", row(1));
+        assertEquals(">Name: <aaaaaaaaaa  ", row(1));
         form.handle(new Input(PASTE_LIMIT));
         assertEquals("Paste discarded     ", row(3));
         form.handle(new Input(BACKSPACE));
         form.handle(new Input(TEXT, "\033"));
-        assertTrue(row(1).endsWith("? "));
+        assertTrue(row(1).endsWith("?  "));
         assertThrows(IllegalArgumentException.class, () -> new Form("TooLong", "Save", x -> x));
     }
 

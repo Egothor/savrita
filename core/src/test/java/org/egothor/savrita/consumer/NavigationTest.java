@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationTest {
     private static Frame paint(Root root, int width, int height) {
-        var profile = new Screen.Profile(width, height, false, Palette.RGB);
+        Screen.Profile profile = new Screen.Profile(width, height, false, Palette.RGB);
         root.updateProfile(profile);
         Frame frame = new Frame(profile);
         root.paint(frame, new Rect(0, 0, width, height));
@@ -63,14 +63,14 @@ class NavigationTest {
 
     @Test
     void stackAndDividerReportActualSelectionAndClampedAllocation() {
-        var stack = Node.stack("pages", page("One"), page("Two"));
-        var pane = Node.splitPane("divider", true, stack, page("Other"));
-        var changes = new ArrayList<Observation.StackChange>();
-        var moves = new ArrayList<Observation.DividerChange>();
+        Node stack = Node.stack("pages", page("One"), page("Two"));
+        Node pane = Node.splitPane("divider", true, stack, page("Other"));
+        ArrayList<Observation.StackChange> changes = new ArrayList<Observation.StackChange>();
+        ArrayList<Observation.DividerChange> moves = new ArrayList<Observation.DividerChange>();
         try (Root root = new Root(pane, "One", 1, 1, new Theme("split { separation: none }"))) {
             paint(root, 21, 3);
-            try (var _ = root.observeStack("pages", changes::add);
-                 var _ = root.observeDivider("divider", moves::add)) {
+            try (Observation.Subscription _ = root.observeStack("pages", changes::add);
+                 Observation.Subscription _ = root.observeDivider("divider", moves::add)) {
                 root.select("pages", 1);
                 root.select("pages", 1);
                 root.visible("Two", false);
@@ -101,8 +101,8 @@ class NavigationTest {
 
     @Test
     void tabsReportRealSelectionAvailabilityAndReplacementWithoutPaintEvents() {
-        var tabs = Node.tabs("tabs", page("One"), page("Two"), page("Three"));
-        var changes = new ArrayList<Observation.TabChange>();
+        Node tabs = Node.tabs("tabs", page("One"), page("Two"), page("Three"));
+        ArrayList<Observation.TabChange> changes = new ArrayList<Observation.TabChange>();
         try (Root root = new Root(tabs, "tabs", 1, 1, Theme.modernLight())) {
             root.glyphs(GlyphSet.MODERN);
             paint(root, 32, 5);
@@ -112,16 +112,16 @@ class NavigationTest {
             assertTrue(changes.isEmpty());
             root.enabled("Two", false);
             root.handle(new Input(Key.RIGHT));
-            var frame = paint(root, 32, 5);
+            Frame frame = paint(root, 32, 5);
             assertTrue(frame.row(0).contains("-[Two]"));
             assertTrue(frame.row(0).contains(">[Three]"));
             assertEquals(2, changes.size());
-            var selected = assertInstanceOf(Observation.TabSelection.class, changes.getLast());
+            Observation.TabSelection selected = assertInstanceOf(Observation.TabSelection.class, changes.getLast());
             assertEquals("One", selected.before().id());
             assertEquals("Three", selected.after().id());
             assertEquals(Observation.Cause.KEYBOARD, selected.cause());
             root.replace("Three", page("Three"));
-            var replacement = assertInstanceOf(Observation.TabSelection.class, changes.getLast());
+            Observation.TabSelection replacement = assertInstanceOf(Observation.TabSelection.class, changes.getLast());
             assertNotEquals(replacement.before(), replacement.after());
             assertEquals(root.selectedTab("tabs"), replacement.after());
             root.visible("Three", false);
@@ -142,16 +142,17 @@ class NavigationTest {
     @Test
     void regionalTracksUseTheSameGeometryForCaptureClampingAndPainting() {
         for (boolean horizontal : List.of(false, true)) {
-            var pane = Node.scroll("pane", horizontal, Node.leaf("wide", Controls.label("content")).size(50, 50, 0));
+            Node pane = Node.scroll("pane", horizontal, Node.leaf("wide", Controls.label("content")).size(50, 50, 0));
             try (Root root = new Root(pane, "pane", 1, 1, Theme.modernDark())) {
                 root.glyphs(GlyphSet.MODERN);
-                var events = new ArrayList<Observation.ScrollChange>();
+                ArrayList<Observation.ScrollChange> events = new ArrayList<Observation.ScrollChange>();
                 root.observeScroll("pane", events::add);
                 Frame frame = paint(root, 10, 10);
                 assertEquals(1, events.size());
                 assertEquals(new Observation.Viewport(50, 10, 0, 40), root.viewport("pane"));
-                assertEquals(horizontal ? "◂" : "▴", frame.row(horizontal ? 9 : 0).substring(horizontal ? 0 : 9,
+                assertEquals(" ", frame.row(horizontal ? 9 : 0).substring(horizontal ? 0 : 9,
                         horizontal ? 1 : 10));
+                assertEquals(horizontal ? "▸" : "▾", frame.row(9).substring(9));
                 root.handle(new Input(Key.CLICK, horizontal ? 1 : 9, horizontal ? 9 : 1));
                 root.handle(new Input(Key.DRAG, 9, 9));
                 root.handle(new Input(Key.RELEASE, 9, 9));
@@ -179,7 +180,7 @@ class NavigationTest {
 
     @Test
     void plainModelReportsConfirmedMovementAndCapturedGestureOnly() {
-        var model = new ScrollBar.Model() {
+        ScrollBar.Model model = new ScrollBar.Model() {
             private int position;
 
             @Override public ScrollBar.Range range() {
@@ -190,8 +191,8 @@ class NavigationTest {
                 position = Math.min(20, offset);
             }
         };
-        var bar = new ScrollBar(ScrollBar.Axis.HORIZONTAL, model);
-        var changes = new ArrayList<ScrollBar.Change>();
+        ScrollBar bar = new ScrollBar(ScrollBar.Axis.HORIZONTAL, model);
+        ArrayList<ScrollBar.Change> changes = new ArrayList<ScrollBar.Change>();
         bar.observe(changes::add);
         bar.update(new Rect(0, 0, 10, 1));
         bar.handle(new Input(Key.END));
@@ -210,13 +211,13 @@ class NavigationTest {
 
     @Test
     void sharedRangeUsesOneOwnerForBothBars() {
-        var tree = new Tree(List.of(new Tree.Item("a", "A", List.of()), new Tree.Item("b", "B", List.of()),
+        Tree tree = new Tree(List.of(new Tree.Item("a", "A", List.of()), new Tree.Item("b", "B", List.of()),
                 new Tree.Item("c", "C", List.of())));
-        var model = tree.scrollModel();
-        var left = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
-        var right = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
+        ScrollBar.ObservableModel model = tree.scrollModel();
+        ScrollBar left = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
+        ScrollBar right = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
         tree.update(new Rect(0, 0, 8, 1));
-        var events = new ArrayList<ScrollBar.RangeChange>();
+        ArrayList<ScrollBar.RangeChange> events = new ArrayList<ScrollBar.RangeChange>();
         model.observeRange(events::add);
         left.handle(new Input(Key.END));
         assertEquals(2, right.range().position());

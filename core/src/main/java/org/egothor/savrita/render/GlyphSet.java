@@ -102,6 +102,14 @@ public final class GlyphSet {
          */
         DECREMENT("-", "-", "-", "−"),
         /**
+         * Marks the spinner button that increases the numeric value.
+         */
+        INCREMENT("+", "+", "+", "+"),
+        /**
+         * Replaces a spinner direction when that adjustment is unavailable.
+         */
+        STEP_UNAVAILABLE(".", ".", ".", "◦"),
+        /**
          * Locates the movable handle on a compact switch. Its position represents the current setting.
          */
         SWITCH_KNOB("*", "█", "█", "●"),

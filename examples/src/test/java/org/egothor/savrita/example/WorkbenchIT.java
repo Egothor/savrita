@@ -85,6 +85,11 @@ class WorkbenchIT {
             input(new Screen.Input(key));
         }
 
+        void click(int column, int row) {
+            input(new Screen.Input(CLICK, column, row));
+            input(new Screen.Input(RELEASE, column, row));
+        }
+
         void render() {
             root.update(box, Palette.MONO);
             frame = new Frame(new Screen.Profile(box.width(), box.height(), true));
@@ -167,15 +172,15 @@ class WorkbenchIT {
             assertEquals("workspace", ui.root.focused());
             assertTrue(ui.row(3).contains("Settings"), ui.row(3));
             assertTrue(ui.row(10).contains("[ ON *] Notifications"));
-            assertTrue(ui.row(12).contains("(*) Rows: Compact"));
+            assertTrue(ui.row(12).contains("Rows:  (*) Compact"), ui.row(12));
             assertTrue(ui.row(15).contains("Review failed imports."));
             assertTrue(ui.row(16).contains("Notify the support team."));
-            assertTrue(ui.row(22).contains(" Tab  Space select  Enter save  Ctrl-G cancel "));
+            assertTrue(ui.row(22).contains(" Tab  Space select  Enter save  Esc cancel "));
             assertTrue(ui.row(20).substring(5, 57).isBlank(), ui.row(20));
             ui.input(new Screen.Input(MNEMONIC, "i"));
             assertEquals(3, ui.root.windows());
             assertTrue(ui.row(5).contains("Live inspector"), ui.row(5));
-            assertTrue(ui.row(15).contains(" F9 Context   Ctrl-G Back "), ui.row(15));
+            assertTrue(ui.row(15).contains(" F9 Context   Esc Back "), ui.row(15));
             assertTrue(ui.row(12).substring(25, 71).isBlank(), ui.row(12));
             assertTrue(ui.row(13).contains("Read"), ui.row(13));
             ui.key(ENTER);
@@ -191,7 +196,7 @@ class WorkbenchIT {
             assertFalse(ui.row(6).contains("Enter 1 to 32"));
             ui.input(new Screen.Input(MNEMONIC, "a"));
             assertEquals(4, ui.root.windows());
-            ui.input(new Screen.Input(CLICK, 1, 1));
+            ui.click(1, 1);
             assertEquals("actions", ui.root.focused());
             ui.key(ESCAPE);
             assertEquals("workspace", ui.root.focused());
@@ -213,7 +218,7 @@ class WorkbenchIT {
         try (Driver ui = new Driver(null)) {
             ui.resize(100, 25);
             ui.input(FunctionKey.F2.input());
-            ui.input(new Screen.Input(CLICK, 8, 10));
+            ui.click(8, 10);
             assertEquals("notify", ui.root.focused());
             assertTrue(ui.row(10).contains("[* OFF] Notifications"), ui.row(10));
             ui.key(ESCAPE);
@@ -306,11 +311,11 @@ class WorkbenchIT {
             ui.input(FunctionKey.F2.input());
             ui.key(NEXT);
             ui.key(RIGHT);
-            assertTrue(ui.row(8).contains("Alerts: Errors"));
+            assertTrue(ui.row(8).contains("Alerts:    Errors"), ui.row(8));
             assertTrue(ui.row(8).contains("Initial view"));
             assertTrue(ui.row(12).contains("Threshold"), ui.row(12));
             assertTrue(ui.row(12).contains("Retries"), ui.row(12));
-            ui.input(new Screen.Input(CLICK, 36, 12));
+            ui.click(36, 12);
             assertEquals("retries", ui.root.focused());
             ui.input(FunctionKey.F6.input());
             for (int i = 0; i < 12; i++) {
@@ -444,7 +449,8 @@ class WorkbenchIT {
                     }
                 }
                 int row = id.equals("alerts") ? 8 : 9;
-                int column = id.equals("alerts") ? 8 : 35;
+                int column = frame.row(row).indexOf(id.equals("alerts") ? "Errors" : "Table");
+                assertTrue(column >= 0, frame.row(row));
                 assertEquals(0x67dfcc, frame.ink(column, row).background());
             }
         }
@@ -462,9 +468,13 @@ class WorkbenchIT {
                 Frame frame = new Frame(profile);
                 ui.root.paint(frame, ui.box);
                 int window = frame.ink(50, 20).background();
-                for (int y : new int[]{6, 8, 9, 15}) {
+                for (int y : new int[]{6, 15}) {
                     assertEquals(' ', frame.row(y).charAt(50));
                     assertEquals(window, frame.ink(50, y).background(), theme);
+                }
+                for (int y : new int[]{8, 9}) {
+                    assertEquals(' ', frame.row(y).charAt(50));
+                    assertEquals(frame.ink(40, y).background(), frame.ink(50, y).background(), theme);
                 }
                 if (theme.equals("Dark")) {
                     assertEquals(0x74dfdd, frame.ink(8, 5).background());
@@ -477,7 +487,7 @@ class WorkbenchIT {
                 frame = new Frame(profile);
                 ui.root.paint(frame, ui.box);
                 assertEquals(window, frame.ink(50, 6).background());
-                assertEquals(window, frame.ink(50, 8).background());
+                assertEquals(frame.ink(40, 8).background(), frame.ink(50, 8).background());
                 if (theme.equals("Dark")) {
                     assertEquals(0xdceaf2, frame.ink(8, 5).background());
                     assertEquals(0x74dfdd, frame.ink(8, 8).background());
@@ -540,7 +550,7 @@ class WorkbenchIT {
             ui.key(RIGHT);
             ui.root.focus("alerts");
             ui.input(new Screen.Input(TEXT, " "));
-            assertTrue(ui.row(8).contains("*Alerts: Errors"));
+            assertTrue(ui.row(8).contains("Alerts: >* Errors"), ui.row(8));
             ui.key(ENTER);
             assertEquals(3, ui.root.windows());
             assertTrue(ui.row(9).contains("Confirm * "), ui.row(9));
@@ -564,17 +574,18 @@ class WorkbenchIT {
             ui.key(NEXT);
             assertEquals("filter", ui.root.focused());
             ui.input(new Screen.Input(TEXT, " "));
-            assertTrue(ui.row(9).contains("Filter: all"));
-            assertTrue(ui.row(10).contains("Filter: even"));
-            ui.input(new Screen.Input(CLICK, 10, 10));
+            int entry = ui.row(9).indexOf("all");
+            assertTrue(entry >= 0, ui.row(9));
+            assertEquals(entry, ui.row(10).indexOf("even"), ui.row(10));
+            ui.click(10, 10);
             assertTrue(ui.row(8).contains("Filter: even"));
             ui.key(PREVIOUS);
             ui.key(RIGHT);
-            assertTrue(ui.row(8).contains("Alerts: Errors"));
+            assertTrue(ui.row(8).contains("Alerts:    Errors"), ui.row(8));
             ui.key(RIGHT);
             assertTrue(ui.row(9).substring(5, 57).isBlank());
             assertTrue(ui.row(10).contains("Token"));
-            ui.input(new Screen.Input(CLICK, 12, 10));
+            ui.click(12, 10);
             ui.root.inputSecret("secret".toCharArray());
             ui.render();
             assertFalse(ui.row(10).contains("secret"));
@@ -616,9 +627,9 @@ class WorkbenchIT {
             assertEquals("workspace", ui.root.focused());
             ui.input(new Screen.Input(CLICK, 8, 10));
             assertTrue(ui.row(10).contains("[* OFF] Notifications"));
-            ui.input(new Screen.Input(CLICK, 10, 13));
-            assertTrue(ui.row(13).contains("(*) Rows: Comfortable"));
-            ui.input(new Screen.Input(CLICK, 17, 5));
+            ui.click(10, 13);
+            assertTrue(ui.row(13).contains("(*) Comfortable"), ui.row(13));
+            ui.click(18, 5);
             ui.input(new Screen.Input(TEXT, "A"));
             assertTrue(ui.row(5).contains("AExplorer"));
             int next = ui.row(5).indexOf("Explorer");
@@ -674,6 +685,8 @@ class WorkbenchIT {
             ui.input(new Screen.Input(CLICK, 8, 21));
             ui.key(ESCAPE);
             ui.input(new Screen.Input(RELEASE, 8, 21));
+            assertEquals(2, ui.root.windows());
+            ui.key(ESCAPE);
             assertEquals(1, ui.root.windows());
         }
     }
@@ -728,7 +741,7 @@ class WorkbenchIT {
             ui.key(RIGHT);
             assertTrue(ui.row(7).contains(". Queued"));
             assertTrue(ui.row(5).contains("- Imports"));
-            ui.input(new Screen.Input(CLICK, 13, 6));
+            ui.click(13, 6);
             assertTrue(ui.row(6).contains("+ Daily imports"));
             assertFalse(ui.row(7).contains("Queued"));
             ui.key(ESCAPE);

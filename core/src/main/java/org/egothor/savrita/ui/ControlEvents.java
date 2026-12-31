@@ -44,6 +44,21 @@ final class ControlEvents {
     private Delivery delivery = new Delivery();
     Messages messages = UiOptions.DEFAULT.messages();
     private Observation.Target target;
+    Controls.Menu.Caption caption;
+    private int captionStart;
+    private int captionEnd;
+
+    void mark(View.Canvas canvas, int start, int limit) {
+        if (caption != null) {
+            captionStart = start;
+            captionEnd = Math.min(limit, start + Editor.cells(caption.text(), canvas.ascii()));
+            caption.mark(canvas, start, limit);
+        }
+    }
+
+    boolean captionHit(int row, int column) {
+        return caption != null && row == 0 && column >= captionStart && column < captionEnd;
+    }
     private Delivery.Signal<?>[] signals;
     private Runnable changed;
     private Runnable detached;

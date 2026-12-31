@@ -301,8 +301,11 @@ final class Documents {
 
     private void help() {
         HelpBrowser browser = new HelpBrowser(new RichTextViewer(RichText.builder().build()), topics());
-        Runnable show = () -> root.open(Node.leaf("documentHelp", browser).style("surface", "main"),
-                "documentHelp", new Rect(12, 4, 70, 15), false).title("Document help");
+        Runnable show = () -> {
+            Root.Window help = root.open(Node.leaf("documentHelp", browser).style("surface", "main"),
+                    "documentHelp", new Rect(12, 4, 70, 15), false).title("Document help");
+            help.onDismiss(help::close);
+        };
         browser.help(() -> switch (root.focused()) {
             case "documentEditor" -> "edit";
             case "documentLog" -> "log";

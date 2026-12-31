@@ -55,8 +55,8 @@ import org.egothor.savrita.ui.FieldError;
 record ReportOptions(
         @Page("Report") @Label(value = "report.name", page = "report.page")
         @Input(label = "Name", required = true, max = 32, trim = true) String name,
-        @Page("Report") @Group("Limits") @Label(group = "report.limits")
-        @Check(label = "Limit rows", kind = CheckKind.TOGGLE) boolean limited,
+        @Page("Report") @Group("Limits") @Label(group = "report.limits", mnemonic = true)
+        @Check(label = "~Limit rows", kind = CheckKind.TOGGLE) boolean limited,
         @Page("Report") @Group("Limits") @EnabledBy(value = "canLimit", inputs = {"limited", "name"}) @Range(label = "Rows", min = 0, max = 100)
         int rows,
         @Page("Report") @VisibleBy(value = "showUnit", inputs = {"limited", "rows"})

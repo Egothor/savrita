@@ -119,7 +119,7 @@ class TextTableTest {
         TextTable grid = new TextTable(List.of("A", "B"), List.of(List.of("1", "2"), List.of("3", "4")));
         grid.widths(5, 5);
         grid.update(new Rect(0, 0, 10, 4));
-        var changes = new ArrayList<TextTable.Change>();
+        ArrayList<TextTable.Change> changes = new ArrayList<TextTable.Change>();
         grid.observe(changes::add);
         assertTrue(grid.press(2, 6));
         grid.drag(1, 0);
@@ -127,10 +127,10 @@ class TextTableTest {
         assertEquals(List.of(TextTable.Kind.ACTIVE, TextTable.Kind.ACTIVE, TextTable.Kind.SELECTION),
                 changes.stream().map(TextTable.Change::kind).toList());
         assertEquals(Observation.Cause.POINTER, changes.getLast().cause());
-        var previous = grid.state().selection();
+        TextTable.Selection previous = grid.state().selection();
         grid.insert(0, List.of("a", "b"));
         assertEquals(3, changes.get(3).inserted().rowId());
-        var current = grid.state().selection();
+        TextTable.Selection current = grid.state().selection();
         assertEquals(previous.anchor().rowId(), current.anchor().rowId());
         assertEquals(previous.active().rowId(), current.active().rowId());
         assertEquals(previous.active().row() + 1, current.active().row());
@@ -140,7 +140,7 @@ class TextTableTest {
     @Test
     void editTransitionsAreDistinctFromNavigationAndNoOpAccessChanges() {
         TextTable grid = new TextTable(List.of("A"), List.of(List.of("One")));
-        var changes = new ArrayList<TextTable.Change>();
+        ArrayList<TextTable.Change> changes = new ArrayList<TextTable.Change>();
         grid.observe(changes::add);
         grid.handle(new Input(Key.UP));
         grid.handle(new Input(Key.ENTER));
@@ -163,8 +163,8 @@ class TextTableTest {
     void modernAlignmentAndSortMetadataAreExplicit() {
         TextTable grid = new TextTable(List.of("A", "B"), List.of(List.of("One", "12")));
         grid.widths(8, 8);
-        var metadata = new Columns(2).right(1, true).sort(1, Columns.Direction.ASCENDING);
-        var changes = new ArrayList<TextTable.Change>();
+        Columns metadata = new Columns(2).right(1, true).sort(1, Columns.Direction.ASCENDING);
+        ArrayList<TextTable.Change> changes = new ArrayList<TextTable.Change>();
         grid.observe(changes::add);
         grid.columns(metadata);
         grid.columns(metadata);
@@ -172,7 +172,7 @@ class TextTableTest {
         assertThrows(IllegalArgumentException.class, () -> grid.columns(new Columns(1)));
         try (Root root = new Root(Node.leaf("grid", grid), "grid", 1, 1, Theme.modernLight())) {
             root.glyphs(GlyphSet.MODERN);
-            var profile = new Screen.Profile(16, 3, false, Palette.RGB);
+            Screen.Profile profile = new Screen.Profile(16, 3, false, Palette.RGB);
             root.updateProfile(profile);
             Rect box = new Rect(0, 0, 16, 3);
             Frame frame = paint(root, box, profile);
@@ -180,11 +180,11 @@ class TextTableTest {
             assertTrue(frame.row(1).startsWith("›One   │     12│"), frame.row(1));
             grid.handle(new Input(Key.ENTER));
             frame = paint(root, box, profile);
-            assertTrue(frame.row(1).startsWith("›One "), frame.row(1));
-            assertNotEquals(frame.ink(3, 1).reverse(), frame.ink(4, 1).reverse());
+            assertTrue(frame.row(1).startsWith("› One "), frame.row(1));
+            assertNotEquals(frame.ink(4, 1).reverse(), frame.ink(5, 1).reverse());
             root.glyphs(GlyphSet.LEGACY);
             frame = paint(root, box, profile);
-            assertTrue(frame.row(0).startsWith(" A       B"));
+            assertTrue(frame.row(0).startsWith(" A           B▲"));
         }
     }
 
@@ -197,7 +197,7 @@ class TextTableTest {
 
     @Test
     void summaryReadsOnlyTheUpperLeftCellOfTheMarkedRange() {
-        var grid = new TextTable(List.of("A"), List.of(List.of("one"), List.of("two")));
+        TextTable grid = new TextTable(List.of("A"), List.of(List.of("one"), List.of("two")));
         assertNull(grid.firstSelected());
         grid.handle(new Input(Key.DOWN));
         grid.handle(new Input(Key.TEXT, " "));

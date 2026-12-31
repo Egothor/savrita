@@ -36,55 +36,55 @@ package org.egothor.savrita.terminal;
 
 /**
  * Maps function keys to the lowercase mnemonics used for command routing.
- * A function key and its corresponding Alt gesture produce the same {@link Screen.Input}.
+ * Physical input uses {@link Screen.Key#FUNCTION}. The logical alias remains available through {@link #input()}.
  */
 public enum FunctionKey {
     /**
-     * Maps F1 to the same mnemonic event as Alt+H. The event carries the lowercase letter {@code h}.
+     * Maps F1 to the command alias of Alt+H. The event carries the lowercase letter {@code h}.
      */
     F1('h'),
     /**
-     * Maps F2 to the same mnemonic event as Alt+S.
+     * Maps F2 to the command alias of Alt+S.
      * The event carries the lowercase letter {@code s}.
      */
     F2('s'),
     /**
-     * Maps F3 to the same mnemonic event as Alt+I.
+     * Maps F3 to the command alias of Alt+I.
      * The event carries the lowercase letter {@code i}.
      */
     F3('i'),
     /**
-     * Maps F4 to the same mnemonic event as Alt+W.
+     * Maps F4 to the command alias of Alt+W.
      * The event carries the lowercase letter {@code w}.
      */
     F4('w'),
     /**
-     * Maps F5 to the same mnemonic event as Alt+M.
+     * Maps F5 to the command alias of Alt+M.
      * The event carries the lowercase letter {@code m}.
      */
     F5('m'),
     /**
-     * Maps F6 to the same mnemonic event as Alt+R.
+     * Maps F6 to the command alias of Alt+R.
      * The event carries the lowercase letter {@code r}.
      */
     F6('r'),
     /**
-     * Maps F7 to the same mnemonic event as Alt+X.
+     * Maps F7 to the command alias of Alt+X.
      * The event carries the lowercase letter {@code x}.
      */
     F7('x'),
     /**
-     * Maps F8 to the same mnemonic event as Alt+A.
+     * Maps F8 to the command alias of Alt+A.
      * The event carries the lowercase letter {@code a}.
      */
     F8('a'),
     /**
-     * Maps F9 to the same mnemonic event as Alt+C.
+     * Maps F9 to the command alias of Alt+C.
      * The event carries the lowercase letter {@code c}.
      */
     F9('c'),
     /**
-     * Maps F10 to the same mnemonic event as Alt+D.
+     * Maps F10 to the command alias of Alt+D.
      * The event carries the lowercase letter {@code d}.
      */
     F10('d'),
@@ -114,7 +114,7 @@ public enum FunctionKey {
     }
 
     /**
-     * Creates the input delivered for this function key.
+     * Creates the logical mnemonic alias for command dispatch.
      *
      * @return a MNEMONIC event with the corresponding lowercase ASCII letter
      * @throws IllegalStateException for NONE

@@ -138,6 +138,100 @@ public final class Controls {
     }
 
     /**
+     * Links a non-traversable caption to a focus target in the same tree.
+     * A tilde marks one ASCII mnemonic and a doubled tilde displays a literal tilde.
+     * Clicking the caption or pressing its Alt shortcut requests focus only.
+     * A missing or replaced target leaves this attachment inert.
+     *
+     * @param label caption of one to 128 UTF-16 units including markup
+     * @param targetId stable ID of the intended control
+     * @return a label for one scoped attachment
+     * @throws IllegalArgumentException for invalid markup, reserved keys or invalid captions
+     * @throws NullPointerException for a null argument
+     */
+    public static View label(String label, String targetId) {
+        return new LinkedLabel(Menu.Caption.link(caption(label)), caption(targetId));
+    }
+
+    static final class LinkedLabel implements View {
+        final Menu.Caption caption;
+        final String targetId;
+        final View display;
+        Observation.Target target;
+
+        LinkedLabel(Menu.Caption caption, String targetId) {
+            this.caption = caption;
+            this.targetId = targetId;
+            display = label(caption.text());
+        }
+
+        @Override public boolean focusable() {
+            return false;
+        }
+
+        @Override public void paint(Canvas canvas) {
+            display.paint(canvas);
+            caption.mark(canvas, -canvas.clippedLeft(), canvas.box().width());
+        }
+    }
+
+    /**
+     * Interprets tilde markup in a detached form control's caption once.
+     * The marked Alt letter requests focus without changing the value.
+     * Existing captions remain literal until this method is called.
+     *
+     * @param <T> concrete control type
+     * @param control field, check, choice or numeric control
+     * @return the same control with its display caption resolved
+     * @throws IllegalArgumentException for an unsupported control, invalid markup or reserved key
+     * @throws IllegalStateException for an attached or previously marked control
+     * @throws NullPointerException for a null control
+     */
+    public static <T extends View> T mnemonic(T control) {
+        String text = switch (Objects.requireNonNull(control)) {
+            case Field field -> field.label;
+            case Check check -> check.label;
+            case Choice choice -> choice.label;
+            case NumberField number -> number.label;
+            default -> throw new IllegalArgumentException("Expected a form control");
+        };
+        ControlEvents events = ControlEvents.of(control);
+        if (events.target() != null || events.caption != null) {
+            throw new IllegalStateException("Expected an unmarked detached control");
+        }
+        events.caption = Menu.Caption.link(text);
+        String visible = events.caption.text();
+        switch (control) {
+            case Field field -> {
+                field.label = visible;
+                field.cachedLabel = 0;
+            }
+            case Check check -> check.label = visible;
+            case Choice choice -> {
+                choice.label = visible;
+                choice.cachedLabel = 0;
+            }
+            case NumberField number -> {
+                number.label = visible;
+                number.promptWidth = Editor.cells(visible, number.ascii) + 15;
+            }
+            default -> throw new IllegalStateException();
+        }
+        return control;
+    }
+
+    static Menu.Caption mnemonicOf(View view) {
+        if (view == null) {
+            return null;
+        }
+        if (view instanceof LinkedLabel link) {
+            return link.caption;
+        }
+        ControlEvents events = ControlEvents.of(view);
+        return events == null ? null : events.caption;
+    }
+
+    /**
      * Displays a single clipped line of current text.
      *
      * @param value non-null text supplier
@@ -627,13 +721,13 @@ public final class Controls {
 
         @Override
         default boolean handleDefaultEnter() {
-            return false;
+            return handle(new Input(Key.ENTER));
         }
     }
 
     /**
      * Creates a compact single-line command bar. Arrows cycle through enabled
-     * actions and Space invokes the current command. Enter invokes it without a window default. The current action is kept visible in narrow layouts.
+     * actions and Space invokes the current command. Enter invokes the selected command. The current action is kept visible in narrow layouts.
      *
      * @param commands one to 64 commands with unique IDs
      * @return one focus stop, excluded when all commands are unavailable
@@ -1012,7 +1106,7 @@ public final class Controls {
             return changes.subscribe(listener);
         }
 
-        private final String label;
+        private String label;
         private boolean checked;
         private boolean enabled = true;
         private Runnable invalidate = () -> {};
@@ -1129,15 +1223,18 @@ public final class Controls {
          */
         @Override
         public void paint(Canvas canvas) {
+            boolean active = enabled && !canvas.disabled();
             if (canvas.legacy()) {
-                canvas.text(0, marker(canvas) + (enabled ? "" : "-") + (checked ? "[x] " : "[ ] ") + label);
+                canvas.text(0, (active ? marker(canvas) : "-") + (checked ? "[x] " : "[ ] ") + label);
+                events.mark(canvas, 5, canvas.box().width());
                 return;
             }
-            String state = !enabled ? "disabled" : canvas.focused() ? checked ? "focus selected" : "focus"
+            String state = !active ? "disabled" : canvas.focused() ? checked ? "focus selected" : "focus"
                     : checked ? "selected" : "";
-            canvas.text(0, enabled ? marker(canvas) : "-");
+            canvas.text(0, active ? marker(canvas) : "-");
             canvas.strip(0, 1, 1, "checkMark", state).text(0, canvas.glyph(checked ? Role.CHECKED : Role.CHECK_EMPTY));
             canvas.text(0, 2, " " + label);
+            events.mark(canvas, 3, canvas.box().width());
         }
 
         /**
@@ -1336,7 +1433,7 @@ public final class Controls {
             return Math.min(requestedLabelWidth(), width / 2);
         }
 
-        private final String label;
+        private String label;
         private final boolean masked;
         private final Editor editor;
 
@@ -1621,7 +1718,7 @@ public final class Controls {
                 boolean warned = editor.warning != null;
                 editor.set(value);
                 top = 0;
-                left = modern && !scrollbars && !masked ? editor.viewport(lineWidth, ascii, focused) : 0;
+                left = !scrollbars && !masked ? editor.viewport(lineWidth, ascii, focused) : 0;
                 reveal = false;
                 invalidate.run();
                 edits.after(before, !previous.equals(editor.value), top, left);
@@ -1641,7 +1738,7 @@ public final class Controls {
          */
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
-            if (!scrollbars && (!modern || masked)) {
+            if (!scrollbars && masked) {
                 return;
             }
             Observation.Cause prior = events.begin(Observation.Cause.LAYOUT);
@@ -1651,7 +1748,7 @@ public final class Controls {
                     updateMemo(box);
                 } else {
                     int width = box.width();
-                    boolean compact = box.height() > 1 && width < requestedLabelWidth() + 4;
+                    boolean compact = modern && box.height() > 1 && width < requestedLabelWidth() + 4;
                     lineWidth = compact ? width : width - aligned(width);
                     left = editor.viewport(lineWidth, ascii, focused);
                 }
@@ -1707,6 +1804,7 @@ public final class Controls {
                 height--;
             }
             if (height == 0) {
+                events.mark(canvas, enabled && !readOnly ? 1 : 2, width);
                 return;
             }
             if (scrollbars && height >= 3 && columns > 1) {
@@ -1726,11 +1824,12 @@ public final class Controls {
                 String state = !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "";
                 canvas.strip(0, 0, labelWidth, "fieldLabel", state).text(0, prompt);
             }
+            events.mark(canvas, enabled && !readOnly ? 1 : 2, valueRow == 1 ? width : labelWidth);
             boolean hint = modern && editor.empty() && !placeholder.isEmpty() && !canvas.focused();
             String[] lines;
             if (hint) {
-                lines = new String[] {placeholder};
-            } else if (modern && !scrollbars && width > labelWidth) {
+                lines = new String[] {" " + placeholder};
+            } else if (!scrollbars) {
                 lines = new String[] {editor.line(canvas, width - labelWidth, masked)};
                 markerOffset = editor.leftMarker();
             } else {
@@ -1740,15 +1839,15 @@ public final class Controls {
                 String line = masked && !hint ? lines[row].replace("*", canvas.glyph(Role.PASSWORD)) : lines[row];
                 if (canvas.legacy()) {
                     canvas.text(row, labelWidth, line);
-                    editor.paintSelection(canvas, row, labelWidth, row);
+                    editor.paintSelection(canvas, row, labelWidth + markerOffset, row);
                     if (canvas.focused() && editor.caretRow(row)) {
-                        canvas.caret(row, labelWidth + editor.caretColumn());
+                        canvas.caret(row, labelWidth + markerOffset + editor.caretColumn());
                     }
                 } else {
                     String state = !enabled ? "disabled" : readOnly ? "readOnly" : canvas.focused() ? "focus" : "";
                     View.Canvas target = canvas.strip(row + valueRow, labelWidth, width - labelWidth,
                             hint ? "fieldPlaceholder" : "fieldValue", state);
-                    target.text(0, line);
+                    target.text(0, 0, hint ? Math.max(0, width - labelWidth - 1) : width - labelWidth, line);
                     editor.paintSelection(target, 0, markerOffset, row);
                     if (!hint && editor.caretRow(row)) {
                         target.caret(0, markerOffset + editor.caretColumn());
@@ -1764,6 +1863,7 @@ public final class Controls {
             } else {
                 canvas.text(0, 0, labelWidth, prompt);
             }
+            events.mark(canvas, enabled && !readOnly ? 1 : 2, labelWidth);
             for (int row = 0; row < rows; row++) {
                 if ((modern || top + row < editor.lineCount()) && canvas.visible(row, labelWidth, columns)) {
                     View.Canvas line = canvas.strip(row, labelWidth, columns, "memo",
@@ -1790,8 +1890,9 @@ public final class Controls {
             }
             int thumb = ScrollBar.thumbSize(length, length, length + maximum);
             int start = ScrollBar.thumbStart(length - thumb, offset, maximum);
-            boolean selected = cell >= start && cell < start + thumb;
-            canvas.scrollCell(y, x, canvas.track(horizontal, cell, start, start + thumb), inks.cell(selected));
+            boolean selected = maximum > 0 && cell >= start && cell < start + thumb;
+            String glyph = maximum == 0 ? " " : canvas.track(horizontal, cell, start, start + thumb);
+            canvas.scrollCell(y, x, glyph, inks.cell(selected));
         }
 
         private static int position(int cell, int length, int maximum) {
@@ -1868,7 +1969,7 @@ public final class Controls {
                 long previous = editor.revision();
                 String warning = editor.warning;
                 boolean handled = action.getAsBoolean();
-                if (modern && !scrollbars && !masked) {
+                if (!scrollbars && !masked) {
                     left = editor.viewport(lineWidth, ascii, focused);
                 }
                 edits.after(before, previous != editor.revision(), top, left);
@@ -1926,6 +2027,10 @@ public final class Controls {
 
         private boolean place(int row, int column) {
             dragging = 0;
+            if (!scrollbars && row == valueRow && editor.navigateMarker(column - labelWidth)) {
+                invalidate.run();
+                return true;
+            }
             editor.clearSelection();
             if (scrollbars && rows >= 2 && columns > 1) {
                 if (column == labelWidth + columns && row < rows) {
@@ -2353,9 +2458,7 @@ public final class Controls {
                     if (cleared) {
                         validation = null;
                     }
-                    if (modern) {
-                        textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
-                    }
+                    textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
                     edits.after(text, changed, 0, textLeft);
                     if (cleared || !Objects.equals(warning, editor.warning) || editor.rejected()) {
                         edits.validate(validation != null || editor.warning != null, editor.rejected());
@@ -2387,7 +2490,7 @@ public final class Controls {
             });
         }
 
-        private final String label;
+        private String label;
         private List<String> options;
         private Supplier<List<?>> inputs;
         private Supplier<List<String>> source;
@@ -2734,7 +2837,7 @@ public final class Controls {
                 suggestions.reconcile();
             }
             fieldWidth = box.width();
-            if (modern && editor != null) {
+            if (editor != null) {
                 EditEvents.Before before = edits.before(0, textLeft);
                 fieldOffset = aligned(fieldWidth);
                 textLeft = editor.viewport(fieldWidth - fieldOffset - 2, ascii, fieldFocused);
@@ -2988,13 +3091,17 @@ public final class Controls {
                 if (row != 0 || column < 0 || column >= width) {
                     return false;
                 }
-                if (modern && column > 0 && column < width - 1) {
+                if (width < 3 || column > 0 && column < width - 1) {
                     return false;
                 }
                 return scrollChoice(column == 0 && width > 1 ? -1 : 1);
             }
             if (combo() && !open) {
                 if (editor != null && column < fieldWidth - 1) {
+                    if (row != 0 || column < fieldOffset || column >= fieldWidth - 2
+                            || editor.navigateMarker(column - fieldOffset)) {
+                        return true;
+                    }
                     editor.clearSelection();
                     editor.place(0, column - fieldOffset - markerOffset);
                     editor.startSelection();
@@ -3040,7 +3147,8 @@ public final class Controls {
         public void paint(Canvas canvas) {
             if (mode == Mode.INLINE) {
                 int cells = canvas.box().width();
-                String state = canvas.focused() ? "focus" : "";
+                boolean disabled = !enabled || canvas.disabled();
+                String state = disabled ? "disabled" : canvas.focused() ? "focus" : "";
                 View.Canvas line = canvas.strip(0, 0, cells, "option", state);
                 String current = value();
                 if (cells < 3) {
@@ -3050,16 +3158,15 @@ public final class Controls {
                 String prompt = " " + label + ": " + current;
                 line.text(0, index > 0 ? canvas.glyph(Role.PREVIOUS) : " ");
                 line.text(0, 1, cells - 2, Editor.cells(prompt, canvas.ascii()) <= cells - 2 ? prompt : current);
+                if (Editor.cells(prompt, canvas.ascii()) <= cells - 2) {
+                    events.mark(canvas, 2, cells - 1);
+                }
                 if (index + 1 < options.size()) {
                     line.text(0, cells - 1, canvas.glyph(Role.NEXT));
                 }
-                if (!canvas.legacy()) {
-                    if (index == 0) {
-                        canvas.strip(0, 0, 1, "option", "disabled").text(0, canvas.glyph(Role.PREVIOUS));
-                    }
-                    if (index + 1 == options.size()) {
-                        canvas.strip(0, cells - 1, 1, "option", "disabled").text(0, canvas.glyph(Role.NEXT));
-                    }
+                if (disabled) {
+                    line.text(0, "-");
+                    line.text(0, cells - 1, "-");
                 }
                 return;
             }
@@ -3076,15 +3183,10 @@ public final class Controls {
                 } else {
                     canvas.text(0, 0, offset, prompt);
                 }
+                events.mark(canvas, 1, offset);
                 String text = value();
                 int available = Math.max(0, width - offset - 2);
-                if (!modern && editor != null) {
-                    markerOffset = 0;
-                    text = editor.warning == null
-                            ? editor.lines(1, available, canvas.ascii(), false, canvas.focused())[0]
-                            : editor.warning;
-                }
-                if (modern && editor != null && available > 0) {
+                if (editor != null) {
                     text = editor.line(canvas, available, false);
                     markerOffset = editor.leftMarker();
                     String error = editor.warning == null ? validation : editor.warning;
@@ -3101,20 +3203,22 @@ public final class Controls {
                     if (editor != null && available > 0 && (canvas.box().height() > 1
                             || editor.warning == null && validation == null)) {
                         editor.paintSelection(target, 0, markerOffset, 0);
-                        target.caret(0, markerOffset + editor.caretColumn());
+                        if (editor.caretRow(0)) {
+                            target.caret(0, markerOffset + editor.caretColumn());
+                        }
                     }
                 } else {
                     canvas.text(0, offset, available, text);
-                    if (editor != null && editor.warning == null && editor.caretColumn() < available) {
-                        editor.paintSelection(canvas, 0, offset, 0);
-                        canvas.caret(0, offset + editor.caretColumn());
+                    if (editor != null && editor.warning == null && validation == null && editor.caretRow(0)) {
+                        editor.paintSelection(canvas, 0, offset + markerOffset, 0);
+                        canvas.caret(0, offset + markerOffset + editor.caretColumn());
                     }
                 }
-                if (suggestions != null && !suggestions.state.isEmpty() && width > 1) {
-                    int cells = Math.min(width - 1, suggestions.state.length());
-                    canvas.strip(0, width - 1 - cells, cells, "fieldLabel", "").text(0, suggestions.state);
+                if (suggestions != null && !suggestions.state.isEmpty() && canvas.box().height() > 1
+                        && validation == null && editor.warning == null) {
+                    canvas.strip(1, 0, width, "fieldLabel", "").text(0, suggestions.state);
                 }
-                if (width > 2 || modern && width > 0) {
+                if (width > 0) {
                     canvas.strip(0, width - 1, 1, "comboArrow", !enabled ? "disabled" : canvas.focused() ? "focus" : "")
                             .text(0, canvas.glyph(modern && open ? Role.DROPUP : Role.DROPDOWN));
                 }
@@ -3129,19 +3233,28 @@ public final class Controls {
                     continue;
                 }
                 int item = first + row;
-                String prefix = item == index ? marker(canvas) : " ";
+                boolean disabled = !enabled || canvas.disabled();
+                String prefix = disabled ? "-" : item == index ? marker(canvas) : " ";
                 boolean chosen = selected.contains(item);
-                String mark = mode == Mode.RADIO ? (chosen ? "(*) " : "( ) ") : (chosen ? "*" : " ");
+                String mark = mode == Mode.RADIO ? (chosen ? "(*) " : "( ) ") : (chosen ? "* " : "  ");
                 if (!canvas.legacy()) {
                     mark = mode == Mode.RADIO ? canvas.glyph(chosen ? Role.RADIO_SELECTED : Role.RADIO_EMPTY) + " "
-                            : chosen ? canvas.glyph(Role.SELECTION) : " ";
+                            : (chosen ? canvas.glyph(Role.SELECTION) : " ") + " ";
                 }
-                String group = canvas.legacy() || !combo() && row == 0 ? label + ": " : "";
-                String text = prefix + mark + group + options.get(item);
-                String state = !enabled ? "disabled" : item == index && canvas.focused()
+                int captionWidth = combo() ? 0 : Math.min(Editor.cells(label, canvas.ascii()) + 2,
+                        canvas.box().width() / 2);
+                if (combo() && open && item == index && !chosen && !canvas.focused()) {
+                    mark = canvas.glyph(Role.PREVIEW) + " ";
+                }
+                String text = prefix + mark + options.get(item);
+                String state = disabled ? "disabled" : item == index && canvas.focused()
                         ? chosen && !canvas.legacy() ? "focus selected" : "focus" : chosen ? "selected" : "";
                 String role = !canvas.legacy() && canvas.monochrome() ? "option monoFocus" : "option";
-                View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
+                if (row == 0 && captionWidth > 0) {
+                    canvas.text(0, 0, captionWidth, label + ": ");
+                    events.mark(canvas, 0, captionWidth);
+                }
+                View.Canvas line = canvas.strip(row, captionWidth, canvas.box().width() - captionWidth, role, state);
                 line.text(0, text);
                 if (!canvas.legacy() && mode == Mode.RADIO) {
                     line.strip(0, 1, 1, "radioMark", state).text(0, mark);
@@ -3161,7 +3274,24 @@ public final class Controls {
      * @throws IllegalArgumentException for an invalid range, value or caption
      */
     public static NumberField spinner(String label, int minimum, int maximum, int initial) {
-        return new NumberField(label, minimum, maximum, initial, false);
+        return spinner(label, minimum, maximum, initial, 1);
+    }
+
+    /**
+     * Creates a spinner with a fixed positive step. Page keys move by ten steps.
+     * User adjustments clamp to the inclusive bounds and leave programmatic assignment exact.
+     *
+     * @param label nonblank caption of at most 128 UTF-16 units
+     * @param minimum inclusive lower bound
+     * @param maximum inclusive upper bound
+     * @param initial initial value within the range
+     * @param step positive increment for arrows, wheel and adjustment buttons
+     * @return bounded numeric control with one focus stop
+     * @throws IllegalArgumentException for an invalid range, value, caption or step
+     * @throws NullPointerException for a null caption
+     */
+    public static NumberField spinner(String label, int minimum, int maximum, int initial, int step) {
+        return new NumberField(label, minimum, maximum, initial, false, step);
     }
 
     /**
@@ -3176,41 +3306,60 @@ public final class Controls {
      * @throws NullPointerException for a null caption
      */
     public static NumberField slider(String label, int minimum, int maximum, int initial) {
-        return new NumberField(label, minimum, maximum, initial, true);
+        return new NumberField(label, minimum, maximum, initial, true, 1);
     }
 
     /**
      * Local numeric range. Arrow keys step, Home and End select the bounds.
-     * Page Up and Page Down step by ten, clamping the result to the inclusive bounds.
+     * Page Up and Page Down move by ten steps, clamping the result to the inclusive bounds.
      */
     public static final class NumberField implements View, IntValue, Profiled {
         final ControlEvents events = new ControlEvents();
         private Delivery.Signal<Observation.IntChange> changes;
 
-        @Override public Observation.Subscription observeInt(Consumer<Observation.IntChange> listener) {
+        /**
+         * Observes actual integer changes, including individual steps during a hold.
+         * Close the subscription on the owner thread. Detachment retires it.
+         *
+         * @param listener non-null change observer
+         * @return scoped registration without initial replay
+         */
+        @Override
+        public Observation.Subscription observeInt(Consumer<Observation.IntChange> listener) {
             if (changes == null) {
                 changes = events.signal();
             }
             return changes.subscribe(listener);
         }
 
-        private final String label;
+        private String label;
         private final int minimum;
         private final int maximum;
         private final boolean slider;
+        private final int step;
+        private final int digits;
         private int promptWidth;
         private boolean ascii;
         private int value;
         private int width;
         private Runnable invalidate = () -> {};
 
-        private NumberField(String label, int minimum, int maximum, int initial, boolean slider) {
+        private NumberField(String label, int minimum, int maximum, int initial, boolean slider, int step) {
+            if (step <= 0) {
+                throw new IllegalArgumentException("Expected a positive numeric step");
+            }
             this.label = caption(label);
             this.minimum = minimum;
             this.maximum = maximum;
             this.slider = slider;
+            this.step = step;
+            digits = Math.max(Integer.toString(minimum).length(), Integer.toString(maximum).length());
             promptWidth = Editor.cells(label) + 15;
             value(initial);
+        }
+
+        int preferredWidth() {
+            return slider ? 1 : Editor.cells(label, ascii) + digits + 6;
         }
 
         /**
@@ -3255,6 +3404,9 @@ public final class Controls {
             try {
                 int previous = value;
                 value = next;
+                if (holding() && !available(heldColumn)) {
+                    cancelPress();
+                }
                 if (changes != null && changes.active()) {
                     changes.emit(new Observation.IntChange(this, events.target(), previous, next, events.cause()));
                 }
@@ -3265,6 +3417,13 @@ public final class Controls {
         }
 
         private boolean captured;
+        private static final long INITIAL_DELAY = 400_000_000L;
+        private static final long REPEAT_INTERVAL = 100_000_000L;
+        private static final long HOLD_LIMIT = 5_000_000_000L;
+        private int heldColumn = -1;
+        private boolean scheduled;
+        private long started;
+        private long nextRepeat;
         private Role handle = Role.SLIDER_HANDLE;
         private Delivery.Signal<Observation.Gesture> gestures;
 
@@ -3305,8 +3464,25 @@ public final class Controls {
             }
         }
 
-        @Override public boolean press(int row, int column) {
-            if (!slider || column < trackStart() || width - trackStart() <= 1 || column >= width) {
+        /**
+         * Steps immediately on a spinner button and retains capture for repetition.
+         * A slider starts tracking on its track.
+         *
+         * @param row row relative to the control
+         * @param column column relative to the control
+         * @return true when the session should retain the gesture
+         */
+        @Override
+        public boolean press(int row, int column) {
+            if (!slider) {
+                cancelPress();
+                if (row == 0 && available(column)) {
+                    heldColumn = column;
+                    adjust(column == width - 2 ? -1 : 1, Observation.Cause.POINTER);
+                }
+                return holding();
+            }
+            if (column < trackStart() || width - trackStart() <= 1 || column >= width) {
                 return View.super.press(row, column);
             }
             Observation.Cause prior = events.begin(Observation.Cause.POINTER);
@@ -3322,11 +3498,70 @@ public final class Controls {
             }
         }
 
-        @Override public void release(int row, int column) {
+        private boolean available(int column) {
+            return width >= 2 && (column == width - 2 && value > minimum
+                    || column == width - 1 && value < maximum);
+        }
+
+        boolean holding() {
+            return heldColumn >= 0;
+        }
+
+        int heldColumn() {
+            return heldColumn;
+        }
+
+        long nextWaitNanos(long now) {
+            if (!holding()) {
+                return Long.MAX_VALUE;
+            }
+            return scheduled ? Math.max(0, Math.min(nextRepeat - now, HOLD_LIMIT - (now - started))) : 0;
+        }
+
+        // The first presentation anchors the hold to the session clock. A late
+        // turn advances once and schedules from delivery, never from missed ticks.
+        void pulse(long now) {
+            if (!holding()) {
+                return;
+            }
+            if (!scheduled) {
+                started = now;
+                nextRepeat = now + INITIAL_DELAY;
+                scheduled = true;
+            } else if (now - started >= HOLD_LIMIT) {
+                cancelPress();
+            } else if (now - nextRepeat >= 0) {
+                nextRepeat = now + REPEAT_INTERVAL;
+                adjust(heldColumn == width - 2 ? -1 : 1, Observation.Cause.POINTER);
+                invalidate.run();
+            }
+        }
+
+        /**
+         * Ends a gesture without another adjustment.
+         *
+         * @param row release row relative to the control
+         * @param column release column relative to the control
+         */
+        @Override
+        public void release(int row, int column) {
+            if (!slider) {
+                cancelPress();
+                return;
+            }
             finish(Observation.GestureKind.FINISHED);
         }
 
-        @Override public void cancelPress() {
+        /**
+         * Stops tracking and preserves all committed changes.
+         */
+        @Override
+        public void cancelPress() {
+            if (holding()) {
+                heldColumn = -1;
+                scheduled = false;
+                invalidate.run();
+            }
             finish(Observation.GestureKind.CANCELLED);
         }
 
@@ -3349,10 +3584,19 @@ public final class Controls {
          */
         @Override
         public void update(org.egothor.savrita.layout.Rect box) {
+            if (holding() && (box.width() != width || box.height() == 0)) {
+                cancelPress();
+            }
             width = box.width();
         }
 
-        @Override public void asciiLayout(boolean ascii) {
+        /**
+         * Recalculates the caption width under the terminal's text policy.
+         *
+         * @param ascii true for ASCII replacement
+         */
+        @Override
+        public void asciiLayout(boolean ascii) {
             if (this.ascii != ascii) {
                 this.ascii = ascii;
                 promptWidth = Editor.cells(label, ascii) + 15;
@@ -3370,29 +3614,14 @@ public final class Controls {
          */
         @Override
         public void paint(Canvas canvas) {
-            String prompt = marker(canvas) + label + ": " + value;
             if (!slider) {
-                int start = Math.max(0, width - 2);
-                if (canvas.legacy()) {
-                    canvas.text(0, 0, start, prompt);
-                } else {
-                    String digits = Integer.toString(value);
-                    int offset = Math.max(0, start - digits.length());
-                    canvas.text(0, 0, offset, marker(canvas) + label + ": ");
-                    canvas.strip(0, offset, start - offset, "fieldValue", canvas.focused() ? "focus" : "")
-                            .text(0, digits);
-                }
-                if (canvas.legacy()) {
-                    canvas.strip(0, start, 2, "button", "").text(0, "-+");
-                } else {
-                    canvas.strip(0, start, 1, "button", value == minimum ? "disabled" : "")
-                            .text(0, canvas.glyph(Role.DECREMENT));
-                    canvas.strip(0, start + 1, 1, "button", value == maximum ? "disabled" : "").text(0, "+");
-                }
+                paintSpinner(canvas);
                 return;
             }
+            String prompt = marker(canvas) + label + ": " + value;
             int start = trackStart();
             canvas.text(0, 0, start, prompt);
+            events.mark(canvas, 1, start);
             int length = width - start;
             if (length > 0) {
                 long range = (long) maximum - minimum;
@@ -3407,27 +3636,59 @@ public final class Controls {
             }
         }
 
+        private void paintSpinner(Canvas canvas) {
+            int end = Math.max(0, width - 3);
+            int start = Math.max(0, end - digits);
+            canvas.text(0, 0, start, marker(canvas) + label + ": ");
+            events.mark(canvas, 1, start);
+            String text = Integer.toString(value);
+            Canvas field = canvas.strip(0, start, end - start, "fieldValue", canvas.focused() ? "focus" : "");
+            if (text.length() <= end - start) {
+                field.text(0, end - start - text.length(), text);
+            } else if (end > 0) {
+                field.text(0, 0, canvas.glyph(Role.PREVIOUS));
+            }
+            if (width >= 2) {
+                adjustment(canvas, width - 2, Role.DECREMENT);
+                adjustment(canvas, width - 1, Role.INCREMENT);
+            }
+        }
+
+        private void adjustment(Canvas canvas, int column, Role role) {
+            boolean enabled = !canvas.disabled() && available(column);
+            boolean pressed = enabled && heldColumn == column;
+            Canvas button = canvas.strip(0, column, 1, "button", !enabled ? "disabled" : pressed ? "pressed" : "");
+            String glyph = canvas.glyph(enabled ? role : Role.STEP_UNAVAILABLE);
+            if (pressed && canvas.monochrome()) {
+                button.richCell(0, 0, 1, glyph, 4, false);
+            } else {
+                button.text(0, glyph);
+            }
+        }
+
+        private void adjust(int steps, Observation.Cause cause) {
+            change(Math.clamp(value + (long) step * steps, minimum, maximum), cause);
+        }
+
         /**
-         * Steps by one or ten, or jumps to a bound, using the focused key.
+         * Moves by one or ten configured steps, or jumps to a bound, using the focused key.
          *
          * @param input focused keyboard or text event
          * @return true if the control handled the event
          */
         @Override
         public boolean handle(Input input) {
-            long next;
             switch (input.key()) {
-                case UP, RIGHT -> next = (long) value + 1;
-                case DOWN, LEFT -> next = (long) value - 1;
-                case PAGE_UP -> next = (long) value + 10;
-                case PAGE_DOWN -> next = (long) value - 10;
-                case HOME -> next = minimum;
-                case END -> next = maximum;
+                case UP, RIGHT -> adjust(1, Observation.Cause.KEYBOARD);
+                case DOWN, LEFT -> adjust(-1, Observation.Cause.KEYBOARD);
+                case PAGE_UP -> adjust(10, Observation.Cause.KEYBOARD);
+                case PAGE_DOWN -> adjust(-10, Observation.Cause.KEYBOARD);
+                case HOME -> change(minimum, Observation.Cause.KEYBOARD);
+                case END -> change(maximum, Observation.Cause.KEYBOARD);
                 default -> {
                     return false;
                 }
             }
-            change(Math.clamp(next, minimum, maximum), Observation.Cause.KEYBOARD);
             return true;
         }
 
@@ -3441,9 +3702,8 @@ public final class Controls {
         @Override
         public boolean hit(int row, int column) {
             if (!slider) {
-                int start = Math.max(0, width - 2);
-                if (column >= start) {
-                    change(Math.clamp((long) value + (column == start ? -1 : 1), minimum, maximum), Observation.Cause.POINTER);
+                if (row == 0 && available(column)) {
+                    adjust(column == width - 2 ? -1 : 1, Observation.Cause.POINTER);
                 }
             } else if (column >= trackStart() && width - trackStart() > 1) {
                 int travel = width - trackStart() - 1;
@@ -3454,7 +3714,7 @@ public final class Controls {
         }
 
         /**
-         * Updates the slider value as the pointer moves along its track.
+         * Tracks a slider drag or cancels a held spinner button on departure.
          *
          * @param row row relative to the content origin
          * @param column column relative to the content origin
@@ -3463,6 +3723,8 @@ public final class Controls {
         public void drag(int row, int column) {
             if (slider) {
                 hit(0, Math.clamp(column, trackStart(), Math.max(trackStart(), width - 1)));
+            } else if (holding() && (row != 0 || column != heldColumn)) {
+                cancelPress();
             }
         }
 
@@ -3474,7 +3736,7 @@ public final class Controls {
          */
         @Override
         public boolean scroll(int direction) {
-            change(Math.clamp((long) value - Integer.signum(direction), minimum, maximum), Observation.Cause.POINTER);
+            adjust(-Integer.signum(direction), Observation.Cause.POINTER);
             return true;
         }
     }
@@ -3539,6 +3801,23 @@ public final class Controls {
 
         record Caption(String text, char key, int index) {
             static Caption parse(String label, char explicit) {
+                return parse(label, explicit, false);
+            }
+
+            static Caption link(String label) {
+                return parse(label, '\0', true);
+            }
+
+            void mark(Canvas canvas, int start, int limit) {
+                if (index >= 0) {
+                    int column = start + Editor.cells(text.substring(0, index), canvas.ascii());
+                    if (column >= 0 && column < limit) {
+                        canvas.mnemonicCell(column, text.substring(index, index + 1), !canvas.disabled());
+                    }
+                }
+            }
+
+            private static Caption parse(String label, char explicit, boolean link) {
                 StringBuilder visible = new StringBuilder(label.length());
                 int position = -1;
                 char key = explicit;
@@ -3565,7 +3844,13 @@ public final class Controls {
                     visible.append(letter);
                 }
                 if (key != 0) {
-                    validateMnemonic(key);
+                    if (link) {
+                        if ("cmrwxyz".indexOf(key) >= 0) {
+                            throw new IllegalArgumentException("Reserved label mnemonic: " + key);
+                        }
+                    } else {
+                        validateMnemonic(key);
+                    }
                     if (position < 0) {
                         for (int offset = 0; offset < visible.length(); offset++) {
                             char letter = visible.charAt(offset);
@@ -3580,7 +3865,7 @@ public final class Controls {
                         throw new IllegalArgumentException("Expected a standalone mnemonic letter: " + label);
                     }
                 }
-                return new Caption(visible.toString(), key, position);
+                return new Caption(caption(visible.toString()), key, position);
             }
 
             private static boolean isAsciiLetter(char letter) {

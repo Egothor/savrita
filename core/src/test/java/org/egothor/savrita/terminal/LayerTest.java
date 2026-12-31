@@ -209,7 +209,6 @@ class LayerTest {
             assertEquals(0, calls.get());
             root.confirm(BOX, "Apply?", calls::incrementAndGet);
             paint(root);
-            root.handle(new Screen.Input(RIGHT));
             root.handle(new Screen.Input(ENTER));
             assertEquals(1, calls.get());
             assertEquals("base", root.focused());

@@ -258,7 +258,7 @@ final class Workbench {
                 .variants(new Node.Variant(new Layout.Variant(90, 4, required), 0, 1, 2),
                         new Node.Variant(new Layout.Variant(36, 4, required), -1));
         Node header = Node.rows("headerArea",
-                line("header", Controls.text(() -> mode + " " + themeHeading() + " Ctrl-G menu Ctrl-Q"
+                line("header", Controls.text(() -> mode + " " + themeHeading() + " Esc menu Ctrl-Q"
                         + "    Savrita   /   Data explorer")).style("surface", "header"),
                 navigation,
                 line("inspector", Controls.text(this::inspector)),
@@ -279,7 +279,8 @@ final class Workbench {
             installHelp(help, system);
         }
         WorkbenchLive.attach(this, root, data, shared);
-        root.bind(Key.ESCAPE, command("menu", "Menu", () -> root.openMenu("menu")));
+        root.bind(Key.ESCAPE, new Command("menu", "Menu", () -> root.activeWindow().isEmpty(),
+                () -> root.openMenu("menu")));
         shortcuts.bind(root);
         root.context("workbench", Controls.menu("Selection", List.of(groups.get(1), groups.get(3),
                 new Controls.Group("Display", List.of(settingsAction, inspectorAction, switchAction))))
@@ -643,10 +644,11 @@ final class Workbench {
         tree.expand(true);
         Node content = Node.columns("outlineRows", Node.leaf("outlineTree", tree),
                 Node.leaf("outlineBar", new ScrollBar(ScrollBar.Axis.VERTICAL, tree.scrollModel())).size(1, 1, 0));
-        root.open(Node.rows("outline", content,
-                line("outlineHelp", new Paragraph("Right expands   Left returns   Ctrl-G closes")
+        Root.Window window = root.open(Node.rows("outline", content,
+                line("outlineHelp", new Paragraph("Right expands   Left returns   Esc closes")
                         .align(Paragraph.Alignment.CENTER))).style("split", "window"),
                 "outlineTree", new Rect(10, 4, 48, 9), false).frame(Surface.Border.ROUNDED).title("Report outline");
+        window.onDismiss(window::close);
     }
 
     private void source() {
@@ -685,9 +687,10 @@ final class Workbench {
                 """.stripTrailing()).highlight(SyntaxHighlighter.javaLines());
         Node content = Node.columns("sourcePage", Node.leaf("code", code).style("surface", "source"),
                 Node.leaf("sourceBar", new ScrollBar(ScrollBar.Axis.VERTICAL, code)).size(1, 1, 0));
-        root.open(Node.rows("sourceWindow", content,
-                line("sourceHelp", Controls.label("Page Up / Down scroll   Ctrl-G closes"))).style("split", "window"),
+        Root.Window window = root.open(Node.rows("sourceWindow", content,
+                line("sourceHelp", Controls.label("Page Up / Down scroll   Esc closes"))).style("split", "window"),
                 "code", new Rect(8, 3, 66, 14), false).frame(Surface.Border.ROUNDED).title("Form source");
+        window.onDismiss(window::close);
     }
 
     private void reportOptions() {
@@ -720,9 +723,10 @@ final class Workbench {
                 line("timers", Controls.value("Deadlines", () -> Integer.toString(data.metrics().timers()))),
                 line("updates", Controls.value("Transitions", () -> Long.toString(data.metrics().transitions()))),
                 line("guards", Controls.value("Guards", () -> Integer.toString(data.metrics().guards()))));
-        root.open(Node.rows("report", pages,
-                line("pageHelp", Controls.label("Page Up / Down   Ctrl-G closes"))).style("split", "window"),
+        Root.Window window = root.open(Node.rows("report", pages,
+                line("pageHelp", Controls.label("Page Up / Down   Esc closes"))).style("split", "window"),
                 "reportPages", new Rect(10, 4, 50, 10), false).title("Report pages");
+        window.onDismiss(window::close);
     }
 
     private void about() {
@@ -742,7 +746,7 @@ final class Workbench {
                 Drag the title to move or the lower right corner to resize. Double-click the title or press Alt-Z to zoom. Click the square to close.
                 %s opens the context menu. Select a record with Enter before saving it with %s.
                 In Notes, use the wheel or Page Up and Page Down to scroll. Drag the bottom track for long lines.
-                Ctrl-G closes the active window or opens the main menu. Ctrl-Q exits the application.
+                Esc cancels the current action or opens the main menu. Ctrl-Q exits the application.
                 """.formatted(shortcuts.label(settingsAction), shortcuts.label(inspectorAction),
                 shortcuts.label(switchAction), shortcuts.label(contextAction), shortcuts.label(saveAction)).stripTrailing());
         ScrollBar bar = new ScrollBar(ScrollBar.Axis.VERTICAL, help);
@@ -779,6 +783,7 @@ final class Workbench {
                         Node.leaf("summary", gridSummary(grid))))
                 .style("split", "window"), "cells",
                 new Rect(6, 4, 72, 9), false).title("Queue assignments");
+        window.onDismiss(window::close);
         if (modern) {
             StatusBar.Text help = new StatusBar.Text("gridHelp", () -> gridHelp(grid.state()));
             window.statusBar(new StatusBar.Layout(List.of(help), List.of()));
@@ -829,7 +834,7 @@ final class Workbench {
             root.dismiss();
         });
         Root.Window window = root.open(Node.rows("reports", Node.leaf("files", picker),
-                line("help", Controls.label("Enter opens   Backspace up   Ctrl-G cancel")))
+                line("help", Controls.label("Enter opens   Backspace up   Esc cancel")))
                 .style("split", "dialog"), "files", new Rect(5, 3, 46, 10), true).title("Choose report");
         if (modern) {
             StatusBar.Text help = new StatusBar.Text("fileHelp", () -> "Enter opens   Backspace up");
@@ -886,8 +891,9 @@ final class Workbench {
     }
 
     void charts() {
-        Root.Window window = root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Ctrl-G close")))
+        Root.Window window = root.open(Node.rows("metrics", chartTabs(), line("help", Controls.label("Arrows change chart   Esc close")))
                 .style("split", "window"), "charts", new Rect(6, 4, 60, modern ? 14 : 12), false).frame(Surface.Border.THICK).title("Report samples");
+        window.onDismiss(window::close);
         if (modern) {
             String[] caption = {"Trend"};
             StatusBar.Text hint = new StatusBar.Text("chartHelp", () -> caption[0] + "   Arrows change tab");
@@ -1038,7 +1044,7 @@ final class Workbench {
     @MenuGroup(id = "inspector", label = "Inspector", order = 0, context = true)
     @Region(id = "details", style = "window")
     @Window(title = "Live inspector", x = 24, y = 5, width = 48, height = 11, minWidth = 32, minHeight = 10, focus = "commands",
-            bar = "commands", footer = "F9 Context   Ctrl-G Back")
+            bar = "commands", footer = "F9 Context   Esc Back")
     /**
      * The inspector owns its controls and window-local commands.
      * Each inspector tracks its own command state and observes the shared selection.
@@ -1135,7 +1141,7 @@ final class Workbench {
     private void details() {
         Command close = command("close", "Back", root::dismiss);
         root.show(Node.rows("details",
-                line("title", Controls.label("Inspector    Ctrl-G back")),
+                line("title", Controls.label("Inspector    Esc back")),
                 line("subject", Controls.value("Record", this::inspector)),
                 line("value", Controls.text(() -> {
                     Entry entry = selected();

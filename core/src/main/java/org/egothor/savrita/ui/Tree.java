@@ -269,7 +269,7 @@ public class Tree implements View, ScrollBar.Model {
         if (item.children.isEmpty() || open == expanded.contains(item.id)) {
             return false;
         }
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             State before = snapshot();
             if (open) {
@@ -306,7 +306,7 @@ public class Tree implements View, ScrollBar.Model {
         if (width == box.width() && height == box.height()) {
             return;
         }
-        var prior = events.begin(Observation.Cause.LAYOUT);
+        Observation.Cause prior = events.begin(Observation.Cause.LAYOUT);
         try {
             State before = snapshot();
             width = box.width();
@@ -348,7 +348,7 @@ public class Tree implements View, ScrollBar.Model {
     public void position(int position) {
         int next = Math.clamp(position, 0, range().maximum());
         if (next != top) {
-            var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+            Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
             try {
                 State before = snapshot();
                 top = next;
@@ -383,7 +383,7 @@ public class Tree implements View, ScrollBar.Model {
      */
     @Override
     public boolean handle(Input input) {
-        var prior = events.begin(Observation.Cause.KEYBOARD);
+        Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             Row row = rows.get(selected);
             return switch (input.key()) {
@@ -415,7 +415,7 @@ public class Tree implements View, ScrollBar.Model {
         if (row < 0 || row >= height || top + row >= rows.size() || column < 0 || column >= width) {
             return false;
         }
-        var prior = events.begin(Observation.Cause.POINTER);
+        Observation.Cause prior = events.begin(Observation.Cause.POINTER);
         try {
             select(top + row);
             if (column == indent(rows.get(selected))) {
@@ -444,7 +444,8 @@ public class Tree implements View, ScrollBar.Model {
                 String state = current ? canvas.focused() ? "focus" : "selected" : "";
                 Canvas line = canvas.strip(y, 0, canvas.box().width(), "record", state);
                 String marker = row.item.children.isEmpty() ? "." : expanded.contains(row.item.id) ? "-" : "+";
-                line.text(0, indent(row), marker + " " + row.item.label);
+                line.text(0, indent(row), marker + " ");
+                drawCaption(line, indent(row) + 2, row.item.label);
             } else {
                 paintRow(canvas, y, row, current);
             }
@@ -465,7 +466,21 @@ public class Tree implements View, ScrollBar.Model {
         line.text(0, indent, marker);
         String mark = canvas.disabled() ? "-" : focus ? line.glyph(Role.FOCUS)
                 : current ? line.glyph(Role.COMMITTED) : " ";
-        line.text(0, indent + 1, mark + row.item.label);
+        line.text(0, indent + 1, mark);
+        drawCaption(line, indent + 2, row.item.label);
+    }
+
+    private void drawCaption(Canvas line, int start, String label) {
+        int cells = line.box().width() - start;
+        if (cells <= 0) {
+            return;
+        }
+        if (Editor.cells(label, line.ascii()) > cells) {
+            line.text(0, start, cells - 1, label);
+            line.text(0, start + cells - 1, line.glyph(Role.NEXT));
+        } else {
+            line.text(0, start, cells, label);
+        }
     }
 
     private void connectors(Canvas line, Row row, int indent, String state) {

@@ -61,6 +61,30 @@ final class ReportDeskTest {
     private static final Screen.Profile PROFILE = new Screen.Profile(80, 24, false, Palette.RGB, true);
 
     @Test
+    void generatedCancelTakesPriorityAndModalBlocksUnderlyingMnemonic() {
+        ReportDesk owner = new ReportDesk();
+        try (Application app = ReportDeskApplication.create(owner);
+             Automation ui = new Automation(PROFILE, app.root())) {
+            ui.send(FunctionKey.F8.input());
+            Draft<ReportOptions> draft = owner.current();
+            Observation.Target prior = app.root().focusTarget();
+            app.root().message(new Rect(1, 1, 32, 6), "Blocked", false);
+            ui.tick();
+            ui.send(new Screen.Input(Screen.Key.MNEMONIC, "l"));
+            assertEquals("ok", app.root().focused());
+            ui.send(new Screen.Input(Screen.Key.ESCAPE));
+            assertEquals(prior, app.root().focusTarget());
+            app.root().focus("draft-actions");
+            ui.tick();
+            ui.send(new Screen.Input(Screen.Key.RIGHT));
+            ui.send(new Screen.Input(Screen.Key.ENTER));
+            assertFalse(draft.window().open());
+            assertEquals(1, app.root().windows());
+            assertEquals(" | Ready", owner.message());
+        }
+    }
+
+    @Test
     void opensFreshConditionalDraftsWithScopedListeners() {
         ReportDesk owner = new ReportDesk();
         try (Application app = ReportDeskApplication.create(owner);
@@ -69,6 +93,9 @@ final class ReportDeskTest {
             ui.send(FunctionKey.F8.input());
             Draft<ReportOptions> first = owner.current();
             Controls.Check flag = first.control("limited", Controls.Check.class);
+            ui.send(new Screen.Input(Screen.Key.MNEMONIC, "l"));
+            assertEquals("limited", app.root().focused());
+            assertFalse(flag.checked());
             flag.checked(true);
             assertEquals(" | Limit changed", owner.message());
             first.window().close();

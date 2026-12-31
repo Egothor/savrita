@@ -23,7 +23,7 @@ period.loadText("Weekly");
 
 The first caption is selected initially. Options must fit one line. Navigation commits immediately. The left arrow appears when a previous value exists and the right arrow appears when another value follows. The label disappears when the full prompt does not fit between the two arrow cells. Below three cells the control displays just the current value.
 
-Click the first cell to step back when the line is wider than one cell. Click the last cell to advance. Legacy mode also advances on other clicks. Use `loadText("Weekly")` for an exact match. An unknown caption raises `IllegalArgumentException`. Enter or Space commits the current option without opening a dropdown.
+At widths of three cells or more click the first cell to step back or the last to advance. Narrower views use keyboard or wheel navigation. Use `loadText("Weekly")` for an exact match. An unknown caption raises `IllegalArgumentException`. Enter or Space commits the current option without opening a dropdown.
 
 ## Configuration
 

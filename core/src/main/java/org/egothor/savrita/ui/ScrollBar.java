@@ -252,7 +252,7 @@ public class ScrollBar implements View {
      * @param conceal hide the modern track when the content fits
      */
     public void presentation(Style style, boolean conceal) {
-        var prior = events.begin(Observation.Cause.PROGRAMMATIC);
+        Observation.Cause prior = events.begin(Observation.Cause.PROGRAMMATIC);
         try {
             if (this.style != Objects.requireNonNull(style) || this.conceal != conceal) {
                 cancelPress();
@@ -345,8 +345,8 @@ public class ScrollBar implements View {
 
     static TrackInk inks(Theme theme, Theme.Style parent, boolean legacy, boolean disabled, boolean focused) {
         Set<String> states = disabled ? Set.of("disabled") : Set.of();
-        var rail = theme.resolve(new Theme.Node("surface", "", legacy ? "track" : "track scrollTrack", states), parent);
-        var handle = theme.resolve(new Theme.Node("surface", "", legacy ? "thumb" : "thumb scrollThumb",
+        Theme.Style rail = theme.resolve(new Theme.Node("surface", "", legacy ? "track" : "track scrollTrack", states), parent);
+        Theme.Style handle = theme.resolve(new Theme.Node("surface", "", legacy ? "thumb" : "thumb scrollThumb",
                 focused && !disabled ? Set.of("focus") : states), parent);
         // Reverse video would exchange the shared background with the foreground.
         return new TrackInk(new Ink(rail.foreground(), rail.fill(), rail.attributes() & ~4, rail.disabled()),
@@ -421,7 +421,7 @@ public class ScrollBar implements View {
      */
     @Override
     public boolean handle(Input input) {
-        var prior = events.begin(Observation.Cause.KEYBOARD);
+        Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             return keyboard(input);
         } finally {
@@ -452,7 +452,7 @@ public class ScrollBar implements View {
      */
     @Override
     public boolean hit(int row, int column) {
-        var prior = events.begin(Observation.Cause.POINTER);
+        Observation.Cause prior = events.begin(Observation.Cause.POINTER);
         try {
             return pointer(row, column);
         } finally {
@@ -499,7 +499,7 @@ public class ScrollBar implements View {
     @Override
     public void drag(int row, int column) {
         if (grab >= 0) {
-            var prior = events.begin(Observation.Cause.POINTER);
+            Observation.Cause prior = events.begin(Observation.Cause.POINTER);
             try {
                 int cell = axis == Axis.VERTICAL ? row : column;
                 seek(model.range(), cell - grab - inset());
@@ -559,7 +559,7 @@ public class ScrollBar implements View {
 
     private void finish(Kind kind) {
         if (grab >= 0) {
-            var prior = events.begin(kind == Kind.DRAG_FINISHED ? Observation.Cause.POINTER : Observation.Cause.LIFECYCLE);
+            Observation.Cause prior = events.begin(kind == Kind.DRAG_FINISHED ? Observation.Cause.POINTER : Observation.Cause.LIFECYCLE);
             try {
                 grab = -1;
                 if (changes != null && changes.active()) {
@@ -612,8 +612,13 @@ public class ScrollBar implements View {
             int y = axis == Axis.VERTICAL ? cell : 0;
             int x = axis == Axis.HORIZONTAL ? cell : 0;
             if (canvas.visible(y, x, 1)) {
-                boolean thumb = cell >= start && cell < start + size;
-                canvas.scrollCell(y, x, mark(canvas, cell, start, start + size, thumb), inks.cell(thumb));
+                boolean thumb = range.maximum() > 0 && cell >= start && cell < start + size;
+                String glyph = range.maximum() == 0 ? " " : mark(canvas, cell, start, start + size, thumb);
+                if (inset() > 0 && (cell == 0 && range.position() == 0
+                        || cell == length - 1 && range.position() == range.maximum())) {
+                    glyph = " ";
+                }
+                canvas.scrollCell(y, x, glyph, inks.cell(thumb));
             }
         }
     }

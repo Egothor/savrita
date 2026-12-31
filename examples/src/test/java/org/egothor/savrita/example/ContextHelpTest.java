@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.example;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,9 +42,11 @@ import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.render.Renderer;
 import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.style.ThemeCatalogue;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.*;
@@ -160,18 +163,18 @@ class ContextHelpTest {
 
     @Test
     void displayMenuInvokesEachAvailableCommandInAnIndependentWorkbench() throws Exception {
-        var commands = List.of("theme", "settings", "inspector", "switch", "context", "calendar",
+        List<String> commands = List.of("theme", "settings", "inspector", "switch", "context", "calendar",
                 "grid", "files", "charts", "outline", "source", "pages", "reportOptions", "documents",
                 "widgets", "about", "editor-options", "guide", "referenceForm");
-        var directory = Documents.fixture();
+        Path directory = Documents.fixture();
         try {
             for (String id : commands) {
                 try (Resources data = new Resources("fixture")) {
-                    var bench = new Workbench(data, null, false, true);
+                    Workbench bench = new Workbench(data, null, false, true);
                     try (Root root = bench.root()) {
                         bench.documentDirectory(directory);
                         paint(root);
-                        var events = new ArrayList<Observation.Activation>();
+                        ArrayList<Observation.Activation> events = new ArrayList<Observation.Activation>();
                         root.observeCommands(events::add);
                         root.openMenu("display");
                         root.handle(new Screen.Input(Screen.Key.HOME));
@@ -248,18 +251,18 @@ class ContextHelpTest {
     void generatedFormExposesTheSameCapabilitiesAndDirtyComparison() {
         try (Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.glyphs(GlyphSet.MODERN);
-            var original = new ReportOptions("Example", false, 10, "records", ReportOptions.Format.TEXT,
+            ReportOptions original = new ReportOptions("Example", false, 10, "records", ReportOptions.Format.TEXT,
                     java.util.Set.of(), "");
-            var draft = ReportOptionsForm.open(root, original, saved -> fail("Unexpected apply"));
-            var events = new ArrayList<Observation.FormChange>();
+            Draft<ReportOptions> draft = ReportOptionsForm.open(root, original, saved -> fail("Unexpected apply"));
+            ArrayList<Observation.FormChange> events = new ArrayList<Observation.FormChange>();
             draft.observeForm(events::add);
-            var text = draft.control("name", TextChanges.class);
+            TextChanges text = draft.control("name", TextChanges.class);
             assertEquals("Example", text.text());
             assertSame(text, draft.control("name", Controls.Field.class).textChanges());
             assertThrows(IllegalStateException.class, () -> draft.control("name", SecretChanges.class));
-            var numbers = new ArrayList<Observation.IntChange>();
+            ArrayList<Observation.IntChange> numbers = new ArrayList<Observation.IntChange>();
             draft.control("rows", IntValue.class).observeInt(numbers::add);
-            var checks = new ArrayList<Observation.BooleanChange>();
+            ArrayList<Observation.BooleanChange> checks = new ArrayList<Observation.BooleanChange>();
             draft.control("limited", BooleanValue.class).observeBoolean(checks::add);
             paint(root);
             draft.control("limited", Controls.Check.class).checked(true);
@@ -282,7 +285,7 @@ class ContextHelpTest {
              Root root = new Workbench(data, null, false, true).root()) {
             root.theme(Theme.modernDark());
             root.glyphs(GlyphSet.MODERN);
-            var events = new ArrayList<Observation.Activation>();
+            ArrayList<Observation.Activation> events = new ArrayList<Observation.Activation>();
             root.observeCommands(events::add);
             Frame frame = paint(root);
             assertTrue(frame.row(1).startsWith(" ❖"));
@@ -360,7 +363,7 @@ class ContextHelpTest {
                 assertTrue(frame.row(2).contains("Delivery preferences"));
             }
             root.glyphs(GlyphSet.ASCII);
-            var mono = new Screen.Profile(100, 25, true, Palette.MONO);
+            Screen.Profile mono = new Screen.Profile(100, 25, true, Palette.MONO);
             root.updateProfile(mono);
             Frame frame = new Frame(mono);
             root.paint(frame, BOX);
@@ -368,7 +371,7 @@ class ContextHelpTest {
             assertEquals('|', frame.row(7).charAt(22));
             assertEquals('|', frame.row(7).charAt(60));
             assertEquals('|', frame.row(7).charAt(61));
-            assertEquals(frame.row(5).indexOf("Inbox"), frame.row(7).indexOf(" *Inbox") - 1);
+            assertEquals(frame.row(5).indexOf("Inbox") + 4, frame.row(7).indexOf("Inbox"));
             assertEquals("delivery", root.focused());
             root.click(24, 8);
             root.updateProfile(mono);
@@ -382,7 +385,7 @@ class ContextHelpTest {
     @Test
     void accessPolicyTrackKeepsOneSurfaceAfterPointerFocusAndDrag() {
         try (Resources data = new Resources("fixture")) {
-            var app = new Workbench(data, null, false);
+            Workbench app = new Workbench(data, null, false);
             try (Root root = app.root()) {
                 app.applyTheme(Workbench.CATALOGUE.entry("retro"));
                 app.settings();
@@ -408,11 +411,11 @@ class ContextHelpTest {
                 assertEquals(0xb4e1f1, dragged.ink(start, y).foreground());
                 root.focus("token");
                 checkPolicyInk(paint(root), y, 0x002f67);
-                for (var entry : Workbench.CATALOGUE.entries()) {
+                for (ThemeCatalogue.Entry entry : Workbench.CATALOGUE.entries()) {
                     app.applyTheme(entry);
-                    for (var palette : Palette.values()) {
+                    for (Palette palette : Palette.values()) {
                         for (boolean ascii : List.of(false, true)) {
-                            var profile = new Screen.Profile(100, 25, ascii, palette, true);
+                            Screen.Profile profile = new Screen.Profile(100, 25, ascii, palette, true);
                             root.updateProfile(profile);
                             Frame frame = new Frame(profile);
                             root.paint(frame, BOX);
@@ -437,7 +440,7 @@ class ContextHelpTest {
 
     private static void checkPolicyInk(Frame frame, int y, int background) {
         for (int x = 5; x <= 56; x++) {
-            var ink = frame.ink(x, y);
+            Ink ink = frame.ink(x, y);
             assertEquals(background, ink.background(), frame.row(y) + " at " + x);
             assertFalse(ink.reverse(), "reversed track at " + x);
             assertEquals(0, ink.attributes() & 2);
@@ -447,17 +450,17 @@ class ContextHelpTest {
     @Test
     void settingsAndConfirmationsHaveNoDefaultUnderlineAcrossProfiles() {
         try (Resources data = new Resources("fixture")) {
-            var app = new Workbench(data, null, false);
+            Workbench app = new Workbench(data, null, false);
             try (Root root = app.root()) {
                 app.settings();
                 paint(root);
-                for (var entry : Workbench.CATALOGUE.entries()) {
+                for (ThemeCatalogue.Entry entry : Workbench.CATALOGUE.entries()) {
                     app.applyTheme(entry);
-                    for (var glyphs : List.of(GlyphSet.MODERN, GlyphSet.BASIC, GlyphSet.EXTENDED, GlyphSet.ASCII)) {
+                    for (GlyphSet glyphs : List.of(GlyphSet.MODERN, GlyphSet.BASIC, GlyphSet.EXTENDED, GlyphSet.ASCII)) {
                         root.glyphs(glyphs);
-                        for (var palette : Palette.values()) {
+                        for (Palette palette : Palette.values()) {
                             for (boolean ascii : List.of(false, true)) {
-                                var profile = new Screen.Profile(100, 25, ascii, palette, true);
+                                Screen.Profile profile = new Screen.Profile(100, 25, ascii, palette, true);
                                 root.focus("notes");
                                 assertNoUnderline(root, profile, entry.id());
                                 root.focus("workspace");
@@ -489,7 +492,7 @@ class ContextHelpTest {
     @Test
     void retroCurrentPresentationShadesDialogAndFormActions() {
         try (Resources data = new Resources("fixture")) {
-            var app = new Workbench(data, null, false);
+            Workbench app = new Workbench(data, null, false);
             try (Root root = app.root()) {
                 app.applyTheme(Workbench.CATALOGUE.entry("retro"));
                 app.settings();
@@ -511,8 +514,8 @@ class ContextHelpTest {
     void localDesktopPanelFocusLeavesUnusedRowsUnstyled() {
         try (Resources data = new Resources("fixture");
              Root root = new Workbench(data, null, false).root()) {
-            var profile = new Screen.Profile(100, 32, false, Palette.RGB, true);
-            var box = new Rect(0, 0, 100, 32);
+            Screen.Profile profile = new Screen.Profile(100, 32, false, Palette.RGB, true);
+            Rect box = new Rect(0, 0, 100, 32);
             long deadline = System.nanoTime() + 5_000_000_000L;
             Frame frame;
             do {
@@ -526,7 +529,7 @@ class ContextHelpTest {
             int tree = frame.row(6).lastIndexOf("R0");
             assertTrue(list > 40 && tree > list, frame.row(6));
             for (int x : List.of(list, tree, list)) {
-                var metrics = data.pageMetrics();
+                Resources.PageMetrics metrics = data.pageMetrics();
                 root.click(x, 6);
                 root.updateProfile(profile);
                 frame = new Frame(profile);
@@ -563,7 +566,7 @@ class ContextHelpTest {
                         assertTrue(System.nanoTime() < deadline);
                     } while (!ready.row(7).contains("R1") || data.metrics().active() + data.metrics().pending() > 0);
                     paint(root);
-                    var metrics = data.pageMetrics();
+                    Resources.PageMetrics metrics = data.pageMetrics();
                     assertFalse(workbench.canSave());
                     root.handle(new Screen.Input(Screen.Key.DOWN));
                     String hint = paint(root).row(24);
@@ -587,9 +590,9 @@ class ContextHelpTest {
 
     @Test
     void comboOverlayClipsLiveDamageOnlyWhereCovered() throws Exception {
-        var text = new String[]{"Original value at the left edge"};
-        var combo = Controls.combo("Pick", List.of("First", "Second", "Third"), false);
-        var tree = Node.rows("tree", Node.columns("header", Node.leaf("left", Controls.label("Left")).size(12, 12, 0),
+        String[] text = new String[]{"Original value at the left edge"};
+        Controls.Choice combo = Controls.combo("Pick", List.of("First", "Second", "Third"), false);
+        Node tree = Node.rows("tree", Node.columns("header", Node.leaf("left", Controls.label("Left")).size(12, 12, 0),
                 Node.leaf("pick", combo).size(24, 24, 0), Node.leaf("right", Controls.label("Right"))).size(1, 1, 0),
                 Node.leaf("line", Controls.text(() -> text[0])).size(1, 1, 0), Node.leaf("rest", Controls.label("Rest")));
         try (Root root = new Root(tree, "pick", 1, 1, Theme.modernDark());
@@ -601,7 +604,7 @@ class ContextHelpTest {
                  @Override public void close() {}
              }) {
             root.glyphs(GlyphSet.MODERN);
-            var renderer = new Renderer(screen);
+            Renderer renderer = new Renderer(screen);
             paint(root);
             root.handle(new Screen.Input(Screen.Key.DOWN));
             Frame first = paint(root);
@@ -623,13 +626,13 @@ class ContextHelpTest {
 
     @Test
     void livePartialUpdatesKeepCoveredCellsAndRestoreModalStatus() throws Exception {
-        var clock = new AtomicInteger(1);
-        var calls = new AtomicInteger();
+        AtomicInteger clock = new AtomicInteger(1);
+        AtomicInteger calls = new AtomicInteger();
         Command save = new Command("save", "Save", () -> true, calls::incrementAndGet);
-        var right = new StatusBar.Text("clock", () -> "Tick " + clock.get());
-        var status = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, save)), List.of(right)));
-        var text = new String[]{"Original value at the left edge"};
-        var tree = Node.rows("tree", Node.leaf("line", Controls.text(() -> text[0])).size(1, 1, 0),
+        StatusBar.Text right = new StatusBar.Text("clock", () -> "Tick " + clock.get());
+        StatusBar status = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F2, save)), List.of(right)));
+        String[] text = new String[]{"Original value at the left edge"};
+        Node tree = Node.rows("tree", Node.leaf("line", Controls.text(() -> text[0])).size(1, 1, 0),
                 Node.leaf("input", new TextField("Field")), Node.leaf("status", status).size(1, 1, 0));
         try (Root root = new Root(tree, "input", 1, 1, new Theme("split { separation: none }"));
              Screen screen = new Screen() {
@@ -639,10 +642,10 @@ class ContextHelpTest {
                  @Override public void flush() {}
                  @Override public void close() {}
              }) {
-            var renderer = new Renderer(screen);
+            Renderer renderer = new Renderer(screen);
             paint(root);
-            var outer = root.open(Node.leaf("other", new TextField("Other")), "other", new Rect(12, 0, 24, 6), false);
-            var modal = root.confirm(new Rect(30, 4, 36, 6), "Continue?", () -> {});
+            Root.Window outer = root.open(Node.leaf("other", new TextField("Other")), "other", new Rect(12, 0, 24, 6), false);
+            Root.Window modal = root.confirm(new Rect(30, 4, 36, 6), "Continue?", () -> {});
             modal.statusBar(new StatusBar.Layout(List.of(new StatusBar.Text("help", () -> "Confirm")), List.of(right)));
             Frame first = paint(root);
             renderer.present(first);
@@ -681,7 +684,7 @@ class ContextHelpTest {
     void narrowWorkbenchKeepsCompleteHeadingsAndTheMainMenu() {
         try (Resources data = new Resources("fixture");
              Root root = new Workbench(data, null, false).root()) {
-            var profile = new Screen.Profile(40, 12, false, Palette.RGB);
+            Screen.Profile profile = new Screen.Profile(40, 12, false, Palette.RGB);
             root.updateProfile(profile);
             Frame frame = new Frame(profile);
             root.paint(frame, new Rect(0, 0, 40, 12));
@@ -696,14 +699,14 @@ class ContextHelpTest {
 
     @Test
     void framedTitlesKeepContinuousRulesAcrossThemesAndOverlappingWindows() {
-        for (var entry : Workbench.CATALOGUE.entries()) {
+        for (ThemeCatalogue.Entry entry : Workbench.CATALOGUE.entries()) {
             for (boolean ascii : List.of(false, true)) {
-                var profile = new Screen.Profile(100, 25, ascii, Palette.RGB, true);
+                Screen.Profile profile = new Screen.Profile(100, 25, ascii, Palette.RGB, true);
                 try (Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, entry.create())) {
                     root.glyphs(GlyphSet.MODERN);
-                    var first = root.open(Node.leaf("one", Controls.input("One")), "one",
+                    Root.Window first = root.open(Node.leaf("one", Controls.input("One")), "one",
                             new Rect(2, 1, 40, 8), false).title("Report");
-                    var second = root.open(Node.leaf("two", Controls.input("Two")), "two",
+                    Root.Window second = root.open(Node.leaf("two", Controls.input("Two")), "two",
                             new Rect(8, 4, 40, 8), false).title("Review");
                     root.updateProfile(profile);
                     Frame frame = new Frame(profile);
@@ -780,30 +783,30 @@ class ContextHelpTest {
 
     @Test
     void everyThemePreservesGlyphPolicyAcrossProfilesAndAnimationCycles() {
-        var heading = new SystemMenu(() -> null).menu(List.of(new Command("test", "Test", () -> true, () -> {})));
-        var rows = new ArrayList<Node>();
+        Controls.Menu heading = new SystemMenu(() -> null).menu(List.of(new Command("test", "Test", () -> true, () -> {})));
+        ArrayList<Node> rows = new ArrayList<Node>();
         rows.add(Node.leaf("system", heading).size(1, 1, 0));
         rows.add(Node.leaf("check", Controls.checkbox("Ready", true)).size(1, 1, 0));
         rows.add(Node.leaf("radio", Controls.radio("Choice", List.of("One", "Two"))).size(2, 2, 0));
-        var spinners = new ArrayList<Spinner>();
-        for (var style : Spinner.Style.values()) {
-            var spinner = Spinner.styled("Loading", () -> true, "Ready", style);
+        ArrayList<Spinner> spinners = new ArrayList<Spinner>();
+        for (Spinner.Style style : Spinner.Style.values()) {
+            Spinner spinner = Spinner.styled("Loading", () -> true, "Ready", style);
             spinners.add(spinner);
             rows.add(Node.leaf(style.name(), spinner).size(1, 1, 0));
         }
         rows.add(Node.leaf("input", Controls.input("Name")));
-        var sequences = List.of("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "◐◓◑◒", "◴◷◶◵", "▁▂▃▄▅▆▇█", "-\\|/");
+        List<String> sequences = List.of("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "◐◓◑◒", "◴◷◶◵", "▁▂▃▄▅▆▇█", "-\\|/");
         assertEquals(List.of("Modern Dark", "Modern Light", "Dark", "Light", "Limited", "Retro"),
                 Workbench.CATALOGUE.entries().stream().map(entry -> entry.displayName()).toList());
         try (Root root = new Root(Node.rows("panel", rows.toArray(Node[]::new)), "input", 1, 1, Theme.modernDark())) {
-            for (var set : List.of(GlyphSet.MODERN, GlyphSet.EXTENDED, GlyphSet.BASIC, GlyphSet.ASCII)) {
+            for (GlyphSet set : List.of(GlyphSet.MODERN, GlyphSet.EXTENDED, GlyphSet.BASIC, GlyphSet.ASCII)) {
                 root.glyphs(set);
-                for (var entry : Workbench.CATALOGUE.entries()) {
+                for (ThemeCatalogue.Entry entry : Workbench.CATALOGUE.entries()) {
                     root.theme(entry.create());
                     assertSame(set, root.glyphs());
-                    for (var palette : List.of(Palette.RGB, Palette.ANSI16, Palette.ANSI256, Palette.MONO)) {
+                    for (Palette palette : List.of(Palette.RGB, Palette.ANSI16, Palette.ANSI256, Palette.MONO)) {
                         for (boolean ascii : List.of(false, true)) {
-                            var profile = new Screen.Profile(40, 12, ascii, palette);
+                            Screen.Profile profile = new Screen.Profile(40, 12, ascii, palette);
                             boolean detailed = !ascii && (set == GlyphSet.MODERN || set == GlyphSet.EXTENDED);
                             for (int step = 0; step < 40; step++) {
                                 root.updateProfile(profile);
@@ -829,7 +832,7 @@ class ContextHelpTest {
     @Test
     void legacyPresetRetainsWholeSurfaceFocusWithoutUnderlining() {
         try (Resources data = new Resources("fixture")) {
-            var app = new Workbench(data, null, false, false);
+            Workbench app = new Workbench(data, null, false, false);
             try (Root root = app.root()) {
                 Frame frame = paint(root);
                 assertSame(GlyphSet.LEGACY, root.glyphs());
@@ -887,14 +890,14 @@ class ContextHelpTest {
     @Test
     void allThemesFrameSystemAndAppearanceMenusOnRestrictedAndUnicodeScreens() {
         try (Resources data = new Resources("fixture")) {
-            var app = new Workbench(data, null, false);
+            Workbench app = new Workbench(data, null, false);
             try (Root root = app.root()) {
-                for (var entry : Workbench.CATALOGUE.entries()) {
+                for (ThemeCatalogue.Entry entry : Workbench.CATALOGUE.entries()) {
                     app.applyTheme(entry);
-                    for (var glyphs : List.of(GlyphSet.MODERN, GlyphSet.EXTENDED, GlyphSet.BASIC, GlyphSet.ASCII)) {
+                    for (GlyphSet glyphs : List.of(GlyphSet.MODERN, GlyphSet.EXTENDED, GlyphSet.BASIC, GlyphSet.ASCII)) {
                         root.glyphs(glyphs);
                         for (boolean ascii : List.of(false, true)) {
-                            var profile = new Screen.Profile(100, 25, ascii, Palette.RGB);
+                            Screen.Profile profile = new Screen.Profile(100, 25, ascii, Palette.RGB);
                             root.updateProfile(profile);
                             Frame closed = new Frame(profile);
                             root.paint(closed, BOX);
@@ -925,7 +928,7 @@ class ContextHelpTest {
     @Test
     void defaultWorkbenchDisplaysAnalyticalPlotsAndRestrictedFallback() {
         try (Resources data = new Resources("fixture")) {
-            var workbench = new Workbench(data, null, false);
+            Workbench workbench = new Workbench(data, null, false);
             try (Root root = workbench.root()) {
                 assertEquals("Modern Dark", root.theme().name());
                 assertTrue(paint(root).row(1).startsWith(" ❖"));
@@ -963,7 +966,7 @@ class ContextHelpTest {
     @Test
     void galleryReportsOnlyRedactedEditsAndRetiresObserversOnClose() {
         try (Resources data = new Resources("fixture")) {
-            var workbench = new Workbench(data, null, false);
+            Workbench workbench = new Workbench(data, null, false);
             try (Root root = workbench.root()) {
                 paint(root);
                 workbench.widgets();
@@ -983,12 +986,12 @@ class ContextHelpTest {
 
     @Test
     void sharedBooleanObserversCanBeRemovedAfterProgrammaticChanges() {
-        var check = new CheckBox("Archive", false);
-        var toggle = new Toggle("Updates", false);
-        var changes = new ArrayList<Observation.BooleanChange>();
+        CheckBox check = new CheckBox("Archive", false);
+        Toggle toggle = new Toggle("Updates", false);
+        ArrayList<Observation.BooleanChange> changes = new ArrayList<Observation.BooleanChange>();
         for (Controls.Check control : List.of(check, toggle)) {
             BooleanValue flag = control;
-            var subscription = flag.observeBoolean(changes::add);
+            Observation.Subscription subscription = flag.observeBoolean(changes::add);
             control.checked(true);
             control.checked(true);
             subscription.close();
@@ -1003,12 +1006,12 @@ class ContextHelpTest {
         for (boolean mouse : List.of(false, true)) {
             for (boolean observed : List.of(false, true)) {
                 try (Resources data = new Resources("fixture")) {
-                    var workbench = new Workbench(data, null, false);
+                    Workbench workbench = new Workbench(data, null, false);
                     try (Root root = workbench.root()) {
                         paint(root);
                         workbench.widgets();
                         Frame initial = paint(root);
-                        var events = new ArrayList<Observation.Activation>();
+                        ArrayList<Observation.Activation> events = new ArrayList<Observation.Activation>();
                         if (observed) {
                             root.observeCommands(events::add);
                         }
@@ -1041,9 +1044,9 @@ class ContextHelpTest {
 
     @Test
     void documentMenuKeepsLogTargetAndDefersWindowDismissal() throws Exception {
-        var directory = Documents.fixture();
+        Path directory = Documents.fixture();
         try (Resources data = new Resources("fixture")) {
-            var bench = new Workbench(data, null, false, true);
+            Workbench bench = new Workbench(data, null, false, true);
             try (Root root = bench.root()) {
                 bench.documentDirectory(directory);
                 paint(root);
@@ -1054,7 +1057,7 @@ class ContextHelpTest {
                 }
                 root.handle(new Screen.Input(Screen.Key.ENTER));
                 paint(root);
-                var docs = bench.documents();
+                Documents docs = bench.documents();
                 assertTrue(docs.openWindow());
                 root.focus("documentLog");
                 paint(root);
@@ -1093,13 +1096,13 @@ class ContextHelpTest {
 
     @Test
     void expiredDocumentGrantKeepsDirtyContentAndAllowsGuardedClose() throws Exception {
-        var directory = Documents.fixture();
+        Path directory = Documents.fixture();
         try (Resources data = new Resources("fixture")) {
-            var bench = new Workbench(data, null, false, true);
+            Workbench bench = new Workbench(data, null, false, true);
             try (Root root = bench.root()) {
                 bench.documentDirectory(directory);
                 paint(root);
-                var docs = bench.documents();
+                Documents docs = bench.documents();
                 docs.editor.insert("dirty");
                 data.scope("new");
                 root.invalidate();

@@ -34,7 +34,7 @@ For examples with live operations, insert them after the first `root.update` and
 | Construction or setting | Default and limits |
 | --- | --- |
 | `id()` | Required unique ID per tree. Use 1–128 UTF-16 units, beginning with an ASCII letter, then letters, digits, underscores or hyphens. |
-| `size(int minimum, int preferred, int weight)` | Measured minimum as both sizes, weight 1. Override in 0–65,536 cells, preferred at least minimum. Padding and borders add to the allocation. |
+| `size(int minimum, int preferred, int weight)` | Measured minimum as both sizes, weight 1. Numeric spinners prefer enough horizontal cells for the caption, signed range, gap and buttons. Override in 0–65,536 cells, preferred at least minimum. Padding and borders add to the allocation. |
 | `style(String type, String name)` | `split` for containers, `surface` for leaves. The default class is the ID, or `actions` for buttons and action bars. Supply valid [theme selectors](widgets/styling.md). |
 | `adaptiveBoundary()` | Off. Request a one-cell window frame when the mapped background cannot distinguish the surface from the workspace. Explicit borders still apply. |
 | `tabOrder(int order)` | Leaf or tab strip only. Default `Integer.MAX_VALUE`. Lower nonnegative ranks come first. Ties follow depth-first declaration order. |

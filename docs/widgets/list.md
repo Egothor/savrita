@@ -14,7 +14,7 @@ Use a list to choose one or more reports. The gallery marks Daily and Monthly.
 
     ![Selection list in the widget gallery, Retro](../assets/screens/parts/list-retro.webp)
 
-Modern lists show the group label once. `observeSelection` reports immutable added and removed caption IDs. The highlight is independent of membership for a multiple selection. Each delta contains at most 256 IDs. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
+The group label appears once in its own column. Option captions align across rows. `observeSelection` reports immutable added and removed caption IDs. The highlight is independent of membership for a multiple selection. Each delta contains at most 256 IDs. See [form observations](../forms.md#observe-fields-on-the-ui-thread).
 
 ## Create the control
 
@@ -31,7 +31,7 @@ period.selected(java.util.Set.of(0, 2));
 Node leaf = Node.leaf("reports", period).size(3, 3, 0);
 ```
 
-The equivalent constructor is `new ChoiceField("Reports", options, ChoiceField.Kind.LIST, 3)`. The maximum must be between one and the option count. A list starts empty with the first option highlighted. Legacy rows repeat the label. An asterisk marks a committed item.
+The equivalent constructor is `new ChoiceField("Reports", options, ChoiceField.Kind.LIST, 3)`. The maximum must be between one and the option count. A list starts empty with the first option highlighted. An asterisk marks a committed item in legacy presentation.
 
 With maximum one, navigation commits immediately. With a higher maximum, navigation changes only the highlight. Press Enter or Space or click a row to toggle it. At capacity, remove a selection before adding another. For example, with maximum two and the example selection, unmark Daily before selecting Weekly.
 

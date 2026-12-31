@@ -5,7 +5,7 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 ## Follow an event
 
 1. **Open the terminal.** The Linux JLine adapter requires UTF-8, terminal input and output, and a supported `xterm` or `xterm-256color` profile. It enters raw mode and enables bracketed paste. Mouse reporting is optional.
-2. **Decode input.** A reader queues characters. The session owner decodes them into `Screen.Input` events. Incomplete sequences survive polling timeouts. Unsupported sequences can produce no event.
+2. **Decode input.** A reader queues characters. The session owner decodes them into `Screen.Input` events. An incomplete sequence survives polling until its decoder deadline. Unsupported sequences can produce no event.
 3. **Run a turn.** The session advances resources first. It handles `QUIT` and `RESIZE` itself. Below the view's minimum size, the session discards ordinary input. Resize before retrying. See [terminal sessions](sessions.md).
 4. **Route and present.** The active scope handles the event. A modal blocks underlying input. The root checks popups, window operations and shortcuts before ordinary focus handling. It presents the resulting state.
 
@@ -19,14 +19,14 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 | Backspace, Delete | `BACKSPACE` from BS or DEL, `DELETE` from the Delete sequence |
 | Arrows | `UP`, `DOWN`, `LEFT`, `RIGHT` |
 | Home, End, Page Up, Page Down | `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN` |
-| Ctrl+G | `ESCAPE` |
+| Escape or Ctrl+G | `ESCAPE` |
 | Alt+ASCII letter | `MNEMONIC` with one lowercase letter |
 | Ctrl+C, Ctrl+V | `COPY`, `PASTE` in the session clipboard |
 | Ctrl+Alt+C or configured Ctrl+Alt+Y | `HOST_COPY` or `HOST_COPY_ALT` for [explicit export](document-clipboard.md#copy-to-system-clipboard) |
 | Ctrl+Q, Ctrl+D, end of input | Session `QUIT` |
 | Terminal resize signal | Session `RESIZE` |
 
-F1 through F10 generate the same mnemonic events as Alt plus the letters below. Applications receive the letter and cannot distinguish the two physical shortcuts.
+F1 through F10 generate `FUNCTION` events with the command aliases below. Alt+letter generates `MNEMONIC`. Both retain command routing. Only the Alt gesture activates a linked label.
 
 | Key | F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -46,13 +46,15 @@ root.mnemonic('s', review);
 
 Press F2 and Alt+S separately. Both should invoke Review when the active scope permits it. A plain S sends text. Use `root.bind(Screen.Key.ESCAPE, menuCommand)` for a base-screen menu. An overlay can consume Escape or close before the base binding runs.
 
-For a window with `window.defaultButton(save)`, the root calls the focused view's `handleDefaultEnter()` first. If the view and enclosing handlers decline, the root invokes Save. A disabled default does nothing. A focused ordinary button yields to the default on Enter. Test **Space** on a focused Cancel button to activate Cancel directly. For a custom editor, handle default Enter explicitly if it should insert a line break.
+For a window with `window.defaultButton(save)`, the root calls the focused view's `handleDefaultEnter()` first. If the view and enclosing handlers decline, the root invokes Save. A disabled default does nothing. A focused ordinary button or highlighted action takes priority. Enter and Space on Cancel activate Cancel. For a custom editor, handle default Enter explicitly if it should insert a line break.
 
 ## Escape and paste
 
 The [clipboard guide](document-clipboard.md#why-the-clipboards-are-separate) explains terminal selection, emulator paste and logical copy. The xterm adapter accepts Escape followed by ETX for Ctrl+Alt+C, or Escape followed by byte 25 for Ctrl+Alt+Y. It also recognizes the matching CSI-u and modifyOtherKeys sequences. If the emulator intercepts a chord, use the system menu or select the alternative.
 
-A literal Escape byte starts a sequence. Use **Ctrl+G** for standalone dismissal. Pressing Escape followed by a letter can produce a mnemonic even after a pause.
+A standalone Escape produces `ESCAPE` after 150 ms by default. The four-argument `JLineBackend(ascii, palette, mouse, escapeMillis)` accepts 10–1000 ms. The delay measures the gap between characters. Incomplete key sequences expire silently. Incomplete control strings and bracketed paste lose their payload after five seconds of inactivity. The adapter discards a late suffix for up to five more seconds or until its terminator. Ctrl+G ends recovery immediately.
+
+Escape followed quickly by a printable character can produce the same bytes as Alt+character. The adapter interprets recognized sequences within the timeout. Use **Ctrl+G** for immediate dismissal or pause before typing.
 
 Use the emulator's paste shortcut with an ordinary editor in focus. GNOME Terminal normally uses **Ctrl+Shift+V** for paste and **Ctrl+Shift+C** for copying a terminal selection. Check the actual emulator and its key bindings. If a copy shortcut sends Ctrl+C (ETX, byte 3) to Savrita, it requests an in-app copy. For example, an emulator may send ETX when no terminal text is selected. With mouse reporting enabled, the emulator may require a modifier to select screen text. See the [session clipboard](document-clipboard.md) for in-app commands.
 
@@ -67,7 +69,7 @@ import org.egothor.savrita.terminal.adapter.JLineBackend;
 var backend = new JLineBackend(false, Palette.ANSI256, true);
 ```
 
-The third argument enables xterm SGR mouse reporting. The workbench equivalent is `--mouse`. The decoder converts one-based terminal positions to zero-based column and row. It drops reports outside the usable viewport, including the reserved final physical column.
+The third argument enables xterm SGR mouse reporting. The workbench equivalent is `--mouse`. The decoder converts one-based terminal positions to zero-based column and row. Presses and wheel steps outside the usable viewport are dropped. Drag and release reports can reach an existing capture there so the gesture can end safely.
 
 Primary press produces `CLICK`, motion with the button held produces `DRAG`, and release produces `RELEASE`. Vertical scrolling produces `WHEEL_UP` or `WHEEL_DOWN`. The root routes gestures to visible targets and tracks the pressed control. For a button, press and release inside it to activate. Right clicks and unpressed motion have no application mapping.
 

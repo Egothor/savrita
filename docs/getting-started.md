@@ -7,7 +7,7 @@ Start with the [annotated Counter](#first-launch) for a desktop, or use [direct 
 
 ## Before you start
 
-Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use **Savrita 0.9.4**. When the artifacts are available on Maven Central, use `mavenCentral()` in Gradle or Maven’s default Central repository. Remove the `exclusiveContent` block from the Gradle build or the `<repositories>` block from the Maven POM. Omit the local repository arguments below.
+Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use **Savrita 0.9.5**. When the artifacts are available on Maven Central, use `mavenCentral()` in Gradle or Maven’s default Central repository. Remove the `exclusiveContent` block from the Gradle build or the `<repositories>` block from the Maven POM. Omit the local repository arguments below.
 
 For a local candidate, keep the supplied repository configuration and set `REPO` to the absolute directory containing `org/egothor`. Maven Central supplies other dependencies. For a source checkout, see [development builds](development-build.md).
 
@@ -18,7 +18,7 @@ export ORG_GRADLE_PROJECT_savritaRepo="$REPO"
 
 ## First launch
 
-Copy the standalone `examples/starter` folder from the 0.9.4 source distribution into an empty working directory. The starter builds independently of the framework checkout. Use a UTF-8 Linux terminal with `TERM=xterm-256color`, true color and at least 65 columns by 16 rows. An SSH session with an allocated PTY works when it supplies these capabilities. Use `ssh -t` for a remote command.
+Copy the standalone `examples/starter` folder from the 0.9.5 source distribution into an empty working directory. The starter builds independently of the framework checkout. Use a UTF-8 Linux terminal with `TERM=xterm-256color`, true color and at least 65 columns by 16 rows. An SSH session with an allocated PTY works when it supplies these capabilities. Use `ssh -t` for a remote command.
 
 ```sh
 cp -R /absolute/path/to/starter counter
@@ -115,8 +115,8 @@ Choose one build tool. Use the same repository choice as for Counter. Launch Jav
     }
 
     dependencies {
-        implementation 'org.egothor:savrita-core:0.9.4'
-        implementation 'org.egothor:savrita-terminal:0.9.4'
+        implementation 'org.egothor:savrita-core:0.9.5'
+        implementation 'org.egothor:savrita-terminal:0.9.5'
     }
 
     application {
@@ -155,12 +155,12 @@ Choose one build tool. Use the same repository choice as for Counter. Launch Jav
         <dependency>
           <groupId>org.egothor</groupId>
           <artifactId>savrita-core</artifactId>
-          <version>0.9.4</version>
+          <version>0.9.5</version>
         </dependency>
         <dependency>
           <groupId>org.egothor</groupId>
           <artifactId>savrita-terminal</artifactId>
-          <version>0.9.4</version>
+          <version>0.9.5</version>
         </dependency>
       </dependencies>
       <build>

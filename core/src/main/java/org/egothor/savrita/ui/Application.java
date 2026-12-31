@@ -281,7 +281,7 @@ public final class Application implements AutoCloseable {
                 ? Node.rows("application", heading, content)
                 : Node.rows("application", heading, content, statusLine(text, false));
         install(tree, focus);
-        root.bind(Screen.Key.ESCAPE, new Command("menu", messages.text("system.menuTitle"), () -> !root.activeScope().modal(),
+        root.bind(Screen.Key.ESCAPE, new Command("menu", messages.text("system.menuTitle"), () -> root.activeWindow().isEmpty(),
                 () -> root.openMenu("menu")));
         return this;
     }
@@ -564,7 +564,8 @@ public final class Application implements AutoCloseable {
         root.mnemonic('y', heading("system", messages.text("system.menu"), () -> root.openSystemMenu("system")));
         // A modeless window without a contextual bar routes shortcuts through the root.
         root.mnemonic(FunctionKey.F2.mnemonic(), exitCommand);
-        root.bind(Screen.Key.ESCAPE, heading("menu", messages.text("system.menuTitle"), () -> root.openMenu("menu")));
+        root.bind(Screen.Key.ESCAPE, new Command("menu", messages.text("system.menuTitle"),
+                () -> root.activeWindow().isEmpty(), () -> root.openMenu("menu")));
     }
 
     private List<Controls.Group> defaultGroups() {

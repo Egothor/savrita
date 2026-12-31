@@ -115,7 +115,7 @@ public class DatePicker implements View {
     }
 
     private void update(LocalDate cursor, LocalDate selected, Set<LocalDate> days, Observation.Cause cause) {
-        var prior = events.begin(cause);
+        Observation.Cause prior = events.begin(cause);
         try {
             LocalDate before = date;
             LocalDate priorHighlight = highlight;
@@ -247,7 +247,7 @@ public class DatePicker implements View {
                 View.Canvas target = canvas.strip(row, x, 3, role, state);
                 String marker = chosen ? special ? "+" : ">" : special ? "*" : " ";
                 if (modern && !chosen) {
-                    marker = focused ? special ? "+" : ">" : special ? "*" : current.equals(today) ? "." : " ";
+                    marker = focused ? special ? "!" : "^" : special ? "*" : current.equals(today) ? "." : " ";
                 }
                 target.text(0, marker + (day < 10 ? " " : "") + day);
             }
@@ -297,7 +297,7 @@ public class DatePicker implements View {
      */
     @Override public boolean hit(int row, int column) {
         if (row == 0 && (column == 0 || column == 21)) {
-            var prior = events.begin(Observation.Cause.POINTER);
+            Observation.Cause prior = events.begin(Observation.Cause.POINTER);
             try {
                 return handle(new Input(column == 0 ? Key.PAGE_UP : Key.PAGE_DOWN));
             } finally {

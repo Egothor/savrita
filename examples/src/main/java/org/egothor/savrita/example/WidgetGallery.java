@@ -36,6 +36,7 @@ package org.egothor.savrita.example;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.data.Resources;
@@ -125,9 +126,9 @@ final class WidgetGallery {
         actions.addSelectionListener(change -> help[0] = change.current()
                 .map(item -> item == increment ? "Count adds one click." : "Reset clears the counter.")
                 .orElse("No action available."));
-        var archive = new CheckBox("Include archived", true);
-        var notifications = new Toggle("Notifications", true);
-        var retries = Controls.spinner("Retries", 0, 10, 2);
+        CheckBox archive = new CheckBox("Include archived", true);
+        Toggle notifications = new Toggle("Notifications", true);
+        Controls.NumberField retries = Controls.spinner("Retries", 0, 10, 2);
         if (modern) {
             observe(archive, "Archive");
             observe(notifications, "Notifications");
@@ -136,13 +137,13 @@ final class WidgetGallery {
             password.secretChanges().observeSecret(change -> feedback = "Token changed");
             actions.addSelectionListener(change -> feedback = help[0]);
         }
-        var calendar = new DatePicker(LocalDate.now(time));
+        DatePicker calendar = new DatePicker(LocalDate.now(time));
         calendar.today(calendar.value());
-        var countButton = new Button(increment);
+        Button countButton = new Button(increment);
         if (modern) {
             countButton.appearance(Button.Variant.PRIMARY, Button.Chrome.BRACKET);
         }
-        var sections = new java.util.ArrayList<>(List.of(
+        ArrayList<Node> sections = new ArrayList<>(List.of(
                 sample("button", "Button", 2, countButton),
                 sample("value", "Label / Value", 1, Controls.value("Clicks", () -> Integer.toString(count))),
                 Node.rows("actionsSection",
@@ -206,12 +207,13 @@ final class WidgetGallery {
             throw rejected;
         }
         if (modern) {
-            var hint = new StatusBar.Text("galleryHelp", () -> feedback.isEmpty()
+            StatusBar.Text hint = new StatusBar.Text("galleryHelp", () -> feedback.isEmpty()
                     ? "Tab moves   Space activates   Page Down scrolls" : feedback);
             window.statusBar(new StatusBar.Layout(List.of(hint),
                     List.of(new StatusBar.Action(FunctionKey.F8, reset))));
         }
-        window.title("Widget gallery").footer("Tab  Space  Page Up / Down  Ctrl-G close");
+        window.onDismiss(window::close);
+        window.title("Widget gallery").footer("Tab  Space  Page Up / Down  Esc close");
     }
 
     void focusChanged() {
@@ -223,20 +225,20 @@ final class WidgetGallery {
     }
 
     private static Node extraSamples(Controls.NumberField slider) {
-        var summary = new TextField("Report");
+        TextField summary = new TextField("Report");
         summary.value("Daily imports");
         summary.readOnly(true);
-        var disabled = new TextField("Destination");
+        TextField disabled = new TextField("Destination");
         disabled.enabled(false);
-        var mixed = new TriStateCheck("All queues", TriStateChanges.State.MIXED);
-        var gauges = new java.util.ArrayList<Node>();
+        TriStateCheck mixed = new TriStateCheck("All queues", TriStateChanges.State.MIXED);
+        ArrayList<Node> gauges = new ArrayList<Node>();
         for (GaugeFormat.Style style : GaugeFormat.Style.values()) {
-            var format = new GaugeFormat(style.name() + " %3d%% %s", style);
+            GaugeFormat format = new GaugeFormat(style.name() + " %3d%% %s", style);
             gauges.add(Node.leaf("gauge" + style, new LineGauge(slider::value, format)).size(1, 1, 0));
         }
-        var indicators = new java.util.ArrayList<Node>();
+        ArrayList<Node> indicators = new ArrayList<Node>();
         for (Spinner.Style style : Spinner.Style.values()) {
-            var spinner = Spinner.styled(style.name(), () -> true, "Ready", style);
+            Spinner spinner = Spinner.styled(style.name(), () -> true, "Ready", style);
             indicators.add(Node.leaf("spinner" + style, spinner).size(1, 1, 0));
         }
         return Node.rows("extra",

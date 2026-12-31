@@ -15,7 +15,7 @@ See <a href="../../javadoc/core/org/egothor/savrita/annotation/Form.html">Form</
 | --- | --- |
 | `@Form` | Accessible non-generic record with 1–128 components. Required nonblank title up to 128 UTF-16 units. Width defaults to 54 cells (12–256), height to 18 rows (5–256). |
 | `@Input` on String | Label defaults to the component name. Required and trim default to false. Max defaults to 128 UTF-16 units (1–128). Empty template disables pattern checking. A supplied pattern uses 1–112 printable ASCII characters. |
-| `@Memo`, `@Check`, `@Range` | Memo defaults to three rows (1–128). Boolean defaults to a checkbox. An int requires inclusive min and max with min ≤ max. Spinner is the default, with slider available. |
+| `@Memo`, `@Check`, `@Range` | Memo defaults to three rows (1–128). Boolean defaults to a checkbox. An int requires inclusive min and max with min ≤ max. Spinner is the default and accepts a positive step, initially one. A slider requires the default step. |
 | `@Choice` | Default COMBO, maximum one, empty source and inputs. A set of enum values requires LIST and a maximum within the available options (1–256). Supply string options by source or component ID. |
 | `@Page`, `@Group`, `@ReadOnly`, `@EnabledBy`, `@VisibleBy`, `@Validate` | Optional structure and checks. Unnamed components use the general page. Conditions name a component or predicate. A record validator returns field errors before confirmation. |
 | `BudgetForm.open(root, current, apply)` | Required live owner, current record and commit consumer. Overloads add a choices map and then UiOptions. The short form uses an empty map and UiOptions.DEFAULT. |

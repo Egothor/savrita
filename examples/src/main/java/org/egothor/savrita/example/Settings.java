@@ -71,7 +71,7 @@ import org.egothor.savrita.ui.View;
 @MenuGroup(id = "draft", label = "Draft", order = 0, context = true)
 @Region(id = "settings", style = "window")
 @Window(title = "Settings", x = 4, y = 3, width = 54, height = 20, minWidth = 32, minHeight = 12, focus = "workspace",
-        footer = "Tab  Space select  Enter save  Ctrl-G cancel")
+        footer = "Tab  Space select  Enter save  Esc cancel")
 public final class Settings {
     private static final List<String> FILTERS = List.of("all", "even", "reverse");
     private final Root root;

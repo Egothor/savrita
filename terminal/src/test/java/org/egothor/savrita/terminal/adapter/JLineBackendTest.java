@@ -42,6 +42,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JLineBackendTest {
     @Test
+    void acceptsOnlyBoundedEscapeDelays() {
+        assertDoesNotThrow(() -> new JLineBackend(false, Palette.MONO, true, 10));
+        assertDoesNotThrow(() -> new JLineBackend(false, Palette.MONO, true, 1000));
+        assertThrows(IllegalArgumentException.class, () -> new JLineBackend(false, Palette.MONO, true, 9));
+        assertThrows(IllegalArgumentException.class, () -> new JLineBackend(false, Palette.MONO, true, 1001));
+    }
+
+    @Test
     void serializesOnlyTypedXtermStyles() {
         assertEquals("\033[1m\033[4m\033[7m\033[2m\033[38;2;18;52;86m\033[48;2;0;0;0m",
                 JLineBackend.sgr(new Ink(0x123456, 0, 15), Palette.RGB));

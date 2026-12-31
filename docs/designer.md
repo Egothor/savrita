@@ -4,7 +4,7 @@ Create a portable stylesheet in a standalone Savrita application. Test a focused
 
 ## Launch the standalone application
 
-Use JDK 25 and an attached UTF-8 xterm-compatible terminal. Build the standalone Designer from the 0.9.4 source checkout or use a matching Designer ZIP if available. The checkout uses its own `VERSION`.
+Use JDK 25 and an attached UTF-8 xterm-compatible terminal. Build the standalone Designer from the 0.9.5 source checkout or use a matching Designer ZIP if available. The checkout uses its own `VERSION`.
 
 ```sh
 ./gradlew :designer:installDist :designer:distZip

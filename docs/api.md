@@ -4,6 +4,14 @@ Use [application configurations](applications.md) to choose an entry point and t
 
 The [published Java API](https://egothor.github.io/savrita/javadoc/core/index.html) corresponds to the released site. For checkout sources run `./gradlew :core:javadoc :terminal:javadoc processorJavadoc` and open the module indexes under `build/docs/javadoc/`.
 
+## Moving from 0.9.4
+
+Rebuild generated companions with the matching 0.9.5 processor. Enter on a focused button or a highlighted action now invokes that command once, including Cancel when Save is the default. Use a text field for default activation. A multiline editor can consume Enter.
+
+Escape and Ctrl+G cancel one context at a time. For a modeless window, declare a cancel action or supply `window.onDismiss(policy)` to guard the close. A modeless window without a designated cancellation remains open.
+
+Handle `Screen.Key.FUNCTION` in custom terminal consumers and exhaustive switches. Its text carries the historical lowercase command alias. Root preserves command dispatch and reserves label activation for Alt. See [keyboard input](keyboard.md) and [linked labels](widgets/label.md).
+
 ## Moving from 0.9.2
 
 Recompile the application and regenerate its companions against matching 0.9.3 core, terminal and processor artifacts. The removed 0.9.2 descriptors require source migration. Delete old generated sources before rebuilding. See [processor setup](annotations/processor.md) for the explicit processor path.

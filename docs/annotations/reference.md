@@ -77,7 +77,7 @@ The `label` option on each control defaults to `""`, which uses the component na
 | `@Input` | `String` | `required = false`, `max = 128`, `trim = false`, `template = ""`. Single-line text. |
 | `@Memo` | `String` | `rows = 3`, from 1 through 128. Multiline text. |
 | `@Check` | `boolean` | `kind = CheckKind.CHECKBOX` or `CheckKind.TOGGLE`. |
-| `@Range` | `int` | Required inclusive `min` and `max`, with `min <= max`. `kind = RangeKind.SPINNER` or `RangeKind.SLIDER`. |
+| `@Range` | `int` | Required inclusive `min` and `max`, with `min <= max`. `kind = RangeKind.SPINNER` accepts a positive `step`, defaulting to one. `RangeKind.SLIDER` requires the default step. |
 | `@Choice` | Enum, `Set<EnumType>` or `String` | `kind = ChoiceKind.COMBO`, `maximum = 1`, `source = ""`, `inputs = {}`. |
 
 For `@Input`, `max` must be in the range 1–128. With `required = true`, validation rejects blank values and measures the stripped text. With optional input, a limit below 128 adds a check on the entered text. The default optional limit does not install a separate length rule. The annotation controls validation. To enforce a hard limit on typing, paste and assignment, configure [the field capacity](../widgets/input.md#set-the-editor-capacity) before binding.
@@ -208,7 +208,7 @@ A watch or timer callback returns `void`, declares no exceptions and cannot carr
 
 ## Caption keys
 
-`@Label` accepts `value`, `page`, `group` and `footer`. All default to `""`. Use a key that resolves through the `UiOptions.labels` map. Missing translations fall back to the original caption.
+`@Label` accepts `value`, `page`, `group` and `footer`. All four strings default to `""`. Set `mnemonic = true` on a record form component to interpret tilde markup after caption resolution. The default is false. Use a key that resolves through the `UiOptions.labels` map. Missing translations fall back to the original caption.
 
 | Target | Keys used |
 | --- | --- |
