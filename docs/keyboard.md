@@ -1,10 +1,10 @@
 # Keyboard and mouse input
 
-Savrita receives a terminal character stream. The terminal emulator, remote connection and any multiplexer determine which sequences arrive. Test shortcuts through the same path operators use. The [operator guide](operator.md) lists the workbench commands. See the [qualification report](keyboard-qualification.md) for verified terminal profiles and reproduction commands.
+Savrita receives a terminal character stream. The terminal emulator, remote connection and any multiplexer determine which sequences arrive. Test shortcuts through the same path operators use. The [operator guide](operator.md) lists the workbench commands.
 
 ## Follow an event
 
-1. **Open the terminal.** The Linux JLine adapter requires UTF-8, terminal input and output, and a supported `xterm` or `xterm-256color` profile. It enters raw mode and enables bracketed paste. Mouse reporting is optional.
+1. **Open the terminal.** The Linux JLine adapter requires UTF-8, terminal input and output, and a supported `TERM` value (`xterm`, `xterm-256color`, `xterm-kitty` or `konsole`). It enters raw mode and enables bracketed paste. Mouse reporting is optional.
 2. **Decode input.** A reader queues characters. The session owner decodes them into `Screen.Input` events. An incomplete sequence survives polling until its decoder deadline. Unsupported sequences can produce no event.
 3. **Run a turn.** The session advances resources first. It handles `QUIT` and `RESIZE` itself. Below the view's minimum size, the session discards ordinary input. Resize before retrying. See [terminal sessions](sessions.md).
 4. **Route and present.** The active scope handles the event and the renderer presents the resulting state.
@@ -20,7 +20,7 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 
 The event is a logical report. It has a key, payload, pointer coordinates and modifier bits. Ordinary printable characters and Space use `TEXT`. An explicit bracketed paste uses `PASTE_TEXT`. Neither is eligible for application binding. A command has its own stable ID and can have several independent routes.
 
-Use `Screen.Input.SHIFT` (1), `ALT` (2) and `CTRL` (4) with bitwise OR. For xterm parameters, subtract one from the reported value. The [qualification matrix](#terminal-qualification-matrix) covers all eight masks.
+Use `Screen.Input.SHIFT` (1), `ALT` (2) and `CTRL` (4) with bitwise OR. For xterm parameters, subtract one from the reported value. The [key reference](#terminal-key-reference) covers all eight masks.
 
 In the modern workbench, **Alt+Y** opens the leading system menu. A modal blocks access. Navigate with arrows, activate with Enter and return with Ctrl+G. See [menu navigation](widgets/menu.md).
 
@@ -42,9 +42,9 @@ For a window with `window.defaultButton(save)`, the root calls the focused view'
 
 A second registration of the same gesture fails with `IllegalArgumentException`. A status action and a root binding may share the same command object. A different command or popup on that key is a conflict. A heading, linked control and direct Alt binding must have distinct letters in a shared scope. A window-local action can shadow a global function key. Rebinding validates the candidate before replacing existing routes. A shortcut hint is presentation data. For example, `new Button(help, "F1")` displays a styled key alongside Help. See [status bars](widgets/statusbar.md), [buttons](widgets/button.md) and [menus](widgets/menu.md).
 
-## Terminal qualification matrix
+## Terminal key reference
 
-The executable matrix is `KeyboardMatrixTest` in the terminal test source set. It supplies each sequence one UTF-16 unit at a time and checks the following event as well. The xterm-compatible profiles use ESC followed by `[` for CSI and ESC followed by `O` for SS3. The decoder also accepts their C1 forms. In this table `m` is the modifier parameter from 1 to 8, `n` the key number and `c` a decimal Unicode scalar.
+The xterm-compatible profiles use ESC followed by `[` for CSI and ESC followed by `O` for SS3. The decoder also accepts their C1 forms. In this table `m` is the modifier parameter from 1 to 8, `n` the key number and `c` a decimal Unicode scalar.
 
 | Gesture | Terminal representation | Expected event and route | Distinguishability and profile |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ The executable matrix is `KeyboardMatrixTest` in the terminal test source set. I
 | Extended character or editing report | CSI c;m u or CSI 27;m;c~ | TEXT, CHARACTER, CONTROL, MNEMONIC or modified editing key | CSI-u and xterm modifyOtherKeys subset. Explicit Ctrl+I, for example, can differ from Tab. |
 | Bracketed paste | CSI 200~ through CSI 201~ | PASTE_TEXT or PASTE_LIMIT | Requires terminal support. No menu or shortcut routing. |
 
-The supported profiles use default reporting. A paste frame uses the same CSI representation at both ends. Savrita accepts the listed extended forms when supplied by the terminal. It leaves protocol negotiation to the host. Kitty private-use key numbers, alternate key fields, key releases, repeat flags and lock states are outside this subset. Standalone Alt, physical scan codes and modifier transitions generally produce no bytes. A terminal may treat Ctrl+Alt as AltGr and send ordinary text.
+These mappings apply to default keyboard reporting in XTerm, Kitty and Konsole. A paste frame uses the same CSI representation at both ends. Savrita accepts the listed extended forms when supplied by the terminal. It leaves protocol negotiation to the host. Kitty private-use key numbers, alternate key fields, key releases, repeat flags and lock states are outside this subset. Standalone Alt, physical scan codes and modifier transitions generally produce no bytes. A terminal may treat Ctrl+Alt as AltGr and send ordinary text.
 
 ## Migration
 

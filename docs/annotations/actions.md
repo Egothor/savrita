@@ -99,7 +99,7 @@ For a desktop, use `label = "Cou~nt"` on the root `@MenuGroup` with ID `count`. 
 
 A focused control can consume Enter before a window's default command. A default button also appears in the action bar. Escape invokes the cancel action when one is declared. Without one, the window can use its ordinary dismissal behavior.
 
-Each owner can assign F1 through F20 independently of Alt letters. A system shell reserves F2 for Exit. A local window may use F2 for its own action. The [keyboard matrix](../keyboard.md#terminal-qualification-matrix) explains terminal support.
+Each owner can assign F1 through F20 independently of Alt letters. A system shell reserves F2 for Exit. A local window may use F2 for its own action. The [keyboard matrix](../keyboard.md#terminal-key-reference) explains terminal support.
 
 The generated factory constructs the declared action set before applying `UiOptions` via `withOverrides`. This preserves the default keys for [runtime reset](../commands.md#change-bindings-in-a-running-application). Use the same `Application.rebind` call as in direct Java. Recompile annotated owners with the matching processor to retain defaults across startup overrides.
 
