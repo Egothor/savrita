@@ -161,7 +161,7 @@ Repeat the annotation for each menu group. Each level contains 1–16 groups and
 | `id`, `label` | Required | Stable group ID and visible heading of at most 128 units each. Group IDs are unique. |
 | `order` | Required | Unique nonnegative position among the groups at this level. |
 | `resource` | `""` | Translation key for the heading in `UiOptions.labels`. |
-| `mnemonic` | `'\0'` | Optional lowercase ASCII Alt letter for a main group. Zero uses the letter after `~` in the resolved label, if present. See [reserved letters and conflicts](../widgets/menu.md#main-heading-shortcuts). |
+| `mnemonic` | `'\0'` | Optional lowercase ASCII Alt letter for a main group. Zero uses the letter after `~` in the resolved label, if present. See [mnemonic scope and conflicts](../widgets/menu.md#main-heading-shortcuts). |
 | `parent` | `""` | Parent command ID for a submenu. The parent must have exactly one menu placement. |
 | `context` | `false` | Include this root group and its descendants in a window context menu. |
 

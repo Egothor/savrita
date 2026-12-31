@@ -136,7 +136,7 @@ class BindingTransactionTest {
             for (FunctionKey key : List.of(FunctionKey.F2, FunctionKey.F3)) {
                 reject(app, Map.of("add", key, "reset", FunctionKey.F3), SWAP.headings());
             }
-            for (char key : "nyzwhcrxmG!q".toCharArray()) {
+            for (char key : "nhG!q".toCharArray()) {
                 reject(app, SWAP.commands(), Map.of("count", key, "clear", 'n'));
             }
             reject(app, SWAP.commands(), Map.of("count", 't', "clear", 'n'));

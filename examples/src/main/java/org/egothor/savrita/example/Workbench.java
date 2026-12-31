@@ -376,7 +376,6 @@ final class Workbench {
             contextHint = event.current().modal() ? "Dialog" : focusHelp(system);
             root.invalidate();
         });
-        root.mnemonic('y', command("system", "System", () -> root.openSystemMenu("system")));
     }
 
     private static boolean collectionFocus(String id) {

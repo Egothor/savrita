@@ -123,7 +123,7 @@ stateDiagram-v2
     Idle --> Idle : disabled press / no event
 ```
 
-Mark one standalone ASCII letter with `~` in the command caption. For example, `new Button(new Command("save", "~Save", () -> true, save), "Alt+S")` displays Alt+S Save and highlights S. Here `save` is a Runnable. Alt+S focuses and invokes the eligible button in the current scope, including a modal dialog. Double a tilde to display it literally. The letters C, M, R, W, X, Y and Z belong to window and system gestures. Use a unique letter among the active labels, buttons, headings and Alt bindings.
+Mark one standalone ASCII letter with `~` in the command caption. For example, `new Button(new Command("save", "~Save", () -> true, save), "Alt+S")` displays Alt+S Save and highlights S. Here `save` is a Runnable. Alt+S focuses and invokes the eligible button in the current scope, including a modal dialog. Double a tilde to display it literally. Use a unique letter among the active labels, buttons, headings and Alt bindings.
 
 Space and Enter activate the focused button. The window default applies after other controls and enclosing handlers decline Enter. A keyboard activation delivers the press and outcome in one input turn. If multiple buttons share the default command, the focused matching button receives the events. Otherwise the first visible matching button receives them. A menu or shortcut can invoke the same command directly without a button gesture.
 

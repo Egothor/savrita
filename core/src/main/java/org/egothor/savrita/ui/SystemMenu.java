@@ -45,7 +45,8 @@ import org.egothor.savrita.style.Theme;
 /**
  * Builds optional application commands for a leading menu heading.
  * The supplier resolves the existing root when the menu is used, allowing
- * the heading to be included in the initial tree. No shortcut is reserved.
+ * the heading to be included in the initial tree. A root accepts one system heading in its base tree.
+ * Its default shortcut is configurable through {@link Root#builtinMnemonics(java.util.Map)}.
  */
 public final class SystemMenu {
     private final Supplier<Root> owner;

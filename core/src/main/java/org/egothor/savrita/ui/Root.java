@@ -99,6 +99,9 @@ public final class Root implements Session.View {
     private final Scope base;
     private final Map<Screen.Input, Command> bindings = new HashMap<>();
     private final Map<Character, Command> mnemonics = new HashMap<>();
+    private Map<Builtin, Character> builtinMnemonics = Map.of(
+            Builtin.CYCLE, 'w', Builtin.CONTEXT, 'c', Builtin.CLOSE, 'x', Builtin.ZOOM, 'z',
+            Builtin.MOVE, 'm', Builtin.RESIZE, 'r', Builtin.SYSTEM_MENU, 'y');
     private final List<Scope> layers = new ArrayList<>();
     private Scope selected;
     private Scope layingOut;
@@ -111,7 +114,7 @@ public final class Root implements Session.View {
     private Set<Integer> shadowIndices = Set.of();
     private List<Visibility> masks = List.of();
     private int builds;
-    private char operation;
+    private FrameControl operation;
     private Region captured;
     private Rect heldGeometry;
     private int thumbGrab = -1;
@@ -176,7 +179,7 @@ public final class Root implements Session.View {
      * @param minimumWidth positive minimum usable columns including decoration
      * @param minimumHeight positive minimum usable rows including decoration, with a total area of at most 65,536 cells
      * @param theme non-null skin
-     * @throws IllegalArgumentException for invalid limits, aliasing, duplicate IDs or heading mnemonics,
+     * @throws IllegalArgumentException for invalid limits, aliasing, duplicate IDs, system menus or heading mnemonics,
      * missing focus fallback or an oversized tree
      * @throws NullPointerException for a null tree, fallback ID or theme
      */
@@ -282,7 +285,7 @@ public final class Root implements Session.View {
         if (target != null && target.node.view instanceof Controls.Menu) {
             target = active.previous;
         }
-        if (target == null || operation != 0 || !target.focusable() || !active.views.containsKey(target.node.view)
+        if (target == null || operation != null || !target.focusable() || !active.views.containsKey(target.node.view)
                 || prepared && (!fits(viewport) || active.mask == null || !menu && !active.mask.intersects(target.content))) {
             return null;
         }
@@ -631,7 +634,7 @@ public final class Root implements Session.View {
         if (actions == null && !origin.modal) {
             actions = applicationActions;
         }
-        if (actions == null || origin.popupView() != null || operation != 0) {
+        if (actions == null || origin.popupView() != null || operation != null) {
             throw new IllegalStateException("No available command scope");
         }
         Target attachment = origin.tree.identity;
@@ -902,30 +905,97 @@ public final class Root implements Session.View {
     }
 
     /**
-     * Binds a shared Alt command outside modal scopes. M, R and X are reserved. W cycles open windows before falling back to a binding.
+     * Built-in actions that can use an unclaimed Alt letter in the current scope.
+     */
+    public enum Builtin {
+        /**
+         * Cycles modeless windows and the base when multiple trees are open.
+         */
+        CYCLE,
+        /**
+         * Opens the nearest context menu or dismisses it when its active level
+         * has no mnemonic for the same letter.
+         */
+        CONTEXT,
+        /**
+         * Requests dismissal of the active window through its close policy.
+         */
+        CLOSE,
+        /**
+         * Toggles zoom on an eligible window.
+         */
+        ZOOM,
+        /**
+         * Starts arrow-key movement of an eligible window.
+         */
+        MOVE,
+        /**
+         * Starts arrow-key resizing of an eligible window.
+         */
+        RESIZE,
+        /**
+         * Opens the enabled system menu outside modal scopes.
+         */
+        SYSTEM_MENU
+    }
+
+    /**
+     * Returns the configured fallback letters, including those shadowed by
+     * an explicit assignment or unavailable in the current context.
+     *
+     * @return immutable snapshot of the configured actions and lowercase letters
+     * @throws IllegalStateException for a closed root or wrong thread
+     */
+    public Map<Builtin, Character> builtinMnemonics() {
+        live();
+        return builtinMnemonics;
+    }
+
+    /**
+     * Replaces the complete fallback map atomically. Omit an action to disable
+     * its Alt shortcut. Existing explicit bindings retain priority. Movement
+     * or resizing already in progress continues until Enter or Escape.
+     *
+     * @param assignments distinct lowercase ASCII letters keyed by built-in action
+     * @throws IllegalArgumentException for an invalid or repeated letter
+     * @throws NullPointerException for a null map, action or letter
+     * @throws IllegalStateException for a closed root or wrong thread
+     */
+    public void builtinMnemonics(Map<Builtin, Character> assignments) {
+        live();
+        Map<Builtin, Character> candidate = Map.copyOf(assignments);
+        Set<Character> letters = new HashSet<>();
+        for (char letter : candidate.values()) {
+            Controls.Menu.validateMnemonic(letter);
+            if (!letters.add(letter)) {
+                throw new IllegalArgumentException("Duplicate built-in shortcut: Alt+" + letter);
+            }
+        }
+        builtinMnemonics = candidate;
+    }
+
+    /**
+     * Binds a shared Alt command outside modal scopes. Window-local controls
+     * and headings can shadow it. Explicit commands precede built-in defaults.
      *
      * @param letter lowercase ASCII letter
      * @param command non-null command
-     * @throws IllegalArgumentException for an invalid or duplicate mnemonic
+     * @throws IllegalArgumentException for an invalid or duplicate base mnemonic
      * @throws IllegalStateException on a closed root or wrong thread
      */
     public void mnemonic(char letter, Command command) {
         live();
-        if (letter < 'a' || letter > 'z' || "mrx".indexOf(letter) >= 0 || linked(letter)
-                || base.views.keySet().stream().anyMatch(view -> view instanceof Controls.Menu menu
-                        && menu.headingKeys().contains(letter))
+        Controls.Menu.validateMnemonic(letter);
+        if (base.hasLink(letter) || base.views.keySet().stream().anyMatch(view -> view instanceof Controls.Menu menu
+                && menu.headingKeys().contains(letter))
                 || mnemonics.putIfAbsent(letter, Objects.requireNonNull(command)) != null) {
-            throw new IllegalArgumentException("Expected a unique lowercase ASCII mnemonic");
+            throw new IllegalArgumentException("Already bound: Alt+" + letter);
         }
-    }
-
-    private boolean linked(char letter) {
-        return layers.stream().anyMatch(layer -> !layer.modal && layer.hasLink(letter));
     }
 
     void checkBindings(Controls.Menu menu, StatusBar status) {
         live();
-        if (delivery.busy() || exitRequested || operation != 0 || captured != null || dragOrigin != null
+        if (delivery.busy() || exitRequested || operation != null || captured != null || dragOrigin != null
                 || scope().statusLayout != null
                 || layers.stream().anyMatch(layer -> layer.modal || layer.popupView() != null)
                 || menu != null && (!base.views.containsKey(menu) || menu.opened())
@@ -947,7 +1017,7 @@ public final class Root implements Session.View {
             }
         }
         for (char letter : headings.keySet()) {
-            if (linked(letter) || mnemonics.containsKey(letter) || base.views.keySet().stream().anyMatch(
+            if (base.hasLink(letter) || mnemonics.containsKey(letter) || base.views.keySet().stream().anyMatch(
                     view -> view != menu && view instanceof Controls.Menu other
                             && other.headingKeys().contains(letter))) {
                 throw new IllegalArgumentException("Already bound: Alt+" + letter);
@@ -1370,15 +1440,17 @@ public final class Root implements Session.View {
         dirty = true;
     }
 
-    private boolean openHeading(char letter) {
-        for (Region heading : base.regions.values()) {
+    private boolean openHeading(Scope owner, char letter) {
+        for (Region heading : owner.regions.values()) {
             if (heading.node.view instanceof Controls.Menu menu && menu.headingKeys().contains(letter)
                     && heading.focusable() && (!prepared || heading.visible())) {
                 // Match a click on the ordinary base heading, including command scope.
                 Scope origin = scope();
-                activate(base);
-                focusMenu(base, heading);
-                base.headingOrigin = origin == base ? null : origin;
+                if (owner != origin) {
+                    activate(owner);
+                }
+                focusMenu(owner, heading);
+                owner.headingOrigin = origin == owner ? null : origin;
                 menu.openHeading(letter);
                 return true;
             }
@@ -2281,7 +2353,7 @@ public final class Root implements Session.View {
             if (layer == scope()) {
                 dragOrigin = null;
                 titlePress = null;
-                operation = 0;
+                operation = null;
             }
         }
 
@@ -2584,7 +2656,7 @@ public final class Root implements Session.View {
 
     void workspaceReady() {
         live();
-        if (exitRequested || operation != 0 || captured != null || dragOrigin != null || layingOut != null
+        if (exitRequested || operation != null || captured != null || dragOrigin != null || layingOut != null
                 || layers.stream().anyMatch(layer -> layer.modal || layer.popupView() != null)) {
             throw new IllegalStateException("Workspace blocked");
         }
@@ -2694,7 +2766,7 @@ public final class Root implements Session.View {
             cancelCapture();
             dragOrigin = null;
             titlePress = null;
-            operation = 0;
+            operation = null;
             layer.cancelPopup();
         }
         if (zoom) {
@@ -2766,7 +2838,7 @@ public final class Root implements Session.View {
         layers.add(next);
         selected = next;
         next.attach();
-        operation = 0;
+        operation = null;
         dirty = true;
         next.handle = new Window(next);
         windowEvent(next, WindowKind.OPENED, null, next.bounds);
@@ -2975,7 +3047,7 @@ public final class Root implements Session.View {
         if (selected == layer) {
             selected = layer.modal && layers.contains(layer.restore) ? layer.restore : layers.getLast();
         }
-        operation = 0;
+        operation = null;
         dirty = true;
         Consumer<DialogResult> callback = layer.result;
         layer.result = null;
@@ -3002,7 +3074,7 @@ public final class Root implements Session.View {
                 layers.add(layer);
             }
             selected = layer;
-            operation = 0;
+            operation = null;
             dirty = true;
         }
     }
@@ -3554,11 +3626,9 @@ public final class Root implements Session.View {
     /**
      * Routes keyboard and pointer events through the active scope. A popup owns input
      * until dismissed. Otherwise focused and enclosing handlers precede window-local
-     * actions and application bindings. An eligible main heading
-     * shortcut activates the base and opens its menu unless a popup or modal owns input.
-     * Alt-W cycles windows,
-     * Alt-M and Alt-R start arrow-key movement and resizing until Enter or Escape,
-     * Alt-Z toggles viewport zoom and Alt-X closes the active window. Copy and
+     * actions and application bindings. An eligible base heading opens its menu
+     * outside modal scopes. Built-in Alt shortcuts run only when no explicit
+     * assignment claims the letter. Copy and
      * paste use the session clipboard in the active non-modal scope. Pointer
      * events require a current allocation and cannot reach an obscured view.
      *
@@ -3584,7 +3654,7 @@ public final class Root implements Session.View {
         live();
         Scope active = scope();
         if (input.key() == Screen.Key.CONTROL && input.standard() && input.text().equals("g")
-                && (active.popupView() != null || operation != 0 || captured != null || dragOrigin != null)) {
+                && (active.popupView() != null || operation != null || captured != null || dragOrigin != null)) {
             return process(new Screen.Input(Screen.Key.ESCAPE));
         }
         if (input.standard() && input.key() == Screen.Key.ESCAPE && (captured != null || dragOrigin != null)) {
@@ -3594,7 +3664,7 @@ public final class Root implements Session.View {
             dirty = true;
             return false;
         }
-        if (input.key() == Screen.Key.PASTE_TEXT && (active.popupView() instanceof Controls.Menu || operation != 0)) {
+        if (input.key() == Screen.Key.PASTE_TEXT && (active.popupView() instanceof Controls.Menu || operation != null)) {
             return false;
         }
         if (input.key() != Screen.Key.CLICK && input.key() != Screen.Key.RELEASE) {
@@ -3604,7 +3674,7 @@ public final class Root implements Session.View {
             return false;
         }
         if (active.focus != null && active.focus.node.view instanceof Virtual collection
-                && active.popupView() == null && operation == 0
+                && active.popupView() == null && operation == null
                 && input.standard() && (input.key() == Screen.Key.UP || input.key() == Screen.Key.DOWN)
                 && active.focus.focusable() && active.mask != null && active.mask.intersects(active.focus.content)
                 && collection.handle(input)) {
@@ -3641,16 +3711,17 @@ public final class Root implements Session.View {
         cancelCapture();
         dragOrigin = null;
         if (input.x() >= 0) {
-            operation = 0;
+            operation = null;
             routePointer(input);
         } else if (active.popup != null) {
-            if (input.key() == Screen.Key.MNEMONIC && input.text().equals("c")
-                    && active.contexts.containsValue(active.popup)) {
+            if (input.key() == Screen.Key.MNEMONIC && active.contexts.containsValue(active.popup)
+                    && matches(Builtin.CONTEXT, input.text().charAt(0))
+                    && !((Controls.Menu) active.popup.node.view).hasMnemonic(input.text().charAt(0))) {
                 active.cancelPopup();
             } else {
                 active.popup.node.view.handle(input);
             }
-        } else if (operation != 0) {
+        } else if (operation != null) {
             if (input.standard()) {
                 manage(input);
             }
@@ -3836,8 +3907,6 @@ public final class Root implements Session.View {
         Command binding = active.modal ? null : bindings.get(input);
         if (binding != null) {
             invoke(binding, Observation.Surface.SHORTCUT);
-        } else if (input.key() == Screen.Key.MNEMONIC) {
-            active.link(input.text().charAt(0));
         } else if (input.standard()) {
             switch (input.key()) {
                 case NEXT -> active.move(1);
@@ -3881,9 +3950,9 @@ public final class Root implements Session.View {
 
     private boolean manage(Screen.Input input) {
         Scope active = scope();
-        if (operation != 0 && viewport != null && viewport.width() > 0) {
+        if (operation != null && viewport != null && viewport.width() > 0) {
             if (input.key() == Screen.Key.ENTER || input.key() == Screen.Key.ESCAPE) {
-                operation = 0;
+                operation = null;
                 return true;
             }
             int dx = switch (input.key()) {
@@ -3897,46 +3966,73 @@ public final class Root implements Session.View {
                 default -> 0;
             };
             Rect initial = active.managed ? fitted(active) : active.bounds;
-            adjustGeometry(active, initial, dx, dy, operation == 'r');
+            adjustGeometry(active, initial, dx, dy, operation == FrameControl.RESIZE);
             return true;
         }
         if (input.key() != Screen.Key.MNEMONIC) {
             return false;
         }
         char key = input.text().charAt(0);
-        if (key == 'w' && !active.modal && layers.size() > 1) {
+        if (active.link(key) || openHeading(active, key)) {
+            return true;
+        }
+        if (!active.modal) {
+            if (active != base && openHeading(base, key)) {
+                return true;
+            }
+            Command command = mnemonics.get(key);
+            if (command != null) {
+                invoke(command, Observation.Surface.SHORTCUT);
+                return true;
+            }
+        }
+        return builtin(active, key);
+    }
+
+    private boolean matches(Builtin action, char key) {
+        return builtinMnemonics.getOrDefault(action, '\0') == key;
+    }
+
+    private boolean builtin(Scope active, char key) {
+        if (!active.modal && matches(Builtin.CYCLE, key) && layers.size() > 1) {
             cycleWindows();
             return true;
         }
-        if (key == 'c' && !active.modal && active != base) {
-            popup();
-            return true;
+        if (!active.modal && matches(Builtin.SYSTEM_MENU, key)) {
+            for (Region heading : base.regions.values()) {
+                if (heading.node.view instanceof Controls.Menu menu && menu.system() && heading.enabled()
+                        && (!prepared || heading.visible())) {
+                    Command open = new Command("system", menu.label(), () -> true,
+                            () -> openSystemMenu(heading.node.id));
+                    invoke(open, Observation.Surface.SHORTCUT);
+                    return true;
+                }
+            }
         }
-        if (active != base && key == 'x') {
+        if (matches(Builtin.CONTEXT, key)) {
+            popup();
+            return active.popup != null;
+        }
+        if (active != base && matches(Builtin.CLOSE, key)) {
             active.handle.requestDismissal();
             return true;
         }
-        if (active.bounds != null && key == 'z' && !mnemonics.containsKey(key)) {
-            if (active.allowed.contains(FrameControl.ZOOM)) {
-                setZoom(active, active.restoreBounds == null);
-            }
+        if (active.bounds == null) {
+            return false;
+        }
+        if (matches(Builtin.ZOOM, key) && active.allowed.contains(FrameControl.ZOOM)) {
+            setZoom(active, active.restoreBounds == null);
             return true;
         }
-        if (active.bounds != null && viewport != null && viewport.width() > 0 && (key == 'm' || key == 'r')) {
-            FrameControl control = key == 'm' ? FrameControl.MOVE : FrameControl.RESIZE;
-            if (active.restoreBounds == null && active.allowed.contains(control)) {
-                operation = key;
-            }
-            return true;
+        if (viewport == null || viewport.width() == 0 || active.restoreBounds != null) {
+            return false;
         }
-        if (!active.modal && openHeading(key)) {
-            return true;
+        if (matches(Builtin.MOVE, key) && active.allowed.contains(FrameControl.MOVE)) {
+            operation = FrameControl.MOVE;
+        } else if (matches(Builtin.RESIZE, key) && active.allowed.contains(FrameControl.RESIZE)) {
+            operation = FrameControl.RESIZE;
         }
-        if (!active.modal && mnemonics.containsKey(key)) {
-            invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
-            return true;
-        }
-        return false;
+        return operation != null;
     }
 
     private Region activeStatus(Scope active) {
@@ -3976,7 +4072,7 @@ public final class Root implements Session.View {
             status = layers.stream().noneMatch(layer -> layer.id.equals(scopeId))
                     ? Automation.Status.RETIRED
                     : active.modal ? Automation.Status.BLOCKED : Automation.Status.WRONG_SCOPE;
-        } else if (active.popupView() != null || operation != 0 || exitRequested) {
+        } else if (active.popupView() != null || operation != null || exitRequested) {
             status = Automation.Status.BLOCKED;
         } else if (expected == null) {
             status = Automation.Status.MISSING;
@@ -4524,16 +4620,12 @@ public final class Root implements Session.View {
             return regions.size() + contexts.size();
         }
 
-        private boolean externalHeading(char letter) {
-            return base != null && Scope.this != base && base.views.keySet().stream()
-                    .anyMatch(view -> view instanceof Controls.Menu menu && menu.headingKeys().contains(letter));
-        }
-
         private final class Candidate {
             private final Map<String, Region> nodes = new HashMap<>();
             private final Map<View, Region> views = new IdentityHashMap<>();
             private final Region replaced;
             private final Set<Character> headings = new HashSet<>();
+            private boolean systemHeading;
             private final int budget;
 
             Candidate(Region replaced) {
@@ -4543,6 +4635,7 @@ public final class Root implements Session.View {
                     for (Region region : regions.values()) {
                         if (region.node.view instanceof Controls.Menu menu && !inside(region, replaced)) {
                             headings.addAll(menu.headingKeys());
+                            systemHeading |= menu.system();
                         }
                         Controls.Menu.Caption caption = Controls.mnemonicOf(region.node.view);
                         if (caption != null && caption.key() != 0 && !inside(region, replaced)) {
@@ -4569,17 +4662,22 @@ public final class Root implements Session.View {
                 }
                 Controls.Menu.Caption caption = Controls.mnemonicOf(node.view);
                 if (caption != null && caption.key() != 0 && (!headings.add(caption.key())
-                        || !modal && (externalHeading(caption.key()) || mnemonics.containsKey(caption.key())))) {
+                        || (base == null || Scope.this == base) && mnemonics.containsKey(caption.key()))) {
                     throw new IllegalArgumentException("Unavailable label mnemonic: " + caption.key());
                 }
                 if (node.view instanceof StatusBar bar && Scope.this == base) {
                     bindings.forEach(bar::checkBinding);
                 }
                 if (node.view instanceof Controls.Menu menu) {
+                    if (menu.system() && (base == null || Scope.this == base)) {
+                        if (systemHeading) {
+                            throw new IllegalArgumentException("Duplicate system menu");
+                        }
+                        systemHeading = true;
+                    }
                     for (char letter : menu.headingKeys()) {
-                        if (base != null && Scope.this != base || mnemonics.containsKey(letter)
-                                || layers.stream().anyMatch(layer -> !layer.modal && layer != Scope.this && layer.hasLink(letter))
-                                || !headings.add(letter)) {
+                        if (!headings.add(letter) || (base == null || Scope.this == base)
+                                && mnemonics.containsKey(letter)) {
                             throw new IllegalArgumentException("Unavailable main heading mnemonic: " + letter);
                         }
                     }
@@ -4601,22 +4699,22 @@ public final class Root implements Session.View {
             return false;
         }
 
-        private void link(char letter) {
+        private boolean link(char letter) {
             for (Region source : regions.values()) {
                 Controls.Menu.Caption caption = Controls.mnemonicOf(source.node.view);
                 if (caption != null && caption.key() == letter) {
-                    link(source);
-                    return;
+                    return link(source);
                 }
             }
+            return false;
         }
 
-        private void link(Region source) {
+        private boolean link(Region source) {
             Region target = source;
             if (source.node.view instanceof Controls.LinkedLabel label) {
                 target = regions.get(label.targetId);
                 if (target == null || target.identity != label.target) {
-                    return;
+                    return false;
                 }
             }
             if (source.enabled() && target.focusable() && (!prepared || mask != null
@@ -4625,7 +4723,9 @@ public final class Root implements Session.View {
                 if (source.node.view instanceof Button button) {
                     button.handle(new Screen.Input(Screen.Key.ENTER));
                 }
+                return true;
             }
+            return false;
         }
 
         private Region first(Region root) {

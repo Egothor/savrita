@@ -18,7 +18,7 @@ A label accepts a nonblank string of at most 128 UTF-16 units. Null raises `Null
 
 The one-argument label is a noninteractive view. It takes no keyboard focus and consumes no pointer input. Allocate one row.
 
-Use `Controls.label("~Name", "name")` for a linked caption. Clicking it or pressing Alt+N focuses the eligible leaf with ID `name` in the same live scope. The link expires on replacement. Use `Controls.mnemonic(Controls.input("~Name"))` for an integrated caption. Double a tilde to display it literally. The marked letter must be a standalone ASCII letter. C, M, R, W, X, Y and Z are reserved. Duplicate keys in a scope and conflicts with registered Alt shortcuts reject the configuration. Function keys use independent bindings. The mnemonic transfers focus only.
+Use `Controls.label("~Name", "name")` for a linked caption. Clicking it or pressing Alt+N focuses the eligible leaf with ID `name` in the same live scope. The link expires on replacement. Use `Controls.mnemonic(Controls.input("~Name"))` for an integrated caption. Double a tilde to display it literally. The marked letter must be a standalone ASCII letter. Duplicate keys in a scope and conflicts with registered Alt shortcuts reject the configuration. Function keys use independent bindings. The mnemonic transfers focus only.
 
 For a record component add `@Label(mnemonic = true)` and mark the resolved caption. For example, `@Input(label = "~Name")` uses Alt+N. Apply the same markup to translations.
 

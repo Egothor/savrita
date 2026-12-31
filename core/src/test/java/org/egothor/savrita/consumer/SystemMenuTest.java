@@ -65,6 +65,22 @@ class SystemMenuTest {
     }
 
     @Test
+    void rejectsCompetingSystemHeadingsDuringConstructionAndReplacement() {
+        SystemMenu factory = new SystemMenu(() -> null);
+        Command item = new Command("help", "Help", () -> true, () -> {});
+        Controls.Menu first = factory.menu(List.of(item));
+        Controls.Menu second = factory.menu(List.of(item));
+        Node tree = Node.rows("tree", Node.leaf("one", first), Node.leaf("two", second));
+        assertThrows(IllegalArgumentException.class, () -> new Root(tree, "one", 1, 1, new Theme("")));
+        try (Root root = root(factory.menu(List.of(item)))) {
+            assertThrows(IllegalArgumentException.class, () -> root.replace("input",
+                    Node.leaf("other", factory.menu(List.of(item)))));
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "y"));
+            assertEquals("system", root.focused());
+        }
+    }
+
+    @Test
     void customOrderingKeyboardAndPointerUseTheSameCommandAndListeners() {
         AtomicInteger requests = new AtomicInteger();
         SystemMenu factory = new SystemMenu(() -> null);

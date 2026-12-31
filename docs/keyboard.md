@@ -14,7 +14,7 @@ Savrita receives a terminal character stream. The terminal emulator, remote conn
 1. The session owns resize, EOF, confidential transfers and explicit quit events. A popup, open menu or window move/resize operation owns ordinary navigation until it closes.
 2. The focused view receives the original input. A consumed event stops here. Enclosing node handlers and scroll regions then get a chance. Default Enter follows the focused and enclosing handlers.
 3. The active window resolves its action set, contextual status shortcuts and dismissal. Clipboard commands use the active selection. A modal blocks underlying commands, even when it declines the key.
-4. Window management and main headings handle their Alt gestures. Application bindings use exact event equality. An unclaimed Alt letter can focus a linked control or invoke a marked button. Tab traversal, Ctrl+G cancellation and Ctrl+D/Q quit are defaults. A disabled bound command still owns its gesture.
+4. For Alt letters, resolve the active window's marked controls and headings first. Outside a modal, check the base headings and application commands next. Only an unclaimed letter reaches the built-in actions. Other application bindings use exact event equality. Tab traversal, Ctrl+G cancellation and Ctrl+D/Q quit are defaults. A disabled bound command still owns its gesture.
 
 ## Keys and payloads
 
@@ -24,7 +24,32 @@ Use `Screen.Input.SHIFT` (1), `ALT` (2) and `CTRL` (4) with bitwise OR. For xter
 
 In the modern workbench, **Alt+Y** opens the leading system menu. A modal blocks access. Navigate with arrows, activate with Enter and return with Ctrl+G. See [menu navigation](widgets/menu.md).
 
-Window management can consume W, M, R, X and Z. An open context menu handles C as dismissal. See [window controls](widgets/window.md) for the applicable conditions.
+### Configure built-in shortcuts
+
+A native heading such as `~Window` or `~Reports` takes priority over the default window action. Use any standalone ASCII letter. When the heading moves to a different letter, the original default becomes available again. A modal can reuse the same letter for its own controls.
+
+| Default | `Root.Builtin` | Active context |
+| --- | --- | --- |
+| Alt+W | CYCLE | Multiple modeless trees |
+| Alt+C | CONTEXT | Nearest context menu. The same letter dismisses it unless the current menu level uses that mnemonic. |
+| Alt+X | CLOSE | Active window, subject to its dismissal policy |
+| Alt+Z | ZOOM | Window with zoom enabled |
+| Alt+M | MOVE | Movable window with normal bounds |
+| Alt+R | RESIZE | Resizable window with normal bounds |
+| Alt+Y | SYSTEM_MENU | Enabled system menu outside a modal |
+
+Keep the Window and Reports headings and move cycling and resizing to Alt+K and Alt+T. Choose letters unused by explicit bindings in the relevant scope.
+
+```java
+Map<Root.Builtin, Character> original = root.builtinMnemonics();
+Map<Root.Builtin, Character> keys = new EnumMap<>(Root.Builtin.class);
+keys.putAll(original);
+keys.put(Root.Builtin.CYCLE, 'k');
+keys.put(Root.Builtin.RESIZE, 't');
+root.builtinMnemonics(keys);
+```
+
+Import `Map` and `EnumMap` from `java.util` and `Root` from `org.egothor.savrita.ui`. The setter replaces the entire map. Omit an action to disable its shortcut. Duplicate letters or invalid assignments reject the change before any binding changes. Restore the earlier map with `root.builtinMnemonics(original)`. This configuration belongs to the root and is separate from the application action snapshot. See [window controls](widgets/window.md).
 
 ## Bind a command and test Enter
 

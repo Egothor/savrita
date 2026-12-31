@@ -145,7 +145,7 @@ public final class Controls {
      * @param label caption of one to 128 UTF-16 units including markup
      * @param targetId stable ID of the intended control
      * @return a label for one scoped attachment
-     * @throws IllegalArgumentException for invalid markup, reserved keys or invalid captions
+     * @throws IllegalArgumentException for invalid markup or captions
      * @throws NullPointerException for a null argument
      */
     public static View label(String label, String targetId) {
@@ -182,7 +182,7 @@ public final class Controls {
      * @param <T> concrete control type
      * @param control field, check, choice or numeric control
      * @return the same control with its display caption resolved
-     * @throws IllegalArgumentException for an unsupported control, invalid markup or reserved key
+     * @throws IllegalArgumentException for an unsupported control or invalid markup
      * @throws IllegalStateException for an attached or previously marked control
      * @throws NullPointerException for a null control
      */
@@ -3857,19 +3857,15 @@ public final class Controls {
         private int headingIndex = -1;
 
         record Caption(String text, char key, int index) {
-            static Caption parse(String label, char explicit) {
-                return parse(label, explicit, true);
-            }
-
             static Caption link(String label) {
-                return parse(label, '\0', true);
+                return parse(label, '\0');
             }
 
             static Caption local(String label) {
                 if (label.indexOf('~') < 0) {
                     return new Caption(label, '\0', -1);
                 }
-                return parse(label, '\0', false);
+                return parse(label, '\0');
             }
 
             void mark(Canvas canvas, int start, int limit) {
@@ -3881,7 +3877,7 @@ public final class Controls {
                 }
             }
 
-            private static Caption parse(String label, char explicit, boolean global) {
+            static Caption parse(String label, char explicit) {
                 StringBuilder visible = new StringBuilder(label.length());
                 int position = -1;
                 char key = explicit;
@@ -3908,9 +3904,7 @@ public final class Controls {
                     visible.append(letter);
                 }
                 if (key != 0) {
-                    if (global) {
-                        validateMnemonic(key);
-                    }
+                    validateMnemonic(key);
                     if (position < 0) {
                         for (int offset = 0; offset < visible.length(); offset++) {
                             char letter = visible.charAt(offset);
@@ -3934,8 +3928,8 @@ public final class Controls {
         }
 
         static void validateMnemonic(char letter) {
-            if (letter < 'a' || letter > 'z' || "cmrwxyz".indexOf(letter) >= 0) {
-                throw new IllegalArgumentException("Invalid or reserved Alt mnemonic: " + (int) letter);
+            if (letter < 'a' || letter > 'z') {
+                throw new IllegalArgumentException("Invalid Alt mnemonic: " + (int) letter);
             }
         }
 
@@ -3944,9 +3938,9 @@ public final class Controls {
          * identifies the heading independently of its caption. Opening highlights
          * the first entry without invoking it.
          *
-         * @param letter lowercase ASCII letter in the caption outside reserved system and window gestures
+         * @param letter lowercase ASCII letter in the caption
          * @return this menu
-         * @throws IllegalArgumentException for an absent, invalid or reserved letter
+         * @throws IllegalArgumentException for an absent or invalid letter
          * @throws IllegalStateException for an attached, open, system, status or child menu,
          *         or a second assignment
          */
@@ -5181,6 +5175,14 @@ public final class Controls {
                     notifyListeners(Kind.ACTIVATED, item.command, null, null);
                 }
             }
+        }
+
+        boolean hasMnemonic(char letter) {
+            if (child != null) {
+                return child.hasMnemonic(letter);
+            }
+            return headings.containsKey(letter) || items.stream()
+                    .anyMatch(item -> !item.separator() && item.caption.key() == letter);
         }
 
         // A marked item takes priority over a group heading at the current level.

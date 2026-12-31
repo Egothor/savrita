@@ -93,7 +93,7 @@ Add `@Place(group = "recent", order = 0)` to an existing action's placement list
 
 For a standard desktop, pass the registry to `Application.desktop(name, description, actions, ThemeCatalogue.builtIns(), text)`. The status row displays the theme and additional `StatusBar.Text` items on the left. Its right side contains the declared shortcuts followed by F2 Exit. The shell binds the shortcuts and preserves the existing Exit policy. Access the shared commands through `app.actions()`. A window can reuse a shortcut assigned by the desktop because its local actions take priority.
 
-For a desktop, use `label = "Cou~nt"` on the root `@MenuGroup` with ID `count`. The generated factory resolves `resource` before selecting the marked letter. A Czech caption such as `~Počítání` assigns Alt+P to the same group. The processor rejects duplicate letters, reserved window letters and shortcuts on context or child groups. The [Counter example](../getting-started.md#declare-the-desktop) also declares Reset with Alt+E. Recompile the owner to regenerate the companion.
+For a desktop, use `label = "Cou~nt"` on the root `@MenuGroup` with ID `count`. The generated factory resolves `resource` before selecting the marked letter. A Czech caption such as `~Počítání` assigns Alt+P to the same group. The processor rejects duplicate letters and shortcuts on context or child groups. The [Counter example](../getting-started.md#declare-the-desktop) also declares Reset with Alt+E. Recompile the owner to regenerate the companion.
 
 ## Understand keyboard routing
 

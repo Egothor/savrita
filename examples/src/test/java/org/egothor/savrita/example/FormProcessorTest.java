@@ -284,7 +284,7 @@ class FormProcessorTest {
                     @Action(id = "a", label = "A", place = @Place(group = "one", order = 0)) void a() {}
                     @Action(id = "b", label = "B", place = @Place(group = "two", order = 0)) void b() {}
                 }
-                @MenuGroup(id = "root", label = "S~ystem", order = 0)
+                @MenuGroup(id = "root", label = "System", mnemonic = 'Y', order = 0)
                 class SystemHeading {
                     @Action(id = "a", label = "A", place = @Place(group = "root", order = 0)) void a() {}
                 }
@@ -298,7 +298,7 @@ class FormProcessorTest {
                 """);
         List<String> errors = diagnostics(temp, source);
         for (String expected : List.of("signature: exit", "signature: other", "signature: bad", "Cyclic submenu",
-                "Duplicate heading mnemonic: b", "Invalid or reserved Alt mnemonic: 121",
+                "Duplicate heading mnemonic: b", "Invalid Alt mnemonic: 89",
                 "Duplicate placement or order", "Unknown menu group", "status shortcut", "requires at least one menu group")) {
             assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
         }

@@ -123,7 +123,7 @@ Supply every record component in direct code. The opener validates the settings 
 
 Use `root.focus("note")` in the active tree. Use `root.focusBase("query")` to target the base explicitly. `root.focused()` reports active focus. `inspector.focused()` reports the inspector's retained local ID, or null if no focus remains or the handle is closed.
 
-Call `inspector.raise()` to bring the inspector forward with its local focus. `root.cycleWindows()` alternates between the base and modeless windows, rotating the current window to the back when returning to the base. A modal prevents cycling. Alt+W invokes window cycling when available.
+Call `inspector.raise()` to bring the inspector forward with its local focus. `root.cycleWindows()` alternates between the base and modeless windows, rotating the current window to the back when returning to the base. A modal prevents cycling. Alt+W invokes window cycling when available and unclaimed. See [configuring built-in shortcuts](../keyboard.md#configure-built-in-shortcuts).
 
 The active handle is available from `root.activeWindow()`, which returns an empty `Optional` on the base. Use the handle or scope identity to distinguish equal titles. A click on an exposed window raises it. Retiring a window removes it from the cycle immediately. Calling `raise()` on its old handle throws `IllegalStateException`. Alt+Y → Next or Previous follows creation order. See [keyboard routing](../keyboard.md) for the scope of window gestures.
 

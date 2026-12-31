@@ -72,8 +72,8 @@ class ErgonomicsTest {
     }
 
     @Test
-    void rejectsDuplicateAndReservedLetters() {
-        assertThrows(IllegalArgumentException.class, () -> Controls.label("~X", "field"));
+    void rejectsDuplicateAndInvalidLetters() {
+        assertThrows(IllegalArgumentException.class, () -> Controls.label("~1", "field"));
         assertThrows(IllegalArgumentException.class, () -> Controls.label("~Č", "field"));
         assertThrows(IllegalArgumentException.class, () -> new Root(Node.rows("tree",
                 Node.leaf("first", Controls.mnemonic(Controls.input("~Name"))),
@@ -81,15 +81,19 @@ class ErgonomicsTest {
     }
 
     @Test
-    void modelessLabelsCannotShadowMainHeadings() {
+    void modelessLabelsShadowMainHeadingsOnlyWithinTheirScope() {
         Command command = new Command("open", "Open", () -> true, () -> fail("unexpected shortcut"));
         Controls.Menu menu = Controls.menu("~File", List.of(new Controls.Group("Files", List.of(command))));
         Node tree = Node.rows("tree", Node.leaf("menu", menu), Node.leaf("field", Controls.input("Name")));
         try (Root root = new Root(tree, "field", 1, 1, Theme.modernDark())) {
             Node other = Node.leaf("other", Controls.mnemonic(Controls.input("~Folder")));
-            assertThrows(IllegalArgumentException.class, () -> root.open(other, "other",
-                    new Rect(1, 1, 36, 8), false));
-            assertEquals(1, root.windows());
+            Root.Window window = root.open(other, "other", new Rect(1, 1, 36, 8), false);
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "f"));
+            assertEquals("other", root.focused());
+            assertFalse(menu.opened());
+            window.close();
+            root.handle(new Screen.Input(Screen.Key.MNEMONIC, "f"));
+            assertTrue(menu.opened());
         }
     }
 

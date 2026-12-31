@@ -83,7 +83,7 @@ See [keyboard and mouse input](keyboard.md) for the physical key mappings, paste
 
 Standalone Escape resolves after the [keyboard timeout](keyboard.md#escape-and-paste). Ctrl+G dismisses immediately. Bracketed paste produces PASTE_TEXT for ordinary editors. ISO control characters become question marks. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT`. The control's own length and line-break rules still apply.
 
-Bind an Alt letter with `root.mnemonic('s', command)` and function keys with [Shortcuts](widgets/actions.md). Alt+M, Alt+R and Alt+X are reserved for window operations. With multiple trees open, Alt+W cycles windows before a direct W binding. See the [event matrix and dispatch order](keyboard.md).
+Bind an Alt letter with `root.mnemonic('s', command)` and function keys with [Shortcuts](widgets/actions.md). Window operations use [configurable fallback letters](keyboard.md#configure-built-in-shortcuts). Explicit assignments take priority. See the [event matrix and dispatch order](keyboard.md).
 
 ## Diagnose an exit
 

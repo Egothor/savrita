@@ -95,7 +95,7 @@ public @interface MenuGroup {
 
     /**
      * Opens this main group at its first entry. The letter is independent of
-     * the translated caption. System and window gestures are reserved.
+     * the translated caption. Any standalone ASCII letter is eligible.
      *
      * @return unique lowercase ASCII Alt letter present in the caption, or zero
      *         to use its marker if present. A marker must agree with an explicit letter.
