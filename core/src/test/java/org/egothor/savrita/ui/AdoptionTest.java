@@ -49,7 +49,7 @@ class AdoptionTest {
     void startupOverridesAreAtomicAndHintsFollowRouting() {
         AtomicInteger calls = new AtomicInteger();
         ActionSet original = actions(calls);
-        for (String key : List.of("F9", "F2", "F5", "NONE", "alt-a")) {
+        for (String key : List.of("F9", "F2", "F21", "NONE", "alt-a")) {
             assertThrows(IllegalArgumentException.class, () -> original.withShortcuts(Map.of("add", key)));
         }
         assertThrows(IllegalArgumentException.class, () -> original.withShortcuts(Map.of("other", "F3")));

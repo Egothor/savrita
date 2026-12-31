@@ -790,9 +790,9 @@ public final class HelpBrowser implements View, Profiled {
         switch (input.key()) {
             case ENTER -> search(prompt);
             case ESCAPE -> cancelSearch();
-            case TEXT, BACKSPACE -> {
+            case TEXT, PASTE_TEXT, BACKSPACE -> {
                 State old = before();
-                String next = input.key() == Key.TEXT ? prompt + input.text() : shorter(prompt);
+                String next = input.key() == Key.BACKSPACE ? shorter(prompt) : prompt + input.text();
                 if (prompt.equals(next)) {
                     return true;
                 }
@@ -814,6 +814,9 @@ public final class HelpBrowser implements View, Profiled {
     }
 
     @Override public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         Cause prior = begin(Cause.KEYBOARD);
         try {
             if (input.key() == Key.MNEMONIC) {

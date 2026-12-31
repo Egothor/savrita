@@ -253,7 +253,7 @@ final class Editor {
     boolean edit(Input input) {
         rejected = false;
         switch (input.key()) {
-            case TEXT -> {
+            case TEXT, PASTE_TEXT -> {
                 if (secret != null) {
                     throw new IllegalArgumentException("Use confidential input");
                 }

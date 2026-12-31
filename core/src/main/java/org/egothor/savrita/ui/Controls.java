@@ -53,7 +53,6 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.render.GlyphSet.Role;
-import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen.Input;
 import org.egothor.savrita.terminal.Screen.Key;
 
@@ -226,6 +225,9 @@ public final class Controls {
         }
         if (view instanceof LinkedLabel link) {
             return link.caption;
+        }
+        if (view instanceof Button button) {
+            return button.caption();
         }
         ControlEvents events = ControlEvents.of(view);
         return events == null ? null : events.caption;
@@ -602,7 +604,7 @@ public final class Controls {
             }
 
             private int size(Command command) {
-                return Editor.cells(items.get(command), ascii) + Editor.cells(command.label(), ascii) + 3;
+                return Editor.cells(items.get(command), ascii) + Editor.cells(command.displayLabel(), ascii) + 3;
             }
 
             @Override
@@ -615,7 +617,7 @@ public final class Controls {
                     }
                     boolean enabled = item.enabled();
                     View.Canvas line = canvas.strip(0, offset, length, "shortcut", enabled ? "" : "disabled");
-                    line.shortcut(items.get(item), item.label(), enabled);
+                    line.shortcut(items.get(item), item.displayLabel(), enabled);
                     offset += length;
                 }
             }
@@ -800,13 +802,41 @@ public final class Controls {
      * @throws NullPointerException for a null orientation, collection or command
      */
     public static ActionBar actionBar(List<Command> commands, Orientation orientation, int sideCells) {
+        return actionBar(commands, orientation, sideCells, Map.of());
+    }
+
+    /**
+     * Creates a command bar with separately styled shortcut hints. Hints do not bind keys.
+     * With the bar focused, Alt and a marked command letter select and invoke that command.
+     *
+     * @param commands one to 64 commands with distinct IDs and mnemonic letters
+     * @param orientation horizontal row or vertical column
+     * @param sideCells cells per side including the outer edge, from 2 through 128
+     * @param hints optional key designations for commands in the bar, each one to 128 UTF-16 units
+     * @return navigable action bar with a snapshot of the hints
+     * @throws IllegalArgumentException for invalid actions, duplicate letters, invalid side width or unknown hints
+     * @throws NullPointerException for a null argument, command or hint
+     */
+    public static ActionBar actionBar(List<Command> commands, Orientation orientation, int sideCells,
+                                      Map<Command, String> hints) {
         Button.checkedSideCells(sideCells);
         boolean vertical = Objects.requireNonNull(orientation) == Orientation.VERTICAL;
         List<Command> items = new Group("Commands", commands).commands();
+        Map<Command, String> shortcuts = Map.copyOf(hints);
+        if (!items.containsAll(shortcuts.keySet())) {
+            throw new IllegalArgumentException("Unknown action bar shortcut");
+        }
+        shortcuts.values().forEach(Controls::caption);
         HashSet<String> ids = new HashSet<>();
-        for (Command item : items) {
+        Map<Character, Integer> letters = new HashMap<>();
+        for (int position = 0; position < items.size(); position++) {
+            Command item = items.get(position);
             if (!ids.add(item.id())) {
                 throw new IllegalArgumentException("Duplicate command ID");
+            }
+            char letter = item.caption().key();
+            if (letter != 0 && letters.putIfAbsent(letter, position) != null) {
+                throw new IllegalArgumentException("Duplicate action bar mnemonic: " + letter);
             }
         }
         return new ManagedBar() {
@@ -901,7 +931,8 @@ public final class Controls {
                     return;
                 }
                 faceWidth = items.stream().mapToInt(item ->
-                        Button.faceWidth(item, item == primary, sideCells, ascii)).max().orElseThrow();
+                        Button.faceWidth(item, item == primary, sideCells, ascii, shortcuts.getOrDefault(item, "")))
+                        .max().orElseThrow();
                 int current = Math.max(0, index);
                 if (vertical) {
                     inset = box.width() >= faceWidth + 2 ? 1 : 0;
@@ -945,15 +976,30 @@ public final class Controls {
                     int row = vertical ? offset : 0;
                     int column = vertical ? inset : offset;
                     Button.paintFace(canvas, item, row, column, faceWidth, selected, armed && pressed == i,
-                            gap > 0 || i == items.size() - 1, i == index, Button.Variant.SECONDARY, Button.Chrome.BRACKET);
+                            gap > 0 || i == items.size() - 1, i == index, Button.Variant.SECONDARY,
+                            Button.Chrome.BRACKET, shortcuts.getOrDefault(item, ""));
                     offset += (vertical ? 1 : faceWidth) + gap;
                 }
             }
 
             @Override
             public boolean handle(Input input) {
+                if (!input.standard()) {
+                    return false;
+                }
                 initializeSelection();
                 switch (input.key()) {
+                    case MNEMONIC -> {
+                        Integer target = letters.get(input.text().charAt(0));
+                        if (target == null) {
+                            return false;
+                        }
+                        Command item = items.get(target);
+                        if (item.enabled()) {
+                            select(target);
+                            invoke(item, Observation.Cause.KEYBOARD);
+                        }
+                    }
                     case LEFT, UP -> select(nextEnabled(index < 0 ? 0 : index, -1));
                     case RIGHT, DOWN -> select(nextEnabled(index, 1));
                     case HOME -> select(nextEnabled(-1, 1));
@@ -1245,7 +1291,7 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
-            if (!enabled || input.key() != Key.ENTER && !input.space()) {
+            if (!input.standard() || !enabled || input.key() != Key.ENTER && !input.space()) {
                 return false;
             }
             return toggle(Observation.Cause.KEYBOARD);
@@ -1956,7 +2002,10 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
-            if (masked && input.key() == Key.TEXT) {
+            if (!input.standard()) {
+                return false;
+            }
+            if (masked && (input.key() == Key.TEXT || input.key() == Key.PASTE_TEXT)) {
                 throw new IllegalArgumentException("Use confidential input");
             }
             return enabled && edit(Observation.Cause.KEYBOARD, () -> handleEdit(input));
@@ -1993,7 +2042,7 @@ public final class Controls {
             if (readOnly) {
                 return switch (input.key()) {
                     case LEFT, RIGHT, HOME, END, UP, DOWN -> editor.edit(input);
-                    case TEXT, DELETE, BACKSPACE, PASTE_LIMIT -> true;
+                    case TEXT, PASTE_TEXT, DELETE, BACKSPACE, PASTE_LIMIT -> true;
                     default -> false;
                 };
             }
@@ -3000,6 +3049,9 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
+            if (!input.standard()) {
+                return false;
+            }
             Observation.Dismissal reason = switch (input.key()) {
                 case ESCAPE -> Observation.Dismissal.ESCAPE;
                 case NEXT, PREVIOUS -> Observation.Dismissal.TRAVERSAL;
@@ -3678,6 +3730,9 @@ public final class Controls {
          */
         @Override
         public boolean handle(Input input) {
+            if (!input.standard()) {
+                return false;
+            }
             switch (input.key()) {
                 case UP, RIGHT -> adjust(1, Observation.Cause.KEYBOARD);
                 case DOWN, LEFT -> adjust(-1, Observation.Cause.KEYBOARD);
@@ -3766,13 +3821,15 @@ public final class Controls {
     /**
      * Creates a grouped command menu. Enter opens or selects, arrows navigate,
      * Escape dismisses. A disabled item remains discoverable but cannot run.
+     * While open, a marked command letter selects and activates that item
+     * case-insensitively at the deepest open level.
      *
      * @param label nonblank caption up to 128 UTF-16 units. In a main heading,
      *        prefix one eligible ASCII letter with {@code ~} for its Alt shortcut.
      *        Use {@code ~~} for a literal tilde.
      * @param groups one to 16 groups containing at most 64 unique commands in total
      * @return focusable menu with a compact one-line presentation
-     * @throws IllegalArgumentException for invalid counts, caption or duplicate IDs
+     * @throws IllegalArgumentException for invalid counts, caption, duplicate IDs or sibling mnemonics
      * @throws NullPointerException for a null collection or item
      */
     public static Menu menu(String label, List<Group> groups) {
@@ -3801,11 +3858,18 @@ public final class Controls {
 
         record Caption(String text, char key, int index) {
             static Caption parse(String label, char explicit) {
-                return parse(label, explicit, false);
+                return parse(label, explicit, true);
             }
 
             static Caption link(String label) {
                 return parse(label, '\0', true);
+            }
+
+            static Caption local(String label) {
+                if (label.indexOf('~') < 0) {
+                    return new Caption(label, '\0', -1);
+                }
+                return parse(label, '\0', false);
             }
 
             void mark(Canvas canvas, int start, int limit) {
@@ -3817,7 +3881,7 @@ public final class Controls {
                 }
             }
 
-            private static Caption parse(String label, char explicit, boolean link) {
+            private static Caption parse(String label, char explicit, boolean global) {
                 StringBuilder visible = new StringBuilder(label.length());
                 int position = -1;
                 char key = explicit;
@@ -3844,11 +3908,7 @@ public final class Controls {
                     visible.append(letter);
                 }
                 if (key != 0) {
-                    if (link) {
-                        if ("cmrwxyz".indexOf(key) >= 0) {
-                            throw new IllegalArgumentException("Reserved label mnemonic: " + key);
-                        }
-                    } else {
+                    if (global) {
                         validateMnemonic(key);
                     }
                     if (position < 0) {
@@ -3874,14 +3934,8 @@ public final class Controls {
         }
 
         static void validateMnemonic(char letter) {
-            // Function keys and their Alt aliases arrive as the same input.
-            if (letter < 'a' || letter > 'z' || letter == 'y' || letter == 'z') {
-                throw new IllegalArgumentException("Invalid or reserved heading mnemonic: " + (int) letter);
-            }
-            for (FunctionKey key : FunctionKey.values()) {
-                if (key != FunctionKey.NONE && key.mnemonic() == letter) {
-                    throw new IllegalArgumentException("Heading mnemonic conflicts with " + key + ": " + letter);
-                }
+            if (letter < 'a' || letter > 'z' || "cmrwxyz".indexOf(letter) >= 0) {
+                throw new IllegalArgumentException("Invalid or reserved Alt mnemonic: " + (int) letter);
             }
         }
 
@@ -3890,7 +3944,7 @@ public final class Controls {
          * identifies the heading independently of its caption. Opening highlights
          * the first entry without invoking it.
          *
-         * @param letter lowercase ASCII letter in the caption outside system and function key aliases
+         * @param letter lowercase ASCII letter in the caption outside reserved system and window gestures
          * @return this menu
          * @throws IllegalArgumentException for an absent, invalid or reserved letter
          * @throws IllegalStateException for an attached, open, system, status or child menu,
@@ -4482,7 +4536,11 @@ public final class Controls {
             return this;
         }
 
-        private record Item(String group, Command command) {
+        private record Item(String group, Command command, Caption caption) {
+            Item(String group, Command command) {
+                this(group, command, command == null ? null : command.caption());
+            }
+
             boolean separator() {
                 return command == null;
             }
@@ -4698,7 +4756,7 @@ public final class Controls {
             }
             Item item = items.stream().filter(entry -> !entry.separator() && entry.command.id().equals(id)).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Unknown command " + id));
-            Menu next = new Menu(item.command.label(), groups);
+            Menu next = new Menu(item.caption.text(), groups);
             if (checks.containsKey(id) || radios.containsKey(id) || submenus.containsKey(id) || depth >= 4 || tree.count + next.items.size() > 256) {
                 throw new IllegalArgumentException("Duplicate submenu or exceeded menu budget");
             }
@@ -4834,12 +4892,18 @@ public final class Controls {
                 throw new IllegalArgumentException("Expected 1–16 menu groups");
             }
             HashSet<String> ids = new HashSet<>();
+            Set<Character> letters = new HashSet<>();
             for (Group group : groups) {
                 for (Command command : group.commands()) {
                     if (items.size() == 64 || !ids.add(command.id())) {
                         throw new IllegalArgumentException("Too many commands or duplicate ID");
                     }
-                    items.add(new Item(group.label(), command));
+                    Item item = new Item(group.label(), command);
+                    char letter = item.caption.key();
+                    if (letter != 0 && !letters.add(letter)) {
+                        throw new IllegalArgumentException("Duplicate menu item mnemonic: " + letter);
+                    }
+                    items.add(item);
                 }
             }
             tree.count = items.size();
@@ -5004,9 +5068,10 @@ public final class Controls {
                 View.Canvas line = canvas.strip(row, 0, canvas.box().width(), role, state);
                 String prefix = !enabled ? "-" : row + inset == selectedRow() ? marker(canvas) : " ";
                 int groupIndex = groupIndex(item.command);
-                boolean caption = showGroups && (groupIndex < 0 || !item.group.equals(item.command.label()));
+                boolean caption = showGroups && (groupIndex < 0 || !item.group.equals(item.caption.text()));
                 String start = prefix + mark(item.command.id(), enabled, canvas, selected);
-                String text = start + (caption ? item.group + ": " : "") + item.command.label();
+                String lead = start + (caption ? item.group + ": " : "");
+                String text = lead + item.caption.text();
                 if (!canvas.legacy() && dialogs.contains(item.command.id())) {
                     text += canvas.glyph(Role.DIALOG);
                 }
@@ -5026,14 +5091,17 @@ public final class Controls {
                     int column = Math.max(0, line.box().width() - Editor.cells(hint, canvas.ascii()) - 1);
                     limit = Math.max(0, column - 2);
                     line.text(0, 0, limit, text);
-                    if (canvas.legacy()) {
-                        line.text(0, column, hint);
+                    if (canvas.legacy() || !canvas.color()) {
+                        line.shortcutKey(column, hint, enabled);
                     } else {
                         line.strip(0, column, Math.max(0, line.box().width() - column), "menuHint", state).text(0, hint);
                     }
                 }
                 if (groupIndex >= 0 && showGroups) {
                     emphasize(line, text, start.length() + groupIndex, limit, enabled);
+                }
+                if (item.caption.index() >= 0) {
+                    emphasize(line, text, lead.length() + item.caption.index(), limit, enabled);
                 }
             }
         }
@@ -5047,6 +5115,9 @@ public final class Controls {
         @Override
         public boolean handle(Input input) {
             invocation.mutation();
+            if (!input.standard()) {
+                return open;
+            }
             if (!open) {
                 if (input.key() == Key.ENTER) {
                     open();
@@ -5065,6 +5136,10 @@ public final class Controls {
                 }
                 return true;
             }
+            if (selectMnemonic(input)) {
+                activateItem(true);
+                return true;
+            }
             int previous = index;
             switch (input.key()) {
                 case UP -> move(-1);
@@ -5073,25 +5148,7 @@ public final class Controls {
                 case END -> index = items.size() - 1;
                 case PAGE_UP -> page(-height);
                 case PAGE_DOWN -> page(height);
-                case RIGHT, ENTER -> {
-                    Item item = items.get(index);
-                    if (enabled(item.command)) {
-                        Menu branch = submenus.get(item.command.id());
-                        if (branch != null) {
-                            child = branch;
-                            child.open();
-                        } else if (input.key() == Key.ENTER) {
-                            Menu top = this;
-                            while (top.parent != null) {
-                                top = top.parent;
-                            }
-                            top.dismiss(Observation.Dismissal.ACTIVATION);
-                            if (invocation.invoke(Observation.Surface.MENU, item.command, invocation.cause(Observation.Cause.KEYBOARD))) {
-                                notifyListeners(Kind.ACTIVATED, item.command, null, null);
-                            }
-                        }
-                    }
-                }
+                case RIGHT, ENTER -> activateItem(input.key() == Key.ENTER);
                 case LEFT -> dismiss(Observation.Dismissal.BACK);
                 case ESCAPE -> dismiss(Observation.Dismissal.ESCAPE);
                 case NEXT, PREVIOUS -> {
@@ -5102,6 +5159,51 @@ public final class Controls {
             }
             highlight(previous);
             return true;
+        }
+
+        private void activateItem(boolean invokeLeaf) {
+            Item item = items.get(index);
+            if (!enabled(item.command)) {
+                return;
+            }
+            Menu branch = submenus.get(item.command.id());
+            if (branch != null) {
+                child = branch;
+                child.open();
+            } else if (invokeLeaf) {
+                Menu top = this;
+                while (top.parent != null) {
+                    top = top.parent;
+                }
+                top.dismiss(Observation.Dismissal.ACTIVATION);
+                if (invocation.invoke(Observation.Surface.MENU, item.command,
+                        invocation.cause(Observation.Cause.KEYBOARD))) {
+                    notifyListeners(Kind.ACTIVATED, item.command, null, null);
+                }
+            }
+        }
+
+        // A marked item takes priority over a group heading at the current level.
+        private boolean selectMnemonic(Input input) {
+            if ((input.key() != Key.TEXT && input.key() != Key.MNEMONIC) || input.text().length() != 1) {
+                return false;
+            }
+            char letter = input.text().charAt(0);
+            if (!Caption.isAsciiLetter(letter)) {
+                return false;
+            }
+            letter = Character.toLowerCase(letter);
+            for (int position = 0; position < items.size(); position++) {
+                Item item = items.get(position);
+                if (!item.separator() && item.caption.key() == letter) {
+                    select(position);
+                    return true;
+                }
+            }
+            if (headings.containsKey(letter)) {
+                openHeading(letter);
+            }
+            return false;
         }
 
         private void highlight(int previous) {

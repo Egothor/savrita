@@ -121,13 +121,14 @@ class RootTest {
         AtomicInteger calls = new AtomicInteger();
         Command first = new Command("first", "First", () -> true, calls::incrementAndGet);
         Command other = new Command("other", "Other", () -> false, calls::incrementAndGet);
-        assertThrows(IllegalArgumentException.class, () -> new Shortcuts(Map.of(FunctionKey.F5, first)));
+        assertEquals("F5", new Shortcuts(Map.of(FunctionKey.F5, first)).label(first));
         assertThrows(IllegalArgumentException.class, () -> new Shortcuts(Map.of(
                 FunctionKey.F2, first, FunctionKey.F3, first)));
         Node tree = Node.leaf("one", Controls.button(first));
         try (Root root = new Root(tree, "one", 1, 1, new Theme(""))) {
             root.update(new Rect(0, 0, 30, 6), Palette.MONO);
             root.mnemonic('i', other);
+            root.bind(FunctionKey.F3.input(), other);
             Shortcuts conflicting = new Shortcuts(Map.of(FunctionKey.F2, first, FunctionKey.F3, other));
             assertThrows(IllegalArgumentException.class, () -> conflicting.bind(root));
             new Shortcuts(Map.of(FunctionKey.F2, first)).bind(root);

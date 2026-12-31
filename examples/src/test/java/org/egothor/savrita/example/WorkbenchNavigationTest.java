@@ -48,7 +48,7 @@ class WorkbenchNavigationTest {
             assertEquals("list", root.focused());
             ui.send(FunctionKey.F4.input());
             assertSame(inspector, root.activeWindow().orElseThrow());
-            ui.send(FunctionKey.F7.input());
+            ui.send(new Screen.Input(Screen.Key.MNEMONIC, "x"));
             assertFalse(inspector.open());
             ui.resize(40, 12);
             ui.send(new Screen.Input(Screen.Key.MNEMONIC, "q"));

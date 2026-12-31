@@ -42,6 +42,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JLineBackendTest {
     @Test
+    void reportsCharacterFallbackBeforeAnInteractiveLease() {
+        JLineBackend backend = new JLineBackend(false);
+        assertEquals("CHARACTER_ONLY: no graphics request", backend.graphicsStatus());
+        assertThrows(IOException.class, () -> backend.inline(1));
+        assertEquals("CHARACTER_ONLY: no graphics request", backend.graphicsStatus());
+    }
+
+    @Test
     void acceptsOnlyBoundedEscapeDelays() {
         assertDoesNotThrow(() -> new JLineBackend(false, Palette.MONO, true, 10));
         assertDoesNotThrow(() -> new JLineBackend(false, Palette.MONO, true, 1000));

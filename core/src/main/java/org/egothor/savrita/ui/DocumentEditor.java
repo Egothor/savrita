@@ -537,7 +537,7 @@ public final class DocumentEditor extends DocumentSurface {
 
     @Override boolean edit(Input input) {
         switch (input.key()) {
-            case TEXT -> insert(input.text());
+            case TEXT, PASTE_TEXT -> insert(input.text());
             case ENTER -> insert("\n");
             case BACKSPACE, DELETE -> erase(input.key() == org.egothor.savrita.terminal.Screen.Key.BACKSPACE);
             case PASTE_LIMIT -> report("paste", false, state(), row, column, 0, 0);

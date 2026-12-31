@@ -262,6 +262,9 @@ public class DatePicker implements View {
      * @return true if the navigation key was consumed
      */
     @Override public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         if (modern && (input.key() == Key.ENTER || input.space())) {
             if (!date.equals(highlight)) {
                 update(highlight, highlight, marked, Observation.Cause.KEYBOARD);

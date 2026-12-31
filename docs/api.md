@@ -4,6 +4,10 @@ Use [application configurations](applications.md) to choose an entry point and t
 
 The [published Java API](https://egothor.github.io/savrita/javadoc/core/index.html) corresponds to the released site. For checkout sources run `./gradlew :core:javadoc :terminal:javadoc :graphics:javadoc processorJavadoc` and open the module indexes under `build/docs/javadoc/`.
 
+## Keyboard changes in the development checkout
+
+Use the [keyboard migration guide](keyboard.md#migration) when updating custom input handlers, record patterns and shortcut registrations. The checkout uses numbered function payloads, modifier bits and a separate bracketed paste event.
+
 ## Moving from 0.9.5
 
 The local 0.9.6 candidate adds [optional graphics](graphics.md) through `savrita-graphics`. Existing text applications keep their original dependencies. Use `DrawingCanvas` or `ImageView` with `Node.leaf` or an existing `@Part` of type `View`. No new annotations are required. The core adds `Raster`, `RasterScreen` and raster drawing methods on `Frame` and `View.Canvas`. The terminal adapter adds `GraphicsPolicy`, a policy-aware `JLineBackend` overload and `graphicsStatus()`. Keep the annotation processor on the compiler path.
@@ -14,7 +18,7 @@ Rebuild generated companions with the matching 0.9.5 processor. Enter on a focus
 
 Escape and Ctrl+G cancel one context at a time. For a modeless window, declare a cancel action or supply `window.onDismiss(policy)` to guard the close. A modeless window without a designated cancellation remains open.
 
-Handle `Screen.Key.FUNCTION` in custom terminal consumers and exhaustive switches. Its text carries the historical lowercase command alias. Root preserves command dispatch and reserves label activation for Alt. See [keyboard input](keyboard.md) and [linked labels](widgets/label.md).
+Handle `Screen.Key.FUNCTION` in custom terminal consumers and exhaustive switches. The 0.9.5 payload was a lowercase alias. See [linked labels](widgets/label.md).
 
 ## Moving from 0.9.2
 

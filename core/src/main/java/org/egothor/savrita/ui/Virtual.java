@@ -1319,7 +1319,7 @@ public final class Virtual implements View {
      * @return true if the requested operation succeeded
      */
     @Override public boolean handle(Input input) {
-        return change(Cause.KEYBOARD, null, () -> navigate(input));
+        return input.standard() && change(Cause.KEYBOARD, null, () -> navigate(input));
     }
 
     private boolean navigate(Input input) {

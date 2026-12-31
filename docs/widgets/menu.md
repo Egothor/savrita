@@ -25,16 +25,16 @@ import java.util.Map;
 
 Command open = new Command("open", "Open", () -> true, () -> {});
 Command edit = new Command("edit", "Edit", () -> true, () -> {});
-Command export = new Command("export", "Export", () -> true, () -> {});
+Command export = new Command("export", "~Export", () -> true, () -> {});
 Command exit = new Command("exit", "Exit", () -> true, () -> {});
 Controls.Group files = new Controls.Group("File", List.of(open, edit, export, exit));
-Controls.Menu menu = Controls.menu("File", List.of(files))
+Controls.Menu menu = Controls.menu("~File", List.of(files))
         .belowHeading().showGroups(false).bordered(true)
         .separatorBefore("exit")
         .shortcuts(Map.of("open", "F2", "edit", "⌘-A", "exit", "Alt-X"))
         .enabled("edit", false);
 
-Command csv = new Command("csv", "CSV", () -> true, () -> {});
+Command csv = new Command("csv", "~CSV", () -> true, () -> {});
 Command text = new Command("text", "Plain text", () -> true, () -> {});
 Controls.Menu formats = menu.submenu("export",
         List.of(new Controls.Group("Format", List.of(csv, text))));
@@ -42,6 +42,10 @@ Node heading = Node.leaf("file", menu).size(1, 1, 0);
 ```
 
 Use nonblank captions of at most 128 UTF-16 units. Each group copies 1–64 commands. Each level accepts 1–16 groups and up to 64 commands with unique IDs. The tree allows four levels and 256 items including separators. Call `formats.submenu(id, groups)` to nest another level. The captured File menu uses Ctrl-A for Edit. The example uses a different display hint to demonstrate ASCII conversion.
+
+From an editor, press Alt+F to open File, E to open Export and C to run CSV. Lowercase letters work too. Each menu level owns its own letters. Escape closes one level at a time. Activating a leaf closes the entire menu and restores the previous focus. A disabled item can receive the highlight. Its action stays inactive.
+
+The menu reads one marked letter at a time. A single plain letter works only while its menu is open. An Alt letter also works at that level. Bracketed paste and function keys cannot select items by letter. Duplicate letters in the same level fail when you construct the menu. A child can reuse a parent's letter. At the main level a marked item takes priority over a matching group heading. A heading letter alone moves the highlight to that group's first item.
 
 ## Main heading shortcuts
 
@@ -56,11 +60,11 @@ In the modern Workbench, Alt+B opens Browse and Alt+Q opens Query. The first ent
 | `ActionSet.Group(id, label, order, parent, context, mnemonic)` | Mark a letter in the group label. The optional sixth argument defaults to zero and must agree with the marker if supplied. Use an empty parent and `false` for context. The group ID resolves the first command in placement order. |
 | `@MenuGroup.mnemonic` | Source-retained `char`, default zero. The generated factory resolves a marked label from `resource` or the declared fallback. |
 
-Use a unique lowercase ASCII letter from `b e f g j k l n o p q t u v`. The other letters are reserved for function-key aliases, Alt+Y and Alt+Z. The root also rejects collisions with direct mnemonic bindings, including on replacement. Invalid letters, duplicate assignments in a layout, or use in a child, context or status menu fail during configuration. Reassigning an attached or already configured heading raises `IllegalStateException`.
+Use a unique lowercase ASCII letter from `a b d e f g h i j k l n o p q s t u v`. The letters C, M, R, W, X, Y and Z are reserved for window and system gestures. Function keys use independent bindings. The root also rejects collisions with direct mnemonic bindings, including on replacement. Invalid letters, duplicate assignments in a layout, or use in a child, context or status menu fail during configuration. Reassigning an attached or already configured heading raises `IllegalStateException`.
 
 The marker occupies no cell. The highlighted letter uses the shortcut key style in color and reverses the surrounding row’s video in monochrome. The command shortcut remains aligned on the right. In a combined menu the first row of each group highlights the letter in its group caption. A repeated group and command caption appears once. Clipping can hide the letter. Use Ctrl+G and the arrows as a fallback.
 
-Use `~~` for a literal tilde in a marked caption. A trailing marker, multiple markers, a marked combining sequence or a conflicting explicit letter raises `IllegalArgumentException`. Application titles and ordinary command labels are literal.
+Use `~~` for a literal tilde in a marked caption. A trailing marker, multiple markers, a marked combining sequence or a conflicting explicit letter raises `IllegalArgumentException`. Application titles are literal. In command captions, use `~~` for a literal tilde. The `label()` accessor preserves the original markup and `displayLabel()` returns the visible caption.
 
 A hidden or disabled heading is ineligible. With a modeless window active, a main shortcut activates the base for the menu command. Escape restores the original window if still live. An open popup, window operation or modal retains priority.
 
@@ -115,7 +119,7 @@ Configure borders, marks, separators and children while the level is closed. All
 
 Submenus overlap the parent by three columns when space permits. They open to the right or, near the right edge, to the left. The Retro theme sets `.popup { shadow: true }` for both levels. The shadow uses the same `.shadow` colors as a window and extends two cells to the right and one below. It preserves the underlying text and clips at the viewport edge. Monochrome profiles omit the shadow.
 
-Labels align left and shortcuts align right. A narrow row clips the label to make room for the hint. The macOS Command symbol `⌘` appears as `@` in ASCII. These strings are display hints. Bind supported keys separately, for example through `Shortcuts.bind(root)`. Showing `⌘-A` does not add a key mapping to the terminal.
+Labels align left and shortcuts align right. Color themes style the key separately with `.menuHint` and `.menuHint:focus`. Monochrome and legacy presentations use the shortcut key emphasis. A narrow row clips the label to make room for the hint. The macOS Command symbol `⌘` appears as `@` in ASCII. These strings are display hints. Bind supported keys separately, for example through `Shortcuts.bind(root)`. Showing `⌘-A` does not add a key mapping to the terminal.
 
 ### Submenu indicators
 

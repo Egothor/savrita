@@ -187,6 +187,9 @@ public final class Form implements FormChanges {
     }
 
     private void route(Input input) {
+        if (!input.standard()) {
+            return;
+        }
         switch (input.key()) {
             case NEXT, PREVIOUS, UP, DOWN -> focus = focus == Focus.FIELD ? Focus.BUTTON : Focus.FIELD;
             case ENTER -> {
@@ -202,7 +205,7 @@ public final class Form implements FormChanges {
                     focus = Focus.BUTTON;
                 }
             }
-            case TEXT, BACKSPACE, DELETE, HOME, END, LEFT, RIGHT, PASTE_LIMIT -> {
+            case TEXT, PASTE_TEXT, BACKSPACE, DELETE, HOME, END, LEFT, RIGHT, PASTE_LIMIT -> {
                 if (focus == Focus.FIELD || input.key() == Key.PASTE_LIMIT) {
                     EditEvents.Before before = edits.before(0, 0);
                     String previous = editor.value;

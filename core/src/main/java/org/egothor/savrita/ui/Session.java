@@ -313,12 +313,23 @@ public final class Session {
                     return true;
                 }
             }
+            boolean quit = input.key() == Screen.Key.CONTROL && input.standard()
+                    && (input.text().equals("q") || input.text().equals("d"));
+            if (quit && (!(view instanceof Root) || !fits.test(box))) {
+                return view instanceof Root root && root.requestUserQuit();
+            }
             if (input.key() == Screen.Key.RESIZE) {
                 resize();
             } else if (fits.test(box) && (input.x() < 0 || profile.mouse()
                     && (input.key() == Screen.Key.RELEASE || input.key() == Screen.Key.DRAG
                     || input.x() < box.width() && input.y() < box.height()))) {
-                handle.accept(input);
+                if (view instanceof Root root) {
+                    if (root.dispatch(input)) {
+                        return root.requestUserQuit();
+                    }
+                } else {
+                    handle.accept(input);
+                }
             }
             dirty = true;
             return true;

@@ -564,6 +564,9 @@ public class TextTable implements View {
      * @return true if the table handled the input
      */
     @Override public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             if (editing && input.key() != Key.ENTER && input.key() != Key.ESCAPE) {

@@ -80,7 +80,7 @@ class BindingTransactionTest {
             root.handle(FunctionKey.F3.input());
             assertEquals(0, additions.get());
             assertEquals(0, resets.get());
-            root.handle(alt("c"));
+            root.handle(FunctionKey.F9.input());
             root.handle(FunctionKey.F3.input());
             assertEquals(1, additions.get());
             assertEquals(1, resets.get());
@@ -133,11 +133,10 @@ class BindingTransactionTest {
             app.root().mnemonic('t', reset);
             app.root().mnemonic('h', reset);
             app.rebind(SWAP);
-            for (FunctionKey key : List.of(FunctionKey.F1, FunctionKey.F2, FunctionKey.F3,
-                    FunctionKey.F5, FunctionKey.F6, FunctionKey.F7)) {
+            for (FunctionKey key : List.of(FunctionKey.F2, FunctionKey.F3)) {
                 reject(app, Map.of("add", key, "reset", FunctionKey.F3), SWAP.headings());
             }
-            for (char key : "nyzwhsicarxdmG!q".toCharArray()) {
+            for (char key : "nyzwhcrxmG!q".toCharArray()) {
                 reject(app, SWAP.commands(), Map.of("count", key, "clear", 'n'));
             }
             reject(app, SWAP.commands(), Map.of("count", 't', "clear", 'n'));

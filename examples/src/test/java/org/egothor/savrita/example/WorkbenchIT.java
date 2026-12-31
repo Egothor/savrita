@@ -190,17 +190,17 @@ class WorkbenchIT {
             for (int i = 0; i < 8; i++) {
                 ui.key(BACKSPACE);
             }
-            ui.input(new Screen.Input(MNEMONIC, "a"));
+            ui.input(FunctionKey.F8.input());
             assertTrue(ui.row(6).contains("Enter 1 to 32"));
             ui.input(new Screen.Input(TEXT, "Operations"));
             assertFalse(ui.row(6).contains("Enter 1 to 32"));
-            ui.input(new Screen.Input(MNEMONIC, "a"));
+            ui.input(FunctionKey.F8.input());
             assertEquals(4, ui.root.windows());
             ui.click(1, 1);
             assertEquals("actions", ui.root.focused());
             ui.key(ESCAPE);
             assertEquals("workspace", ui.root.focused());
-            ui.input(new Screen.Input(MNEMONIC, "a"));
+            ui.input(FunctionKey.F8.input());
             ui.key(ENTER);
             assertTrue(ui.row(2).contains("Operations"));
             ui.waitFor(3, "READY Local OK");
@@ -317,7 +317,7 @@ class WorkbenchIT {
             assertTrue(ui.row(12).contains("Retries"), ui.row(12));
             ui.click(36, 12);
             assertEquals("retries", ui.root.focused());
-            ui.input(FunctionKey.F6.input());
+            ui.input(new Screen.Input(MNEMONIC, "r"));
             for (int i = 0; i < 12; i++) {
                 ui.key(LEFT);
             }
@@ -612,14 +612,14 @@ class WorkbenchIT {
             assertTrue(java.util.stream.IntStream.range(2, 25).anyMatch(i -> ui.row(i).contains("Save selected")));
             assertTrue(java.util.stream.IntStream.range(2, 25).anyMatch(i -> ui.row(i).contains("F10")));
             ui.key(ESCAPE);
-            ui.input(new Screen.Input(MNEMONIC, "w"));
+            ui.input(FunctionKey.F4.input());
             assertEquals("list", ui.root.focused());
-            ui.input(new Screen.Input(MNEMONIC, "c"));
+            ui.input(FunctionKey.F9.input());
             assertTrue(ui.row(5).contains("Query: All"));
             ui.key(ESCAPE);
-            ui.input(new Screen.Input(MNEMONIC, "w"));
+            ui.input(FunctionKey.F4.input());
             assertEquals("tree", ui.root.focused());
-            ui.input(new Screen.Input(MNEMONIC, "w"));
+            ui.input(FunctionKey.F4.input());
             assertEquals("table", ui.root.focused());
             ui.input(new Screen.Input(CLICK, 2, 6));
             assertTrue(ui.row(24).contains(" F10 Save selected"));
@@ -653,7 +653,7 @@ class WorkbenchIT {
             String before = ui.row(24).substring(91);
             assertTrue(before.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}"));
             ui.input(new Screen.Input(MNEMONIC, "s"));
-            ui.input(new Screen.Input(MNEMONIC, "a"));
+            ui.input(FunctionKey.F8.input());
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
             while (ui.row(24).endsWith(before)) {
                 assertTrue(System.nanoTime() < deadline);
@@ -840,7 +840,7 @@ class WorkbenchIT {
             ui.input(new Screen.Input(CLICK, 58, 4));
             ui.input(new Screen.Input(DRAG, 58, 12));
             assertTrue(ui.row(12).contains("application."), ui.row(12));
-            ui.input(FunctionKey.F6.input());
+            ui.input(new Screen.Input(MNEMONIC, "r"));
             for (int i = 0; i < 5; i++) {
                 ui.key(DOWN);
             }

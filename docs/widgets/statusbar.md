@@ -53,7 +53,7 @@ The right group reserves space first, starting at the right edge. The left group
 | --- | --- |
 | `new StatusBar(layout)`, `Controls.statusBar(layout)` | Required StatusBar.Layout. Use layout(Layout) to replace it at runtime. Null layouts fail. |
 | `Layout(left, right)` | Two ordered lists, 0–64 items combined. Duplicate IDs, keys or popup menu instances raise IllegalArgumentException. |
-| `Action(FunctionKey, Command)` | The shared command supplies the ID and availability. NONE and F5–F7 are rejected. |
+| `Action(FunctionKey, Command)` | The shared command supplies the ID and availability. NONE is rejected. |
 | `Text(String, Supplier<String>)` | Required ID, nonblank and at most 128 units. Supply up to 4,096 units on update. No input route. |
 | `Popup(String, FunctionKey, Menu, BooleanSupplier)` | Required ID with the same bounds, unique key, fresh menu and availability predicate. The popup starts closed. |
 | `Window.statusBar(Layout)` | No override initially. Pass null to restore the normal line. The top window’s override takes precedence. |
@@ -83,7 +83,7 @@ The base tree must contain the bar. Leave its row visible below the dialog. Pass
 
 Click a displayed shortcut or press its function key. Both paths use the same command and recheck availability. A disabled command stays visible but cannot run. A popup opens above its entry and preserves the original focus. At the top of the screen it opens below instead. Escape closes it.
 
-Function keys share the [mnemonic mappings](../keyboard.md). F1 maps to Alt+H. F5–F7 are reserved for window management. Inside a floating window, the window's own bindings take precedence and F4 and F9 remain available for window and context navigation. Use other keys for the window's status shortcuts.
+A status item matches the exact unmodified function key. F1 Help and Alt+H can invoke separate actions. Window management uses Alt+W, Alt+M, Alt+R and Alt+X. See [keyboard routing](../keyboard.md) for the order of local and application bindings.
 
 For the `file` menu above, `file.observeInteractions(Consumer<Observation.MenuChange>)` reports open, highlight, dismissal and successful activation with target, level, menuId, kind, previous, current, dismissal and cause. `file.observeItems(Consumer<Observation.ItemChange>)` compares sampled availability and marks with target, menuId, commandId, previous, current and cause. The initial sample and unchanged samples are silent. Close the owner-thread subscriptions or let attachment retirement remove them.
 
@@ -165,7 +165,7 @@ Node footer = Node.leaf("commands", commands).size(1, 1, 0);
 
 Use `Controls.statusBar(Map)` for a clickable hint, `Shortcuts.statusBar()` for the shortcut map or `ActionSet.statusBar()` for marked actions. The last returns passive empty text when no actions are marked. The Map overload has no item or line event. Observe routed commands on Root.
 
-Use `.shortcut` for the whole entry and `.shortcutKey` for the enabled key alone. The key is bold. Dark uses gold keys and Retro uses dark red. Disabled entries use `.shortcut:disabled` throughout. Monochrome output prefixes disabled entries with a minus sign.
+Use `.shortcut` for the whole entry, `.shortcutKey` for the enabled key and `.shortcutCaption` for the caption. The key is bold. On a bold monochrome surface the key also toggles underline. Dark uses gold keys and Retro uses dark red. Disabled entries use `.shortcut:disabled` throughout. Monochrome output prefixes disabled entries with a minus sign.
 
 ```css
 .shortcut { color: #e4ecfc; background-color: #203d60 }
@@ -174,6 +174,12 @@ Use `.shortcut` for the whole entry and `.shortcutKey` for the enabled key alone
 ```
 
 ## Contextual updates
+
+For a custom view, draw a hint with the same theme styles and clipping. The first cell is reserved for the availability marker.
+
+```java
+View hint = canvas -> canvas.shortcut("F1", "Help", true);
+```
 
 Use a stable text item backed by a short help string. Change that string from focus, action selection and menu highlight callbacks, then invalidate the root. Keep the right-side clock or status item independent. A window override temporarily replaces the active layout. A modal without an override blocks underlying shortcuts. Shortcut activation requires a complete exposed slot. Clock changes generate item changes without replacing the line.
 

@@ -550,7 +550,6 @@ public final class ActionSet {
                 tree.children.add(bar.size(1, 1, 0));
             }
         }
-        tree.onInput(this::handle);
         Root.Window window = root.open(tree, spec.focus().isEmpty() ? null : spec.focus(),
                 spec.bounds(), spec.modal());
         try {
@@ -718,7 +717,7 @@ public final class ActionSet {
     }
 
     /**
-     * Dispatches a window-local mnemonic or the cancel command on Escape.
+     * Dispatches a window-local function key or the cancel command on Escape.
      * A matching gesture is consumed even if the command is disabled.
      *
      * @param input event received in the active window
@@ -730,13 +729,13 @@ public final class ActionSet {
     }
 
     boolean handle(Screen.Input input, Root root, Observation.Target target) {
-        if (input.key() == Screen.Key.ESCAPE && cancel != null) {
+        if (input.key() == Screen.Key.ESCAPE && input.modifiers() == 0 && cancel != null) {
             Invocation.run(root, target, Observation.Surface.ACTION_SET, cancel, Observation.Cause.KEYBOARD, null);
             return true;
         }
-        if (input.key() == Screen.Key.MNEMONIC || input.key() == Screen.Key.FUNCTION) {
+        if (input.key() == Screen.Key.FUNCTION) {
             for (Map.Entry<FunctionKey, Command> entry : keys.entrySet()) {
-                if (entry.getKey().mnemonic() == input.text().charAt(0)) {
+                if (entry.getKey().input().equals(input)) {
                     Invocation.run(root, target, Observation.Surface.ACTION_SET, entry.getValue(),
                             Observation.Cause.KEYBOARD, null);
                     return true;

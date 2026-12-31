@@ -14,7 +14,7 @@ In the handover application, the Team editor belongs to the base tree. Review op
 
 ![Modeless Inspector with a centered title, editable note and a close shortcut](../assets/screens/parts/window.webp)
 
-Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../handover.md). Set the Gradle main class to `demo.Inspector` and run the installed handover launcher after `gradle installDist`. Press Alt+I to open the inspector, type a note, then press Alt+W to return to the base editor. Press Alt+I again to raise the same inspector with its note intact. Close it with F7 and reopen it to start a fresh note.
+Save this class as `src/main/java/demo/Inspector.java` in the [starter project](../handover.md). Set the Gradle main class to `demo.Inspector` and run the installed handover launcher after `gradle installDist`. Press Alt+I to open the inspector, type a note, then press Alt+W to return to the base editor. Press Alt+I again to raise the same inspector with its note intact. Close it with Alt+X and reopen it to start a fresh note.
 
 ```java
 package demo;
@@ -55,7 +55,7 @@ public final class Inspector {
                 Node.leaf("button", Controls.button(close))).style("split", "window");
         inspector = root.open(body, "note", new Rect(4, 3, 40, 8), false)
                 .title("Inspector")
-                .footer("F7 Close").limits(24, 6, 80, 20).defaultButton(close);
+                .footer("Alt+X Close").limits(24, 6, 80, 20).defaultButton(close);
     }
 
     public static void main(String[] args) throws IOException {
@@ -123,9 +123,9 @@ Supply every record component in direct code. The opener validates the settings 
 
 Use `root.focus("note")` in the active tree. Use `root.focusBase("query")` to target the base explicitly. `root.focused()` reports active focus. `inspector.focused()` reports the inspector's retained local ID, or null if no focus remains or the handle is closed.
 
-Call `inspector.raise()` to bring the inspector forward with its local focus. `root.cycleWindows()` alternates between the base and modeless windows, rotating the current window to the back when returning to the base. A modal prevents cycling. F4 or Alt+W invokes window cycling when available.
+Call `inspector.raise()` to bring the inspector forward with its local focus. `root.cycleWindows()` alternates between the base and modeless windows, rotating the current window to the back when returning to the base. A modal prevents cycling. Alt+W invokes window cycling when available.
 
-The active handle is available from `root.activeWindow()`, which returns an empty `Optional` on the base. Use the handle or scope identity to distinguish equal titles. A click on an exposed window raises it. Retiring a window removes it from the cycle immediately. Calling `raise()` on its old handle throws `IllegalStateException`. Alt+Y → Next or Previous follows creation order. An explicit F4 binding can override cycling, as described in [keyboard routing](../keyboard.md).
+The active handle is available from `root.activeWindow()`, which returns an empty `Optional` on the base. Use the handle or scope identity to distinguish equal titles. A click on an exposed window raises it. Retiring a window removes it from the cycle immediately. Calling `raise()` on its old handle throws `IllegalStateException`. Alt+Y → Next or Previous follows creation order. See [keyboard routing](../keyboard.md) for the scope of window gestures.
 
 Opening a [main heading](menu.md#main-heading-shortcuts) from a modeless window activates the base. Escape returns to the saved live handle. If that window closes while the menu is open, dismissal stays on the base. An equal title cannot stand in for the closed window.
 
@@ -156,7 +156,7 @@ The title and footer are centered in terminal cells. In the modern frame, the ho
 | `frame(Surface.Border.DOUBLE)` | Double strokes. |
 | `frame(Surface.Border.THICK)` | Heavy strokes. |
 | `title("Queue details")` | Caption in the top border. Use a nonblank caption up to 128 UTF-16 units. |
-| `footer("F7 Close")` | Centered hint on the bottom border. Use one nonblank line up to 128 UTF-16 units. Clear with `footer("")`. |
+| `footer("Alt+X Close")` | Centered hint on the bottom border. Use one nonblank line up to 128 UTF-16 units. Clear with `footer("")`. |
 | `controls(Root.FrameControl.CLOSE, Root.FrameControl.ZOOM)` | Show only the close and zoom targets. Call `controls()` for a plain title. |
 
 ASCII profiles use a common border fallback. Use `.caption:selected` and `.caption:disabled` for the text. The `.frameControl` role inherits caption ink and accepts the same states. Use `.dialogControl:selected` to give modal icons a separate color. Leave the caption background transparent to follow the window fill. Use `shadow: true` on the window style and a `.shadow` rule for the shaded area.
@@ -169,9 +169,9 @@ The `controls` list selects pointer targets. The permission methods also govern 
 
 | Target | Pointer action | Keyboard action | Configuration |
 | --- | --- | --- | --- |
-| CLOSE | Press `[■]` or `[X]` | F7 or Alt+X | Hide with `controls` |
-| MOVE | Drag the title bar or explicit `[↔]` / `[M]` | F5 or Alt+M, then arrows | `movable(false)` |
-| RESIZE | Drag the corner `◢` / `/` or explicit `[↘]` / `[+]` | F6 or Alt+R, then arrows | `resizable(false)` |
+| CLOSE | Press `[■]` or `[X]` | Alt+X | Hide with `controls` |
+| MOVE | Drag the title bar or explicit `[↔]` / `[M]` | Alt+M, then arrows | `movable(false)` |
+| RESIZE | Drag the corner `◢` / `/` or explicit `[↘]` / `[+]` | Alt+R, then arrows | `resizable(false)` |
 | ZOOM | Press `[↑]` / `[Z]` to enlarge or `[↕]` / `[U]` to restore. Double-click the title bar for either action. | Alt+Z when unbound | `zoomable(false)` |
 
 Press Enter or Ctrl+G to finish a keyboard move or resize. Both retain the adjusted geometry. Restore a zoomed window before using these gestures. Disabling zoom while enlarged restores the previous rectangle.

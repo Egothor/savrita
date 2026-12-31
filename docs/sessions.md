@@ -73,23 +73,17 @@ See [keyboard and mouse input](keyboard.md) for the physical key mappings, paste
 | --- | --- |
 | Tab, Shift+Tab | Traverse eligible controls. |
 | Enter | Activate a control or invoke the current window's default command. |
-| Ctrl+G | Send the logical Escape event. The workbench uses it to dismiss overlays or open its menu. |
+| Ctrl+G | Request contextual cancellation when unclaimed. The workbench uses it to dismiss overlays or open its menu. |
 | Ctrl+C, Ctrl+V | Copy and paste through the active root’s session clipboard. |
 | Ctrl+Alt+C or Ctrl+Alt+Y | [Optional host export](document-clipboard.md#copy-to-system-clipboard) when configured. |
 | Ctrl+Q, Ctrl+D | Request session exit. |
 | Arrow keys, Home, End, Page Up, Page Down | Navigate within the focused control or its enclosing regions. |
-| Alt+letter | Dispatch a mnemonic. A function key creates the corresponding mnemonic event. |
+| Alt+letter | Dispatch a mnemonic. F1–F20 produce independent function events. |
 | Primary press, drag, release and wheel | Interact with controls in a mouse-capable profile. |
 
-Standalone Escape resolves after the [keyboard timeout](keyboard.md#escape-and-paste). Ctrl+G dismisses immediately. Bracketed paste produces a text event. ISO control characters become question marks. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT`. The control's own length and line-break rules still apply.
+Standalone Escape resolves after the [keyboard timeout](keyboard.md#escape-and-paste). Ctrl+G dismisses immediately. Bracketed paste produces PASTE_TEXT for ordinary editors. ISO control characters become question marks. A paste exceeding 1,024 UTF-8 bytes produces `PASTE_LIMIT`. The control's own length and line-break rules still apply.
 
-| Key | Mnemonic | Key | Mnemonic | Key | Mnemonic |
-| --- | --- | --- | --- | --- | --- |
-| F2 | S | F3 | I | F4 | W |
-| F5 | M | F6 | R | F7 | X |
-| F8 | A | F9 | C | F10 | D |
-
-The letter identifies an event. Bind a command with `root.mnemonic('s', command)` or use [Shortcuts](widgets/actions.md). M, R and X are reserved for window operations. With multiple trees open, W cycles windows before a direct `root.mnemonic('w', command)` binding. In a modeless window an explicit W shortcut installed by `Shortcuts.bind(root)` takes precedence over cycling. A modal scope restricts access to underlying commands.
+Bind an Alt letter with `root.mnemonic('s', command)` and function keys with [Shortcuts](widgets/actions.md). Alt+M, Alt+R and Alt+X are reserved for window operations. With multiple trees open, Alt+W cycles windows before a direct W binding. See the [event matrix and dispatch order](keyboard.md).
 
 ## Diagnose an exit
 

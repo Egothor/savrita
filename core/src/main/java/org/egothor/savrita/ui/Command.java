@@ -43,7 +43,9 @@ import java.util.function.BooleanSupplier;
  * is a snapshot predicate and must be pure and prompt.
  *
  * @param id stable nonblank identifier of at most 128 UTF-16 units
- * @param label nonblank display label of at most 128 UTF-16 units
+ * @param label nonblank caption of at most 128 UTF-16 units, including markup.
+ *        Prefix one standalone ASCII letter with {@code ~} for a mnemonic.
+ *        Use {@code ~~} for a literal tilde. The record accessor returns the original caption.
  * @param available current availability predicate
  * @param action prompt local action or asynchronous dispatch
  */
@@ -51,14 +53,27 @@ public record Command(String id, String label, BooleanSupplier available, Runnab
     /**
      * Creates a command with immutable identity and display text.
      *
-     * @throws IllegalArgumentException for blank or overlong identifiers or labels
+     * @throws IllegalArgumentException for blank or overlong identifiers or labels, or invalid markup
      * @throws NullPointerException for null arguments
      */
     public Command {
         Controls.caption(id);
-        Controls.caption(label);
+        Controls.Menu.Caption.local(Controls.caption(label));
         Objects.requireNonNull(available);
         Objects.requireNonNull(action);
+    }
+
+    Controls.Menu.Caption caption() {
+        return Controls.Menu.Caption.local(label);
+    }
+
+    /**
+     * Resolves this command's caption for display without the mnemonic marker.
+     *
+     * @return the visible text with doubled tildes collapsed
+     */
+    public String displayLabel() {
+        return label.indexOf('~') < 0 ? label : caption().text();
     }
 
     /**

@@ -49,6 +49,7 @@ Node leaf = Node.leaf("count", button).size(2, 2, 0);
 | --- | --- |
 | `Button(Command)`, `Controls.button(Command)` | A shared command is required. The constructor returns Button. The factory exposes View. Default padding is three cells per side. |
 | `Button(Command, int)`, `Controls.button(Command, int)` | Both return Button. Padding is fixed at 2–128 cells per side. Invalid padding raises IllegalArgumentException. Null commands fail. |
+| `Button(Command, String)` | Draws a separately styled key designation before the caption, using the default padding. The hint is purely visual. |
 | `command()` | Returns the original command. The enabled predicate governs activation and traversal. |
 | `appearance(Variant, Chrome)` | SECONDARY and BRACKET initially. Change emphasis or decoration at runtime. Both parameters must be non-null. |
 | `window.defaultButton(Command)` | No default until configured. A matching command adds a two-cell suffix. Pass null to clear. |
@@ -121,6 +122,8 @@ stateDiagram-v2
     Outside --> Idle : cancel capture / RELEASED_WITHOUT_ACTION CANCELLED
     Idle --> Idle : disabled press / no event
 ```
+
+Mark one standalone ASCII letter with `~` in the command caption. For example, `new Button(new Command("save", "~Save", () -> true, save), "Alt+S")` displays Alt+S Save and highlights S. Here `save` is a Runnable. Alt+S focuses and invokes the eligible button in the current scope, including a modal dialog. Double a tilde to display it literally. The letters C, M, R, W, X, Y and Z belong to window and system gestures. Use a unique letter among the active labels, buttons, headings and Alt bindings.
 
 Space and Enter activate the focused button. The window default applies after other controls and enclosing handlers decline Enter. A keyboard activation delivers the press and outcome in one input turn. If multiple buttons share the default command, the focused matching button receives the events. Otherwise the first visible matching button receives them. A menu or shortcut can invoke the same command directly without a button gesture.
 

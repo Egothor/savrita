@@ -145,7 +145,7 @@ The method must be accessible, non-static, parameterless, return `void` and decl
 | --- | --- | --- |
 | `id` | Required | Unique nonblank command ID of at most 128 units. |
 | `label` | Required | Nonblank caption of at most 128 units. |
-| `key` | `FunctionKey.NONE` | Optional function key. Assigned mnemonics must be unique. F5, F6 and F7 are reserved. A system shell also reserves F2 for Exit. |
+| `key` | `FunctionKey.NONE` | Optional function key. Function keys must be unique within the owner. A system shell also reserves F2 for Exit. |
 | `place` | `{}` | Ordered menu, button and status placements. |
 | `enabledBy` | `""` | Name of an accessible no-argument boolean method with no declared exceptions. Empty means always enabled. |
 | `cancel` | `false` | Invoke the window command on Escape. At most one per owner. |

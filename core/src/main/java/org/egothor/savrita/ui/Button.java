@@ -76,7 +76,7 @@ public class Button implements View, Profiled {
          */
         POINTER,
         /**
-         * Space, Enter or default activation initiated the gesture. A pointer release is unnecessary.
+         * Space, Enter, a mnemonic or default activation initiated the gesture. A pointer release is unnecessary.
          */
         KEYBOARD
     }
@@ -200,6 +200,8 @@ public class Button implements View, Profiled {
     }
 
     private final Command command;
+    private final Controls.Menu.Caption caption;
+    private final String hint;
     private final int sideCells;
     private final List<Consumer<Event>> listeners = new ArrayList<>();
     private boolean primary;
@@ -224,6 +226,19 @@ public class Button implements View, Profiled {
     }
 
     /**
+     * Creates a button with a separately styled key designation before the caption.
+     * The hint describes a binding supplied by the application.
+     *
+     * @param command shared action
+     * @param hint nonblank designation of at most 128 UTF-16 units
+     * @throws IllegalArgumentException for an invalid hint
+     * @throws NullPointerException for a null argument
+     */
+    public Button(Command command, String hint) {
+        this(command, DEFAULT_SIDE_CELLS, Controls.caption(hint));
+    }
+
+    /**
      * Creates a button with equal space on both sides of the caption.
      *
      * @param command shared action
@@ -232,8 +247,18 @@ public class Button implements View, Profiled {
      * @throws NullPointerException for a null command
      */
     public Button(Command command, int sideCells) {
+        this(command, sideCells, "");
+    }
+
+    private Button(Command command, int sideCells, String hint) {
         this.command = Objects.requireNonNull(command);
         this.sideCells = checkedSideCells(sideCells);
+        caption = command.caption();
+        this.hint = hint;
+    }
+
+    Controls.Menu.Caption caption() {
+        return caption;
     }
 
     static int checkedSideCells(int sideCells) {
@@ -310,12 +335,17 @@ public class Button implements View, Profiled {
      * @param box clipped content allocation in screen cells
      */
     @Override public void update(org.egothor.savrita.layout.Rect box) {
-        width = faceWidth(command, primary, sideCells, ascii);
+        width = faceWidth(command, primary, sideCells, ascii, hint);
         inset = box.width() >= width + 2 ? 1 : 0;
     }
 
     static int faceWidth(Command command, boolean primary, int sideCells, boolean ascii) {
-        return Editor.cells(command.label(), ascii) + 2 * sideCells + (primary ? 2 : 0);
+        return faceWidth(command, primary, sideCells, ascii, "");
+    }
+
+    static int faceWidth(Command command, boolean primary, int sideCells, boolean ascii, String hint) {
+        int shortcut = hint.isEmpty() ? 0 : Editor.cells(hint, ascii) + 1;
+        return shortcut + Editor.cells(command.displayLabel(), ascii) + 2 * sideCells + (primary ? 2 : 0);
     }
 
     /**
@@ -324,12 +354,12 @@ public class Button implements View, Profiled {
      * @param canvas drawing target valid for this paint call only
      */
     @Override public void paint(Canvas canvas) {
-        paintFace(canvas, command, 0, inset, width, canvas.focused(), pressed, true, false, variant, chrome);
+        paintFace(canvas, command, 0, inset, width, canvas.focused(), pressed, true, false, variant, chrome, hint);
     }
 
     static void paintFace(Canvas canvas, Command command, int row, int start, int width,
                           boolean focused, boolean pressed, boolean allowShadow, boolean selected,
-                          Variant variant, Chrome chrome) {
+                          Variant variant, Chrome chrome, String hint) {
         boolean enabled = command.enabled();
         boolean down = enabled && pressed;
         String state = !enabled ? "disabled" : down ? "pressed" : focused ? "focus" : "";
@@ -352,7 +382,8 @@ public class Button implements View, Profiled {
         boolean flat = !canvas.legacy() && chrome == Chrome.FLAT;
         boolean shadow = !flat && !down && allowShadow && (face.shadowed() || !canvas.legacy() && chrome == Chrome.SHADOW)
                 && canvas.buttonShadow(row, start, width);
-        String label = command.label();
+        Controls.Menu.Caption caption = command.caption();
+        String label = hint.isEmpty() ? caption.text() : hint + " " + caption.text();
         if (canvas.defaultButton(command)) {
             label += canvas.asciiGlyphs() || canvas.basicGlyphs() ? " *" : " ↵";
         }
@@ -364,12 +395,18 @@ public class Button implements View, Profiled {
         int padding = width - Editor.cells(label, canvas.ascii());
         int before = padding / 2;
         face.text(0, left + marker + " ".repeat(before - 2) + label + " ".repeat(padding - before - 1));
+        int startColumn = before;
+        if (!hint.isEmpty()) {
+            face.shortcutKey(startColumn, hint, enabled);
+            startColumn += Editor.cells(hint, canvas.ascii()) + 1;
+        }
+        caption.mark(face, startColumn, width - 1);
         // ASCII replaces a wide glyph with a single cell. Keep the edge at the hit boundary.
         face.text(0, width - 1, right);
     }
 
     boolean inside(int row, int column) {
-        int face = width == 0 ? faceWidth(command, primary, sideCells, ascii) : width;
+        int face = width == 0 ? faceWidth(command, primary, sideCells, ascii, hint) : width;
         return row == 0 && column >= inset && column < inset + face;
     }
 
@@ -488,7 +525,7 @@ public class Button implements View, Profiled {
      * @return true if the command ran
      */
     @Override public boolean handle(Input input) {
-        return (input.key() == Key.ENTER || input.space()) && activate(Source.KEYBOARD);
+        return input.standard() && (input.key() == Key.ENTER || input.space()) && activate(Source.KEYBOARD);
     }
 
     /**

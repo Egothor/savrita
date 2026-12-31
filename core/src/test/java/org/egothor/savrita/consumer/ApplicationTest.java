@@ -163,7 +163,7 @@ class ApplicationTest {
                     }
                 });
             });
-            root.handle(new Input(Key.MNEMONIC, "s"));
+            root.handle(new Input(Key.FUNCTION, "F2"));
             app.exit();
             assertEquals(1, count.get());
             assertTrue(root.activeScope().modal());

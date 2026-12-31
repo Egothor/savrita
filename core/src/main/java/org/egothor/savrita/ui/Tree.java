@@ -383,6 +383,9 @@ public class Tree implements View, ScrollBar.Model {
      */
     @Override
     public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             Row row = rows.get(selected);

@@ -421,6 +421,9 @@ public class ScrollBar implements View {
      */
     @Override
     public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             return keyboard(input);

@@ -152,9 +152,19 @@ View line = counter.statusBar();
 List<Command> entries = counter.group("counter");
 ```
 
-The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(id)` returns an immutable list, empty for an absent group. `menu(label)` creates a fresh menu hierarchy. `buttons()` and `statusItems()` return ordered presentations. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching mnemonics and Escape when a cancel action exists, even if the command is disabled.
+The registry rejects duplicate IDs, assigned keys, default actions and cancellation actions. `command(id)` looks up a shared command. `group(id)` returns an immutable list, empty for an absent group. `menu(label)` creates a fresh menu hierarchy. `buttons()` and `statusItems()` return ordered presentations. `shortcuts()` exposes the registry's bindings. `handle(input)` consumes matching function keys and Escape when a cancel action exists, even if the command is disabled.
 
 The application owns the [effective binding snapshot](../commands.md#change-bindings-in-a-running-application). Use `app.rebind(app.defaults())` to restore declared assignments. Read `app.actions().shortcuts()` for current custom help after an update. A previously obtained action set retains its original assignments. For typed startup overrides, call `actions.withOverrides(options)` after resolving the captions.
+
+A focused action bar accepts Alt plus a marked command letter. The letter selects and runs the command if enabled. Use distinct letters within the bar. The hint map supplies display labels for the corresponding commands, independently of their bindings.
+
+```java
+Command help = new Command("help", "~Help", () -> true, () -> {});
+Controls.ActionBar actions = Controls.actionBar(List.of(help),
+        Controls.Orientation.HORIZONTAL, 3, Map.of(help, "F1"));
+```
+
+The displayed key uses `.shortcutKey` and the caption uses the button face style. The [status bar](statusbar.md) provides the same key emphasis for a compact list of contextual actions.
 
 For [main headings](menu.md#main-heading-shortcuts), prefix the desired letter with `~` in the group caption. The five-argument constructor reads the marker. The optional sixth `char` can select an existing letter in an unmarked caption. The group ID selects its placement list and the first command supplies the initial highlight. `menu(label)` creates the presentation. `shortcuts().bind(root)` installs command shortcuts. A heading opens through the root and emits a menu interaction before any command attempt.
 

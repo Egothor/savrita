@@ -34,7 +34,7 @@ class ErgonomicsTest {
                 Node.leaf("flag", flag).size(1, 1, 0), Node.leaf("field", Controls.input("~Literal")));
         try (Root root = new Root(tree, "field", 1, 1, Theme.modernDark());
              Automation ui = new Automation(PROFILE, root)) {
-            ui.send(new Screen.Input(Screen.Key.FUNCTION, "h"));
+            ui.send(new Screen.Input(Screen.Key.FUNCTION, "F1"));
             assertEquals("field", root.focused());
             ui.send(new Screen.Input(Screen.Key.MNEMONIC, "h"));
             assertEquals("flag", root.focused());

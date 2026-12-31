@@ -69,6 +69,21 @@ class StatusBarTest {
     }
 
     @Test
+    void rootAndStatusMayShareAnActionButCannotAssignDifferentActions() {
+        Command help = new Command("help", "Help", () -> true, () -> {});
+        Command other = new Command("other", "Other", () -> true, () -> {});
+        StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, help)),
+                List.of()));
+        try (Root root = root(bar)) {
+            assertThrows(IllegalArgumentException.class, () -> root.bind(FunctionKey.F1.input(), other));
+            root.bind(FunctionKey.F1.input(), help);
+            assertThrows(IllegalArgumentException.class, () -> bar.layout(
+                    new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, other)), List.of())));
+            assertTrue(paint(root, 60).row(7).contains("F1 Help"));
+        }
+    }
+
+    @Test
     void rejectsDuplicateShortcutsAcrossGroupsWithoutReorderingItems() {
         StatusBar.Action save = new StatusBar.Action(FunctionKey.F2, new Command("save", "Save", () -> true, () -> {}));
         StatusBar.Action help = new StatusBar.Action(FunctionKey.F1, new Command("help", "Help", () -> true, () -> {}));

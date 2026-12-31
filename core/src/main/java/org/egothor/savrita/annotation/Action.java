@@ -67,8 +67,7 @@ public @interface Action {
     /**
      * Assigns a keyboard gesture that presentation options may override.
      *
-     * @return the function key and its mnemonic, or {@link FunctionKey#NONE} for no shortcut. Mnemonics must
-     *         be unique within the owner and cannot use the reserved letters {@code m}, {@code r} or {@code x}
+     * @return the function key, unique within the owner, or {@link FunctionKey#NONE} for no shortcut
      */
     FunctionKey key() default FunctionKey.NONE;
 

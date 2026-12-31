@@ -39,6 +39,7 @@ import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.render.Raster;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Command;
@@ -184,6 +185,48 @@ class ViewTest {
             root.paint(frame, box);
             assertEquals("Erro", frame.row(0));
             assertEquals(0xff0000, frame.ink(0, 0).foreground());
+        }
+    }
+
+    @Test
+    void shortcutClipsTheCaptionAndExpiresWithItsCanvas() {
+        Rect box = new Rect(0, 0, 6, 1);
+        Frame frame = new Frame(new Screen.Profile(6, 1, false, Palette.RGB));
+        View.Canvas[] held = new View.Canvas[1];
+        Node node = Node.leaf("hint", canvas -> {
+            held[0] = canvas;
+            assertThrows(NullPointerException.class, () -> canvas.shortcut(null, "Help", true));
+            assertThrows(IllegalArgumentException.class, () -> canvas.shortcut("F1", "A".repeat(4096), true));
+            canvas.shortcut("F1", "Help", true);
+        });
+        try (Root root = new Root(node, "hint", 1, 1, Theme.modernDark())) {
+            root.update(box, Palette.RGB);
+            root.paint(frame, box);
+            assertEquals(" F1 He", frame.row(0));
+            assertNotEquals(frame.ink(1, 0), frame.ink(4, 0));
+            assertThrows(IllegalStateException.class, () -> held[0].shortcut("F1", "Help", true));
+        }
+    }
+
+    @Test
+    void canvasRasterUsesFallbackMetricsAndExpiresAfterPainting() {
+        Rect box = new Rect(0, 0, 1, 1);
+        Frame frame = new Frame(new Screen.Profile(1, 1, false, Palette.RGB));
+        Raster image = new Raster(1, 1, new int[]{0xff0000}, null);
+        View.Canvas[] held = new View.Canvas[1];
+        Node node = Node.leaf("image", canvas -> {
+            held[0] = canvas;
+            assertTrue(canvas.exposed());
+            assertEquals(new Raster.Metrics(1, 2, false), canvas.metrics());
+            assertThrows(NullPointerException.class, () -> canvas.raster(null));
+            canvas.raster(image);
+        });
+        try (Root root = new Root(node, "image", 1, 1, Theme.modernDark())) {
+            root.update(box, Palette.RGB);
+            root.paint(frame, box);
+            assertThrows(IllegalStateException.class, held[0]::exposed);
+            assertThrows(IllegalStateException.class, held[0]::metrics);
+            assertThrows(IllegalStateException.class, () -> held[0].raster(image));
         }
     }
 

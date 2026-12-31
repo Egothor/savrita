@@ -168,7 +168,7 @@ final class ActionGenerator {
         if (!callable(method, TypeKind.VOID) || action.id().isBlank() || action.id().length() > 128
                 || action.label().isBlank() || action.label().length() > 128
                 || !ids.add(action.id()) || reserved
-                || key != FunctionKey.NONE && (!keys.add(key) || "mrx".indexOf(key.mnemonic()) >= 0)) {
+                || key != FunctionKey.NONE && !keys.add(key)) {
             error(method, "Invalid action, reserved or duplicate ID, gesture or signature: " + action.id());
             return;
         }

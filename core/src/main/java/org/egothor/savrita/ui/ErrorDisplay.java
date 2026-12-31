@@ -207,6 +207,9 @@ public final class ErrorDisplay implements View, ScrollBar.Model {
      */
     @Override
     public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         if (input.key() == Key.ENTER) {
             Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
             try {

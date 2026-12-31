@@ -1349,6 +1349,9 @@ public class FilePicker implements View {
      * @return true if the event was handled
      */
     @Override public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         if (!current() || resources.denied()) {
             return false;
         }

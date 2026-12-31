@@ -62,6 +62,9 @@ import org.jline.utils.NonBlockingReader;
  * Acquires a Linux xterm-compatible terminal through JLine's exec provider.
  * The terminal must support UTF-8, full-screen cursor addressing and the selected
  * display policy. Open and close the lease on the same thread.
+ * The decoder accepts standard CSI and SS3 keys and the single-character
+ * CSI-u and modifyOtherKeys forms when supplied by the terminal. The lease
+ * leaves extended keyboard reporting modes under terminal control.
  */
 public final class JLineBackend implements TerminalBackend {
     private static final AtomicBoolean LEASED = new AtomicBoolean();

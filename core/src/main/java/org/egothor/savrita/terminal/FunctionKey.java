@@ -35,59 +35,89 @@
 package org.egothor.savrita.terminal;
 
 /**
- * Maps function keys to the lowercase mnemonics used for command routing.
- * Physical input uses {@link Screen.Key#FUNCTION}. The logical alias remains available through {@link #input()}.
+ * Identifies a numbered function key independently of Alt shortcuts.
  */
 public enum FunctionKey {
     /**
-     * Maps F1 to the command alias of Alt+H. The event carries the lowercase letter {@code h}.
+     * Identifies F1 when reported by the terminal.
      */
     F1('h'),
     /**
-     * Maps F2 to the command alias of Alt+S.
-     * The event carries the lowercase letter {@code s}.
+     * Identifies F2 when reported by the terminal.
      */
     F2('s'),
     /**
-     * Maps F3 to the command alias of Alt+I.
-     * The event carries the lowercase letter {@code i}.
+     * Identifies F3 when reported by the terminal.
      */
     F3('i'),
     /**
-     * Maps F4 to the command alias of Alt+W.
-     * The event carries the lowercase letter {@code w}.
+     * Identifies F4 when reported by the terminal.
      */
     F4('w'),
     /**
-     * Maps F5 to the command alias of Alt+M.
-     * The event carries the lowercase letter {@code m}.
+     * Identifies F5 when reported by the terminal.
      */
     F5('m'),
     /**
-     * Maps F6 to the command alias of Alt+R.
-     * The event carries the lowercase letter {@code r}.
+     * Identifies F6 when reported by the terminal.
      */
     F6('r'),
     /**
-     * Maps F7 to the command alias of Alt+X.
-     * The event carries the lowercase letter {@code x}.
+     * Identifies F7 when reported by the terminal.
      */
     F7('x'),
     /**
-     * Maps F8 to the command alias of Alt+A.
-     * The event carries the lowercase letter {@code a}.
+     * Identifies F8 when reported by the terminal.
      */
     F8('a'),
     /**
-     * Maps F9 to the command alias of Alt+C.
-     * The event carries the lowercase letter {@code c}.
+     * Identifies F9 when reported by the terminal.
      */
     F9('c'),
     /**
-     * Maps F10 to the command alias of Alt+D.
-     * The event carries the lowercase letter {@code d}.
+     * Identifies F10 when reported by the terminal.
      */
     F10('d'),
+    /**
+     * Identifies F11 when reported by the terminal.
+     */
+    F11('\0'),
+    /**
+     * Identifies F12 when reported by the terminal.
+     */
+    F12('\0'),
+    /**
+     * Identifies F13 when reported by the terminal.
+     */
+    F13('\0'),
+    /**
+     * Identifies F14 when reported by the terminal.
+     */
+    F14('\0'),
+    /**
+     * Identifies F15 when reported by the terminal.
+     */
+    F15('\0'),
+    /**
+     * Identifies F16 when reported by the terminal.
+     */
+    F16('\0'),
+    /**
+     * Identifies F17 when reported by the terminal.
+     */
+    F17('\0'),
+    /**
+     * Identifies F18 when reported by the terminal.
+     */
+    F18('\0'),
+    /**
+     * Identifies F19 when reported by the terminal.
+     */
+    F19('\0'),
+    /**
+     * Identifies F20 when reported by the terminal.
+     */
+    F20('\0'),
     /**
      * Marks a command without a function-key assignment.
      * Calling {@link #mnemonic()} or {@link #input()} on this value throws {@link IllegalStateException}.
@@ -101,25 +131,28 @@ public enum FunctionKey {
     }
 
     /**
-     * Returns the lowercase mnemonic used for routing.
+     * Returns the historical alias for migrating legacy bindings.
      *
-     * @return ASCII letter shared with the Alt gesture
-     * @throws IllegalStateException for NONE
+     * @return former ASCII shortcut letter
+     * @throws IllegalStateException for NONE or an extended key
      */
     public char mnemonic() {
-        if (this == NONE) {
-            throw new IllegalStateException("No assigned key");
+        if (letter == '\0') {
+            throw new IllegalStateException("No historical alias");
         }
         return letter;
     }
 
     /**
-     * Creates the logical mnemonic alias for command dispatch.
+     * Creates an unmodified function event.
      *
-     * @return a MNEMONIC event with the corresponding lowercase ASCII letter
+     * @return a FUNCTION event with this key name
      * @throws IllegalStateException for NONE
      */
     public Screen.Input input() {
-        return new Screen.Input(Screen.Key.MNEMONIC, Character.toString(mnemonic()));
+        if (this == NONE) {
+            throw new IllegalStateException("No assigned key");
+        }
+        return new Screen.Input(Screen.Key.FUNCTION, name());
     }
 }

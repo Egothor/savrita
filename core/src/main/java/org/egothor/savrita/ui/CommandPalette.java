@@ -31,7 +31,7 @@ final class CommandPalette {
         return new Controls.Choice(actions.messages().text("palette.title"),
                 List.of(actions.messages().text("palette.none")), 1, Controls.Mode.LIST) {
             @Override public boolean handle(Screen.Input input) {
-                if (input.key() == Screen.Key.ENTER) {
+                if (input.standard() && input.key() == Screen.Key.ENTER) {
                     choose();
                     return true;
                 }
@@ -88,7 +88,8 @@ final class CommandPalette {
             String[] tokens = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
             for (Command command : candidates) {
                 String hint = actions.shortcuts().hint(command);
-                String label = command.label() + (hint == null ? "" : " " + hint);
+                String caption = command.displayLabel();
+                String label = caption + (hint == null ? "" : " " + hint);
                 String searchable = (label + " " + command.id()).toLowerCase(Locale.ROOT);
                 boolean match = true;
                 for (String token : tokens) {
@@ -100,11 +101,11 @@ final class CommandPalette {
                 if (match) {
                     matches.add(command);
                     String prefix = matches.size() + (available.contains(command) ? " " : " " + actions.messages().text("palette.disabled") + " ");
-                    int end = Math.min(command.label().length(), 128 - prefix.length() - 4);
-                    if (end < command.label().length() && Character.isHighSurrogate(command.label().charAt(end - 1))) {
+                    int end = Math.min(caption.length(), 128 - prefix.length() - 4);
+                    if (end < caption.length() && Character.isHighSurrogate(caption.charAt(end - 1))) {
                         end--;
                     }
-                    rows.add(prefix + command.label().substring(0, end) + (hint == null ? "" : " " + hint));
+                    rows.add(prefix + caption.substring(0, end) + (hint == null ? "" : " " + hint));
                 }
             }
         }

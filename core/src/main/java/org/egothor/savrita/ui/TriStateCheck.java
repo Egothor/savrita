@@ -105,6 +105,9 @@ public final class TriStateCheck implements View, TriStateChanges {
     }
 
     @Override public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         if (!input.space() && input.key() != Key.ENTER) {
             return false;
         }

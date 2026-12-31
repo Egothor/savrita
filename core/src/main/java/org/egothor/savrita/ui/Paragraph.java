@@ -531,6 +531,9 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      */
     @Override
     public boolean handle(Input input) {
+        if (!input.standard()) {
+            return false;
+        }
         int maximum = range().maximum();
         int next = switch (input.key()) {
             case UP -> top - 1;

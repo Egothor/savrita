@@ -117,7 +117,7 @@ class GraphicsTransportTest {
         decoder.graphics(transport);
         reply("\033[?63;1;2;4;6;9;15;17;22;28c\033[6;20;10t\033[4;480;800t");
         reply("\033_Gi=1;OK\033\\");
-        input("\033[11~", new Screen.Input(Screen.Key.FUNCTION, "h"));
+        input("\033[11~", new Screen.Input(Screen.Key.FUNCTION, "F1"));
         assertEquals(0, wire.size());
         assertFalse(transport.refresh());
         assertNull(transport.metrics());
@@ -129,16 +129,16 @@ class GraphicsTransportTest {
         String query = query();
         String oversized = query.replace("OK", "X".repeat(129) + "\021\033q");
         reply(oversized);
-        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "h"));
+        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "F1"));
         reply("\033[6;" + "9".repeat(40) + "t\033[4;0;800t");
         input("\033m", new Screen.Input(Screen.Key.MNEMONIC, "m"));
         reply("\033_Gi=99999999999;OK\033\\\033[6;20;10t\033[6;20;10t");
         input("\033[<0;2;3M", new Screen.Input(Screen.Key.CLICK, 1, 2));
         input("\033[<0;2;3m", new Screen.Input(Screen.Key.RELEASE, 1, 2));
         reply("\033[4;480;800t");
-        input("\033[200~alpha\021beta\033[201~", new Screen.Input(Screen.Key.TEXT, "alpha?beta"));
+        input("\033[200~alpha\021beta\033[201~", new Screen.Input(Screen.Key.PASTE_TEXT, "alpha?beta"));
         assertNull(transport.metrics());
-        input("\007", new Screen.Input(Screen.Key.ESCAPE));
+        input("\007", new Screen.Input(Screen.Key.CONTROL, "g"));
         reply(query + query);
         assertEquals(new Raster.Metrics(10, 20, false), transport.metrics());
         assertTrue(transport.refresh());
@@ -154,7 +154,7 @@ class GraphicsTransportTest {
         GraphicsTransport transport = start(GraphicsPolicy.KITTY, Map.of("TERM", "xterm-kitty"));
         String controls = query() + "\033[6;20;10t\033[4;480;800t";
         input("\033[200~" + controls + "\033[201~",
-                new Screen.Input(Screen.Key.TEXT, controls.replace('\033', '?')));
+                new Screen.Input(Screen.Key.PASTE_TEXT, controls.replace('\033', '?')));
         assertNull(transport.metrics());
         assertFalse(transport.refresh());
         reply(controls);
@@ -199,17 +199,17 @@ class GraphicsTransportTest {
         reply("\033_Gi=42;");
         assertNull(decoder.expire(System.nanoTime() + 6_000_000_000L));
         reply("OK\033\\");
-        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "h"));
+        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "F1"));
     }
 
     @Test
     void preservesTheNextControlSequenceAfterAnAbandonedReply() {
         GraphicsTransport transport = start(GraphicsPolicy.KITTY, Map.of("TERM", "xterm-kitty"));
         reply("\033[6;20;");
-        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "h"));
+        input("\033OP", new Screen.Input(Screen.Key.FUNCTION, "F1"));
         reply("\033[4;480;");
         assertNull(decoder.expire(transport.probeDeadline() + 200_000_000L));
-        input("\033[200~text\033[201~", new Screen.Input(Screen.Key.TEXT, "text"));
+        input("\033[200~text\033[201~", new Screen.Input(Screen.Key.PASTE_TEXT, "text"));
         assertNull(transport.metrics());
         reply("\033[?63;");
         input("\033x", new Screen.Input(Screen.Key.MNEMONIC, "x"));
@@ -306,7 +306,7 @@ class GraphicsTransportTest {
         assertEquals(Screen.Key.FUNCTION, decoder.accept('P').key());
         reply("\033");
         assertEquals(Screen.Key.MNEMONIC, decoder.accept('m').key());
-        assertEquals(Screen.Key.ESCAPE, decoder.accept((char) 7).key());
+        assertEquals(Screen.Key.CONTROL, decoder.accept((char) 7).key());
         reply("\033[<0;2;3");
         assertEquals(Screen.Key.CLICK, decoder.accept('M').key());
     }

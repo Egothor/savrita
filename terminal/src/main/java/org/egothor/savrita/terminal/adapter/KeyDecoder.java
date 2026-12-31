@@ -37,7 +37,9 @@ package org.egothor.savrita.terminal.adapter;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
-import org.egothor.savrita.terminal.FunctionKey;
+import java.util.regex.Matcher;
+import org.egothor.savrita.terminal.Screen.Key;
+import static org.egothor.savrita.terminal.Screen.Input.*;
 import org.egothor.savrita.terminal.Screen.Input;
 import static org.egothor.savrita.terminal.Screen.Key.*;
 
@@ -46,11 +48,18 @@ import static org.egothor.savrita.terminal.Screen.Key.*;
  * Polling preserves fragments until their inter-character deadline.
  */
 final class KeyDecoder {
-    private enum State { KEY, ESC, CSI, SS3, STRING, STRING_ESC, PASTE }
+    private enum State { KEY, ESC, ALT_HIGH, CSI, SS3, LINUX_FUNCTION, STRING, STRING_ESC, PASTE }
     private static final String PASTE_END = "\033[201~";
+    private static final String C1_PASTE_END = "\u009b201~";
     private static final int PASTE_BYTES = 1024;
     private static final Pattern POINTER = Pattern.compile("<(0|32|64|65);([1-9][0-9]{0,4});([1-9][0-9]{0,4})([Mm])");
-    private static final Pattern ALT = Pattern.compile("(?:27;3;([0-9]{2,3})~|([0-9]{2,3});3u)");
+    private static final Pattern DIRECT = Pattern.compile("(?:1;([1-8]))?([A-Z])");
+    private static final Pattern SS3_KEY = Pattern.compile("(?:(?:1;)?([1-8]))?([A-Za-z])");
+    private static final Pattern TILDE = Pattern.compile("([1-9][0-9]?)(?:;([1-8]))?~");
+    private static final Pattern EXTENDED = Pattern.compile(
+            "(?:27;([1-8]);([1-9][0-9]{0,6})~|([1-9][0-9]{0,6})(?:;([1-8]))?u)");
+    private static final int[] FUNCTION_CODES = {11, 12, 13, 14, 15, 17, 18, 19, 20, 21,
+            23, 24, 25, 26, 28, 29, 31, 32, 33, 34};
     private static final long PAYLOAD_TIMEOUT = TimeUnit.SECONDS.toNanos(5);
     private final boolean mouse;
     private final long escapeTimeout;
@@ -65,6 +74,8 @@ final class KeyDecoder {
     private final java.util.concurrent.atomic.AtomicReference<char[]> secret = new java.util.concurrent.atomic.AtomicReference<>();
     private final char[] paste = new char[PASTE_BYTES + PASTE_END.length()];
     private int used;
+    private boolean c1;
+    private String pasteEnd = PASTE_END;
 
     void confidential(boolean enabled) {
         if (confidential != enabled) {
@@ -72,16 +83,16 @@ final class KeyDecoder {
             int prefix = recovering ? used : discard ? delimiterPrefix() : 0;
             clear();
             // Retain only protocol progress, never the unfinished payload.
-            PASTE_END.getChars(0, prefix, paste, 0);
+            pasteEnd.getChars(0, prefix, paste, 0);
             used = prefix;
             confidential = enabled;
         }
     }
 
     private int delimiterPrefix() {
-        for (int length = Math.min(used, PASTE_END.length() - 1); length > 0; length--) {
+        for (int length = Math.min(used, pasteEnd.length() - 1); length > 0; length--) {
             int matched = 0;
-            while (matched < length && paste[used - length + matched] == PASTE_END.charAt(matched)) {
+            while (matched < length && paste[used - length + matched] == pasteEnd.charAt(matched)) {
                 matched++;
             }
             if (matched == length) {
@@ -106,7 +117,7 @@ final class KeyDecoder {
         overflow = false;
     }
 
-    private Input text(char[] units) {
+    private Input text(char[] units, Key kind, int modifiers) {
         if (confidential) {
             char[] previous = secret.getAndSet(units);
             if (previous != null) {
@@ -114,7 +125,7 @@ final class KeyDecoder {
             }
             return new Input(TEXT);
         }
-        return new Input(TEXT, new String(units));
+        return new Input(kind, new String(units), modifiers);
     }
 
     private boolean osc;
@@ -180,7 +191,7 @@ final class KeyDecoder {
             clear();
             state = State.KEY;
             recovering = false;
-            return new Input(ESCAPE);
+            return new Input(CONTROL, "g");
         }
         Input event = decode(c, now);
         if (recovering) {
@@ -211,6 +222,7 @@ final class KeyDecoder {
                 if (c == 27) {
                     yield new Input(ESCAPE);
                 }
+                c1 = false;
                 osc = c == ']';
                 apc = c == '_';
                 state = switch (c) {
@@ -221,31 +233,29 @@ final class KeyDecoder {
                 };
                 buffer.setLength(0);
                 overflow = false;
-                yield switch (c) {
-                    case 3 -> new Input(HOST_COPY);
-                    case 25 -> new Input(HOST_COPY_ALT);
-                    default -> state == State.KEY ? mnemonic(c) : null;
-                };
+                if (state != State.KEY) {
+                    yield null;
+                }
+                if (Character.isHighSurrogate(c)) {
+                    high = c;
+                    state = State.ALT_HIGH;
+                    yield null;
+                }
+                yield c < 32 || c == 127 ? control(c, ALT) : character(c, ALT);
             }
-            case CSI -> csi(c, now);
-            case SS3 -> {
-                if (c < '@' || c > '~') {
-                    overflow = true;
-                    yield null;
-                }
+            case ALT_HIGH -> {
                 state = State.KEY;
-                if (overflow) {
-                    yield null;
+                char first = high;
+                high = 0;
+                yield Character.isLowSurrogate(c) ? character(Character.toCodePoint(first, c), ALT) : null;
+            }
+            case CSI, SS3 -> sequence(c, now);
+            case LINUX_FUNCTION -> {
+                state = State.KEY;
+                if (c == 27 || c == 0x9b || c == 0x8f) {
+                    yield key(c);
                 }
-                yield switch (c) {
-                    case 'P' -> function(FunctionKey.F1);
-                    case 'Q' -> function(FunctionKey.F2);
-                    case 'R' -> function(FunctionKey.F3);
-                    case 'S' -> function(FunctionKey.F4);
-                    case 'H' -> new Input(HOME);
-                    case 'F' -> new Input(END);
-                    default -> null;
-                };
+                yield c >= 'A' && c <= 'E' ? function(c - 'A' + 1, 0) : null;
             }
             case STRING, STRING_ESC -> {
                 // BEL is an alternate OSC terminator only. Other strings require ST.
@@ -274,22 +284,77 @@ final class KeyDecoder {
         };
     }
 
-    private static Input function(FunctionKey key) {
-        return new Input(FUNCTION, Character.toString(key.mnemonic()));
+    private static Input function(int number, int modifiers) {
+        return new Input(FUNCTION, "F" + number, modifiers);
     }
 
-    private static Input mnemonic(int code) {
-        if (code >= 'A' && code <= 'Z') {
-            code += 'a' - 'A';
+    private static Input control(int code, int modifiers) {
+        Key key = switch (code) {
+            case 8, 127 -> BACKSPACE;
+            case 9 -> NEXT;
+            case 10, 13 -> ENTER;
+            case 27 -> ESCAPE;
+            default -> null;
+        };
+        if (key != null) {
+            return new Input(key, "", modifiers);
         }
-        return code >= 'a' && code <= 'z' ? new Input(MNEMONIC, Character.toString(code)) : null;
+        int letter = switch (code) {
+            case 0 -> ' ';
+            case 28 -> '\\';
+            case 29 -> ']';
+            case 30 -> '^';
+            case 31 -> '_';
+            default -> 'a' + code - 1;
+        };
+        return shortcut(letter, modifiers | CTRL);
+    }
+
+    private static Input shortcut(int code, int modifiers) {
+        String value = Character.toString(code);
+        if (modifiers == CTRL) {
+            if (code == 'c') {
+                return new Input(COPY);
+            }
+            if (code == 'v') {
+                return new Input(PASTE);
+            }
+        }
+        if (modifiers == (CTRL | ALT)) {
+            if (code == 'c') {
+                return new Input(HOST_COPY);
+            }
+            if (code == 'y') {
+                return new Input(HOST_COPY_ALT);
+            }
+        }
+        return new Input(CONTROL, value, modifiers);
+    }
+
+    private Input character(int code, int modifiers) {
+        if (!Character.isValidCodePoint(code) || Character.isISOControl(code)
+                || code >= Character.MIN_SURROGATE && code <= Character.MAX_SURROGATE) {
+            return null;
+        }
+        if ((modifiers & (ALT | CTRL)) == 0) {
+            return text(Character.toChars(code), TEXT, modifiers);
+        }
+        int lower = code >= 'A' && code <= 'Z' ? code + 'a' - 'A' : code;
+        boolean letter = lower >= 'a' && lower <= 'z';
+        if ((modifiers & CTRL) != 0 && (letter || " [\\]^_?".indexOf(lower) >= 0)) {
+            return shortcut(lower, modifiers);
+        }
+        if (modifiers == ALT && letter) {
+            return new Input(MNEMONIC, Character.toString(lower), modifiers);
+        }
+        return new Input(CHARACTER, Character.toString(code), modifiers);
     }
 
     private Input key(char c) {
         if (high != 0 && Character.isLowSurrogate(c)) {
             char first = high;
             high = 0;
-            return text(new char[]{first, c});
+            return text(new char[]{first, c}, TEXT, 0);
         }
         if (Character.isHighSurrogate(c)) {
             high = c;
@@ -297,18 +362,12 @@ final class KeyDecoder {
         }
         high = 0;
         return switch (c) {
-            case 3 -> new Input(COPY);
-            case 22 -> new Input(PASTE);
-            case 4, 17 -> new Input(QUIT);
-            case 7 -> new Input(ESCAPE);
-            case 8, 127 -> new Input(BACKSPACE);
-            case 9 -> new Input(NEXT);
-            case 10, 13 -> new Input(ENTER);
             case 27 -> {
                 state = State.ESC;
                 yield null;
             }
             case 0x9b -> {
+                c1 = true;
                 overflow = false;
                 buffer.setLength(0);
                 state = State.CSI;
@@ -316,6 +375,7 @@ final class KeyDecoder {
             }
             case 0x8f -> {
                 overflow = false;
+                buffer.setLength(0);
                 state = State.SS3;
                 yield null;
             }
@@ -327,12 +387,16 @@ final class KeyDecoder {
                 state = State.STRING;
                 yield null;
             }
-            default -> Character.isISOControl(c) || Character.isSurrogate(c)
-                    ? null : text(new char[]{c});
+            default -> c < 32 || c == 127 ? control(c, 0) : character(c, 0);
         };
     }
 
-    private Input csi(char c, long now) {
+    private Input sequence(char c, long now) {
+        boolean ss3 = state == State.SS3;
+        if (!ss3 && c == '[' && buffer.isEmpty() && !overflow) {
+            state = State.LINUX_FUNCTION;
+            return null;
+        }
         if (buffer.length() < 32 && c >= ' ' && c <= '~') {
             buffer.append(c);
         } else {
@@ -345,63 +409,123 @@ final class KeyDecoder {
         if (overflow) {
             return null;
         }
-        if (graphics != null && !recovering && (c == 'c' || c == 't')) {
+        if (!ss3 && graphics != null && !recovering && (c == 'c' || c == 't')) {
             graphics.reply(buffer.toString(), now, false);
             return null;
         }
-        if (buffer.length() == 1) {
-            return switch (c) {
-                case 'A' -> new Input(UP);
-                case 'B' -> new Input(DOWN);
-                case 'C' -> new Input(RIGHT);
-                case 'D' -> new Input(LEFT);
-                case 'Z' -> new Input(PREVIOUS);
-                case 'H' -> new Input(HOME);
-                case 'F' -> new Input(END);
-                default -> null;
-            };
-        }
-        if (mouse && (c == 'M' || c == 'm')) {
+        if (!ss3 && mouse && (c == 'M' || c == 'm')) {
             return pointer();
         }
-        java.util.regex.Matcher alt = ALT.matcher(buffer);
-        if (alt.matches()) {
-            return mnemonic(Integer.parseInt(alt.group(1) == null ? alt.group(2) : alt.group(1)));
+        if (!ss3 && "200~".contentEquals(buffer)) {
+            state = State.PASTE;
+            pasteEnd = c1 ? C1_PASTE_END : PASTE_END;
+            buffer.setLength(0);
+            clear();
+            discard = false;
+            return null;
         }
-        return switch (buffer.toString()) {
-            case "99;7u", "27;7;99~" -> new Input(HOST_COPY);
-            case "121;7u", "27;7;121~" -> new Input(HOST_COPY_ALT);
-            case "1;1P", "11~" -> function(FunctionKey.F1);
-            case "1;1Q" -> function(FunctionKey.F2);
-            case "1;1R" -> function(FunctionKey.F3);
-            case "1;1S" -> function(FunctionKey.F4);
-            case "12~" -> function(FunctionKey.F2);
-            case "13~" -> function(FunctionKey.F3);
-            case "14~" -> function(FunctionKey.F4);
-            case "15~" -> function(FunctionKey.F5);
-            case "17~" -> function(FunctionKey.F6);
-            case "18~" -> function(FunctionKey.F7);
-            case "19~" -> function(FunctionKey.F8);
-            case "20~" -> function(FunctionKey.F9);
-            case "21~" -> function(FunctionKey.F10);
-            case "1~", "7~" -> new Input(HOME);
-            case "4~", "8~" -> new Input(END);
-            case "3~" -> new Input(DELETE);
-            case "5~" -> new Input(PAGE_UP);
-            case "6~" -> new Input(PAGE_DOWN);
-            case "200~" -> {
-                state = State.PASTE;
-                buffer.setLength(0);
-                clear();
-                discard = false;
-                yield null;
-            }
+        Matcher direct = (ss3 ? SS3_KEY : DIRECT).matcher(buffer);
+        if (direct.matches()) {
+            return direct(c, modifiers(direct.group(1)), ss3);
+        }
+        if (ss3) {
+            return null;
+        }
+        Matcher tilde = TILDE.matcher(buffer);
+        if (tilde.matches()) {
+            return tilde(Integer.parseInt(tilde.group(1)), modifiers(tilde.group(2)));
+        }
+        Matcher extended = EXTENDED.matcher(buffer);
+        if (extended.matches()) {
+            return extended(extended);
+        }
+        return null;
+    }
+
+    private static int modifiers(String parameter) {
+        return parameter == null ? 0 : Integer.parseInt(parameter) - 1;
+    }
+
+    private static Input direct(char c, int modifiers, boolean ss3) {
+        Key key = switch (c) {
+            case 'A' -> UP;
+            case 'B' -> DOWN;
+            case 'C' -> RIGHT;
+            case 'D' -> LEFT;
+            case 'H' -> HOME;
+            case 'F' -> END;
             default -> null;
         };
+        if (key != null) {
+            return new Input(key, "", modifiers);
+        }
+        if (c >= 'P' && c <= 'S') {
+            return function(c - 'P' + 1, modifiers);
+        }
+        if (c == 'E') {
+            return new Input(KEYPAD, "Begin", modifiers);
+        }
+        if (c == 'Z' && !ss3) {
+            return new Input(PREVIOUS, "", modifiers | SHIFT);
+        }
+        return ss3 ? keypad(c, modifiers) : null;
+    }
+
+    private static Input keypad(char c, int modifiers) {
+        String symbol = switch (c) {
+            case 'M' -> "Enter";
+            case 'X' -> "=";
+            case 'j' -> "*";
+            case 'k' -> "+";
+            case 'l' -> ",";
+            case 'm' -> "-";
+            case 'n' -> ".";
+            case 'o' -> "/";
+            default -> c >= 'p' && c <= 'y' ? Character.toString('0' + c - 'p') : null;
+        };
+        return symbol == null ? null : new Input(KEYPAD, symbol, modifiers);
+    }
+
+    private static Input tilde(int code, int modifiers) {
+        Key key = switch (code) {
+            case 1, 7 -> HOME;
+            case 2 -> INSERT;
+            case 3 -> DELETE;
+            case 4, 8 -> END;
+            case 5 -> PAGE_UP;
+            case 6 -> PAGE_DOWN;
+            default -> null;
+        };
+        if (key != null) {
+            return new Input(key, "", modifiers);
+        }
+        for (int i = 0; i < FUNCTION_CODES.length; i++) {
+            if (FUNCTION_CODES[i] == code) {
+                return function(i + 1, modifiers);
+            }
+        }
+        return null;
+    }
+
+    private Input extended(Matcher report) {
+        boolean xterm = report.group(1) != null;
+        int code = Integer.parseInt(report.group(xterm ? 2 : 3));
+        int modifiers = modifiers(report.group(xterm ? 1 : 4));
+        if (code == 9 && (modifiers & SHIFT) != 0) {
+            return new Input(PREVIOUS, "", modifiers);
+        }
+        if (code == 8 || code == 9 || code == 10 || code == 13 || code == 27 || code == 127) {
+            return control(code, modifiers);
+        }
+        // Kitty reserves the BMP private-use range for protocol-specific keys.
+        if (code >= 0xe000 && code <= 0xf8ff) {
+            return null;
+        }
+        return character(code, modifiers);
     }
 
     private Input pointer() {
-        java.util.regex.Matcher report = POINTER.matcher(buffer);
+        Matcher report = POINTER.matcher(buffer);
         if (!report.matches()) {
             return null;
         }
@@ -417,7 +541,7 @@ final class KeyDecoder {
             pressed = false;
             return new Input(RELEASE, x, y);
         }
-        org.egothor.savrita.terminal.Screen.Key key = switch (report.group(1)) {
+        Key key = switch (report.group(1)) {
             case "0" -> CLICK;
             case "32" -> DRAG;
             case "64" -> WHEEL_UP;
@@ -436,30 +560,30 @@ final class KeyDecoder {
     private Input paste(char c) {
         if (recovering) {
             // Keep only the delimiter prefix, never delayed confidential text.
-            if (c == PASTE_END.charAt(used)) {
-                if (++used == PASTE_END.length()) {
+            if (c == pasteEnd.charAt(used)) {
+                if (++used == pasteEnd.length()) {
                     used = 0;
                     state = State.KEY;
                 }
             } else {
-                used = c == PASTE_END.charAt(0) ? 1 : 0;
+                used = c == pasteEnd.charAt(0) ? 1 : 0;
             }
             return null;
         }
-        if (used == paste.length) {
+        if (used == PASTE_BYTES + pasteEnd.length()) {
             overflow = true;
-            int keep = PASTE_END.length() - 1;
+            int keep = pasteEnd.length() - 1;
             System.arraycopy(paste, used - keep, paste, 0, keep);
             Arrays.fill(paste, keep, used, '\0');
             used = keep;
         }
         paste[used++] = c;
-        if (c != '~' || used < PASTE_END.length()) {
+        if (c != '~' || used < pasteEnd.length()) {
             return null;
         }
-        int size = used - PASTE_END.length();
-        for (int i = 0; i < PASTE_END.length(); i++) {
-            if (paste[size + i] != PASTE_END.charAt(i)) {
+        int size = used - pasteEnd.length();
+        for (int i = 0; i < pasteEnd.length(); i++) {
+            if (paste[size + i] != pasteEnd.charAt(i)) {
                 return null;
             }
         }
@@ -473,7 +597,7 @@ final class KeyDecoder {
                     paste[i] = '?';
                 }
             }
-            return text(Arrays.copyOf(paste, size));
+            return text(Arrays.copyOf(paste, size), PASTE_TEXT, 0);
         } finally {
             Arrays.fill(paste, 0, used, '\0');
             used = 0;

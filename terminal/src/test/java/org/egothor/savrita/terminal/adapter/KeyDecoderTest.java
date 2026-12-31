@@ -60,6 +60,14 @@ class KeyDecoderTest {
     }
 
     @Test
+    void distinguishesModifiedNavigationFromPlainNavigation() {
+        assertEquals(new Input(UP, "", Input.CTRL), feed("\033[1;5A"));
+        assertEquals(new Input(INSERT), feed("\033[2~"));
+        assertEquals(new Input(FUNCTION, "F12"), feed("\033[24~"));
+        assertEquals(new Input(CONTROL, "q", Input.ALT | Input.CTRL), feed("\033\021"));
+    }
+
+    @Test
     void bracketedHostPasteReplacesTheFocusedDocumentSelectionInOneUndoStep() {
         DocumentEditor editor = new DocumentEditor(new DocumentEditor.Limits(64, 32, 2, 8, 4, 64));
         try (Root root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
@@ -69,7 +77,7 @@ class KeyDecoderTest {
             assertNull(feed("\033[200~h"));
             assertEquals("aXYZb", editor.text());
             Input event = feed("é界e\u0301\033[201~");
-            assertEquals(new Input(TEXT, "hé界e\u0301"), event);
+            assertEquals(new Input(PASTE_TEXT, "hé界e\u0301"), event);
             root.handle(event);
             assertEquals("ahé界e\u0301b", editor.text());
             assertEquals(1, editor.state().undo());
@@ -142,7 +150,7 @@ class KeyDecoderTest {
         assertNull(feed("\033[200~partial\033[20"));
         decoder.confidential(false);
         assertEquals(new Input(PASTE_LIMIT), feed("1~"));
-        assertEquals(new Input(QUIT), feed("\021"));
+        assertEquals(new Input(CONTROL, "q"), feed("\021"));
         decoder.confidential(true);
         assertEquals(new Input(TEXT), feed("a"));
         decoder.clear();
@@ -161,7 +169,7 @@ class KeyDecoderTest {
         assertEquals(new Input(ESCAPE), decoder.expire(2 * delay + 1));
         assertNull(feed("\033"));
         assertEquals(new Input(ESCAPE), feed("\033"));
-        assertEquals(new Input(FUNCTION, "h"), feed("OP"));
+        assertEquals(new Input(FUNCTION, "F1"), feed("OP"));
         assertEquals(new Input(TEXT, "z"), feed("z"));
     }
 
@@ -183,7 +191,7 @@ class KeyDecoderTest {
             assertNull(feed(prefix));
             assertNull(decoder.expire(System.nanoTime() + 6_000_000_000L));
             assertNull(decoder.takeSecret());
-            assertEquals(new Input(ESCAPE), feed("\007"));
+            assertEquals(new Input(CONTROL, "g"), feed("\007"));
             assertEquals(Long.MAX_VALUE, decoder.remaining(System.nanoTime()));
         }
         assertNull(feed("\033[\007A"));
@@ -213,8 +221,8 @@ class KeyDecoderTest {
         assertEquals(new Input(DOWN), feed("\033[B"));
         assertEquals(new Input(RIGHT), feed("\033[C"));
         assertEquals(new Input(LEFT), feed("\033[D"));
-        assertEquals(new Input(ESCAPE), feed("\007"));
-        assertEquals(new Input(TEXT, "?"), feed("\033[200~\007\033[201~"));
+        assertEquals(new Input(CONTROL, "g"), feed("\007"));
+        assertEquals(new Input(PASTE_TEXT, "?"), feed("\033[200~\007\033[201~"));
         assertEquals(new Input(NEXT), feed("\t"));
         assertEquals(new Input(ENTER), feed("\r"));
         assertEquals(new Input(BACKSPACE), feed("\177"));
@@ -222,8 +230,8 @@ class KeyDecoderTest {
         assertEquals(new Input(TEXT, "🙂"), feed("🙂"));
         assertEquals(new Input(COPY), feed("\003"));
         assertEquals(new Input(PASTE), feed("\026"));
-        assertEquals(new Input(QUIT), feed("\021"));
-        assertEquals(new Input(QUIT), feed("\004"));
+        assertEquals(new Input(CONTROL, "q"), feed("\021"));
+        assertEquals(new Input(CONTROL, "d"), feed("\004"));
     }
 
     @Test
@@ -234,7 +242,7 @@ class KeyDecoderTest {
         assertEquals(new Input(PAGE_UP), feed("\033[5~"));
         assertEquals(new Input(PAGE_DOWN), feed("\033[6~"));
         assertEquals(new Input(MNEMONIC, "s"), feed("\033s"));
-        assertEquals(new Input(TEXT, "?s"), feed("\033[200~\033s\033[201~"));
+        assertEquals(new Input(PASTE_TEXT, "?s"), feed("\033[200~\033s\033[201~"));
     }
 
     @Test
@@ -245,39 +253,39 @@ class KeyDecoderTest {
         for (String sequence : new String[]{"\033\031", "\033[121;7u", "\033[27;7;121~"}) {
             assertEquals(new Input(HOST_COPY_ALT), feed(sequence));
         }
-        assertNull(feed("\033[99;6u"));
-        assertNull(feed("\033[27;6;99~"));
+        assertEquals(new Input(CONTROL, "c", Input.SHIFT | Input.CTRL), feed("\033[99;6u"));
+        assertEquals(new Input(CONTROL, "c", Input.SHIFT | Input.CTRL), feed("\033[27;6;99~"));
         assertEquals(new Input(MNEMONIC, "c"), feed("\033c"));
-        assertEquals(new Input(FUNCTION, "c"), feed("\033[20~"));
+        assertEquals(new Input(FUNCTION, "F9"), feed("\033[20~"));
         assertEquals(new Input(MNEMONIC, "y"), feed("\033y"));
         assertEquals(new Input(COPY), feed("\003"));
         assertEquals(new Input(PASTE), feed("\026"));
-        assertEquals(new Input(QUIT), feed("\021"));
-        assertEquals(new Input(TEXT, "???[99;7u?[27;7;121~"), feed("\033[200~\033\003\033[99;7u\033[27;7;121~\033[201~"));
+        assertEquals(new Input(CONTROL, "q"), feed("\021"));
+        assertEquals(new Input(PASTE_TEXT, "???[99;7u?[27;7;121~"), feed("\033[200~\033\003\033[99;7u\033[27;7;121~\033[201~"));
         assertNull(feed("\033]52;c;\033\003\007"));
     }
 
     @Test
     void acceptsAltEncodingsAndFunctionKeyFallbacksWithoutConsumingText() {
         for (String sequence : new String[]{"\033OP", "\033[11~", "\033[1;1P"}) {
-            assertEquals(new Input(FUNCTION, "h"), feed(sequence));
+            assertEquals(new Input(FUNCTION, "F1"), feed(sequence));
         }
         assertEquals(new Input(MNEMONIC, "h"), feed("\033h"));
         for (String sequence : new String[]{"\033s", "\033S", "\033[115;3u", "\033[27;3;115~"}) {
             assertEquals(new Input(MNEMONIC, "s"), feed(sequence));
         }
-        assertEquals(new Input(FUNCTION, "s"), feed("\033OQ"));
-        assertEquals(new Input(FUNCTION, "s"), feed("\033[12~"));
-        assertEquals(new Input(FUNCTION, "i"), feed("\033OR"));
-        assertEquals(new Input(FUNCTION, "w"), feed("\033OS"));
-        assertEquals(new Input(FUNCTION, "a"), feed("\033[19~"));
-        assertEquals(new Input(FUNCTION, "w"), feed("\033[14~"));
-        assertEquals(new Input(FUNCTION, "c"), feed("\033[20~"));
-        assertEquals(new Input(FUNCTION, "d"), feed("\033[21~"));
-        assertNull(feed("\033[115;5u"));
-        assertNull(feed("\033[27;3;999~"));
+        assertEquals(new Input(FUNCTION, "F2"), feed("\033OQ"));
+        assertEquals(new Input(FUNCTION, "F2"), feed("\033[12~"));
+        assertEquals(new Input(FUNCTION, "F3"), feed("\033OR"));
+        assertEquals(new Input(FUNCTION, "F4"), feed("\033OS"));
+        assertEquals(new Input(FUNCTION, "F8"), feed("\033[19~"));
+        assertEquals(new Input(FUNCTION, "F4"), feed("\033[14~"));
+        assertEquals(new Input(FUNCTION, "F9"), feed("\033[20~"));
+        assertEquals(new Input(FUNCTION, "F10"), feed("\033[21~"));
+        assertEquals(new Input(CONTROL, "s"), feed("\033[115;5u"));
+        assertEquals(new Input(CHARACTER, "ϧ", Input.ALT), feed("\033[27;3;999~"));
         assertEquals(new Input(TEXT, "s"), feed("s"));
-        assertEquals(new Input(TEXT, "?[115;3u"), feed("\033[200~\033[115;3u\033[201~"));
+        assertEquals(new Input(PASTE_TEXT, "?[115;3u"), feed("\033[200~\033[115;3u\033[201~"));
     }
 
     @Test
@@ -295,18 +303,18 @@ class KeyDecoderTest {
                 "0;;1M", "0;1;1;1M", "0;1;1\021M"}) {
             assertNull(feed("\033[<" + invalid), invalid);
         }
-        assertEquals(new Input(TEXT, "?[<0;1;1M"), feed("\033[200~\033[<0;1;1M\033[201~"));
+        assertEquals(new Input(PASTE_TEXT, "?[<0;1;1M"), feed("\033[200~\033[<0;1;1M\033[201~"));
         assertEquals(new Input(NEXT), feed("\t"));
     }
 
     @Test
     void pasteNeverDispatchesCommands() {
         assertNull(feed("\033[200~a\t\003\026\021\r\033[Z"));
-        assertEquals(new Input(TEXT, "a??????[Z"), feed("\033[201~"));
+        assertEquals(new Input(PASTE_TEXT, "a??????[Z"), feed("\033[201~"));
         assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "x".repeat(1025) + "\033[201~"));
-        assertEquals(new Input(TEXT, "x".repeat(1024)), feed("\033[200~" + "x".repeat(1024) + "\033[201~"));
+        assertEquals(new Input(PASTE_TEXT, "x".repeat(1024)), feed("\033[200~" + "x".repeat(1024) + "\033[201~"));
         assertEquals(new Input(PASTE_LIMIT), feed("\033[200~" + "界".repeat(342) + "\033[201~"));
-        assertEquals(new Input(QUIT), feed("\021"));
+        assertEquals(new Input(CONTROL, "q"), feed("\021"));
     }
 
     @Test
@@ -315,16 +323,16 @@ class KeyDecoderTest {
         assertNull(feed("\033_bar\007\003\033\\"));
         assertNull(feed("\u0090foo\007\r\u009c"));
         assertNull(feed("\033]title\007"));
-        assertEquals(new Input(QUIT), feed("\021"));
+        assertEquals(new Input(CONTROL, "q"), feed("\021"));
     }
 
     @Test
     void unsupportedEscapesCannotActivateControls() {
         assertNull(feed("\033]52;abc\021\007"));
         assertNull(feed("\033Pfoo\003\033\\"));
-        assertNull(feed("\033[1;5A"));
+        assertNull(feed("\033[1;9A"));
         assertNull(feed("\033[123456789012345678901234567890123456789Z"));
-        assertNull(feed("\033\021"));
+        assertNull(feed("\033[1;0A"));
         assertEquals(new Input(TEXT, "x"), feed("x"));
     }
 }

@@ -43,15 +43,14 @@ import org.egothor.savrita.terminal.FunctionKey;
 
 /**
  * Shared function-key bindings for a root, its menus and its status bar.
- * On non-modal floating windows explicit bindings take precedence over the
- * default window cycle and context gestures. An open popup retains input.
+ * Window-local shortcuts take precedence. An open popup retains input.
  * The bar lists commands in function-key order. Menus show only their own commands.
  */
 public final class Shortcuts {
     private final EnumMap<FunctionKey, Command> bindings = new EnumMap<>(FunctionKey.class);
 
     /**
-     * Copies a set of application bindings. F5 through F7 belong to window management.
+     * Copies a set of application bindings.
      *
      * @param commands function keys mapped to shared commands
      * @throws IllegalArgumentException for an empty set, reserved keys or duplicate command IDs
@@ -67,7 +66,7 @@ public final class Shortcuts {
         }
         HashSet<String> ids = new HashSet<>();
         commands.forEach((key, command) -> {
-            if (key == FunctionKey.NONE || "mrx".indexOf(key.mnemonic()) >= 0 || !ids.add(command.id())) {
+            if (key == FunctionKey.NONE || !ids.add(command.id())) {
                 throw new IllegalArgumentException("Reserved key or duplicate command ID: " + key + " / " + command.id());
             }
             bindings.put(key, command);
@@ -75,10 +74,10 @@ public final class Shortcuts {
     }
 
     /**
-     * Registers the bindings on the owner thread. Existing mnemonic conflicts are rejected.
+     * Registers the bindings on the owner thread. Existing function-key conflicts are rejected.
      *
      * @param root application root
-     * @throws IllegalArgumentException if a mnemonic is already bound
+     * @throws IllegalArgumentException if a function key is already bound
      * @throws IllegalStateException for a closed root or a different thread
      */
     public void bind(Root root) {

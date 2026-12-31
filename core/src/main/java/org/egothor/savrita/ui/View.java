@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.ui;
 
+import java.util.Objects;
 import java.util.Set;
 import org.egothor.savrita.layout.Layout;
 import org.egothor.savrita.layout.Rect;
@@ -605,22 +606,45 @@ public interface View extends AutoCloseable {
             }
         }
 
-        // Preserve the entry's disabled styling and emphasize only the active key.
-        void shortcut(String hint, String label, boolean enabled) {
+        /**
+         * Draws a shortcut and caption on the first row, starting with a marker cell.
+         * The key and caption use the theme's shortcut styles. The hint is purely visual.
+         * Text is clipped to the allocation. Disabled entries retain the surrounding
+         * disabled style and use a minus marker without color.
+         *
+         * @param hint key designation
+         * @param label visible action caption
+         * @param enabled whether to emphasize the key
+         * @throws IllegalStateException outside painting
+         * @throws IllegalArgumentException for oversized display text
+         * @throws NullPointerException for a null hint or caption
+         */
+        public void shortcut(String hint, String label, boolean enabled) {
+            Objects.requireNonNull(hint);
+            Objects.requireNonNull(label);
             text(0, !enabled && !color() ? "-" : " ");
             int cells = Editor.cells(hint, ascii());
-            if (enabled) {
-                Theme.Style key = theme.resolve(new Theme.Node("surface", "", "shortcutKey", Set.of()), style);
-                frame.text(box, 1, hint, new Ink(key.foreground(), key.fill(), key.attributes() | 1));
-            } else {
-                text(0, 1, hint);
-            }
+            shortcutKey(1, hint, enabled);
             if (legacy()) {
                 text(0, cells + 1, " " + label);
             } else {
                 strip(0, cells + 1, Math.max(0, box.width() - cells - 1), "shortcutCaption", enabled ? "" : "disabled")
                         .text(0, " " + label);
             }
+        }
+
+        void shortcutKey(int column, String hint, boolean enabled) {
+            if (!enabled) {
+                text(0, column, hint);
+                return;
+            }
+            Theme.Style key = theme.resolve(new Theme.Node("surface", "", "shortcutKey", Set.of()), style);
+            int attributes = key.attributes() | 1;
+            if (!color() && (ink.attributes() & 1) != 0) {
+                // A bold button face needs an additional distinction on monochrome displays.
+                attributes = ink.attributes() ^ 2;
+            }
+            frame.text(box.top(1), column, hint, new Ink(key.foreground(), key.fill(), attributes));
         }
 
         boolean shadowed() {

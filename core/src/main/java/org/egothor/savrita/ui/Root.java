@@ -36,7 +36,6 @@ package org.egothor.savrita.ui;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -98,9 +97,8 @@ public final class Root implements Session.View {
     private final int minimumWidth;
     private final int minimumHeight;
     private final Scope base;
-    private final Map<Screen.Key, Command> bindings = new EnumMap<>(Screen.Key.class);
+    private final Map<Screen.Input, Command> bindings = new HashMap<>();
     private final Map<Character, Command> mnemonics = new HashMap<>();
-    private final Set<Character> explicitShortcuts = new HashSet<>();
     private final List<Scope> layers = new ArrayList<>();
     private Scope selected;
     private Scope layingOut;
@@ -189,7 +187,7 @@ public final class Root implements Session.View {
         this.minimumWidth = minimumWidth;
         this.minimumHeight = minimumHeight;
         this.theme = Objects.requireNonNull(theme);
-        base = new Scope(content, Objects.requireNonNull(fallbackId));
+        base = new Scope(content, Objects.requireNonNull(fallbackId), false);
         layers.add(base);
         selected = base;
         timer.setRemoveOnCancelPolicy(true);
@@ -861,15 +859,46 @@ public final class Root implements Session.View {
      */
     public void bind(Screen.Key key, Command command) {
         live();
+        bind(new Screen.Input(key), command);
+    }
+
+    /**
+     * Registers an exact application gesture after focused and window-local handlers.
+     * Use {@link #mnemonic(char, Command)} for Alt letters. A modal or popup
+     * suppresses application bindings.
+     *
+     * @param input function, control, modified character, keypad or navigation event
+     * @param command shared action
+     * @throws IllegalArgumentException for reserved input or a duplicate gesture
+     * @throws NullPointerException for a null argument
+     * @throws IllegalStateException for a closed root or wrong thread
+     */
+    public void bind(Screen.Input input, Command command) {
+        live();
         Objects.requireNonNull(command);
-        if (key == Screen.Key.FUNCTION || key == Screen.Key.MNEMONIC || key == Screen.Key.CLICK || key == Screen.Key.DRAG
-                || key == Screen.Key.RELEASE || key == Screen.Key.WHEEL_UP
-                || key == Screen.Key.WHEEL_DOWN || key == Screen.Key.TEXT || key == Screen.Key.PASTE_LIMIT || key == Screen.Key.RESIZE
-                || key == Screen.Key.QUIT || key == Screen.Key.COPY || key == Screen.Key.PASTE
-                || key == Screen.Key.HOST_COPY || key == Screen.Key.HOST_COPY_ALT
-                || bindings.putIfAbsent(key, command) != null) {
-            throw new IllegalArgumentException("Reserved or duplicate binding");
+        boolean reserved = switch (input.key()) {
+            case MNEMONIC, CLICK, DRAG, RELEASE, WHEEL_UP, WHEEL_DOWN, TEXT, PASTE_TEXT,
+                    PASTE_LIMIT, RESIZE, QUIT, COPY, PASTE, HOST_COPY, HOST_COPY_ALT -> true;
+            default -> false;
+        };
+        checkStatusBinding(input, command);
+        if (reserved || bindings.putIfAbsent(input, command) != null) {
+            throw new IllegalArgumentException("Reserved or duplicate binding: " + input);
         }
+    }
+
+    private void checkStatusBinding(Screen.Input input, Command command) {
+        if (input.key() == Screen.Key.FUNCTION && input.standard()) {
+            for (View view : base.views.keySet()) {
+                if (view instanceof StatusBar bar) {
+                    bar.checkBinding(input, command);
+                }
+            }
+        }
+    }
+
+    void checkStatusLayout(StatusBar.Layout layout) {
+        bindings.forEach((input, command) -> StatusBar.checkBinding(layout, input, command));
     }
 
     /**
@@ -891,7 +920,7 @@ public final class Root implements Session.View {
     }
 
     private boolean linked(char letter) {
-        return layers.stream().anyMatch(layer -> layer.hasLink(letter));
+        return layers.stream().anyMatch(layer -> !layer.modal && layer.hasLink(letter));
     }
 
     void checkBindings(Controls.Menu menu, StatusBar status) {
@@ -913,7 +942,7 @@ public final class Root implements Session.View {
         Map<FunctionKey, Command> oldKeys = previous.assignments();
         Map<FunctionKey, Command> newKeys = replacement.assignments();
         for (FunctionKey key : newKeys.keySet()) {
-            if (linked(key.mnemonic()) || mnemonics.containsKey(key.mnemonic()) && !oldKeys.containsKey(key)) {
+            if (bindings.containsKey(key.input()) && !oldKeys.containsKey(key)) {
                 throw new IllegalArgumentException("Already bound: " + key);
             }
         }
@@ -924,14 +953,8 @@ public final class Root implements Session.View {
                 throw new IllegalArgumentException("Already bound: Alt+" + letter);
             }
         }
-        for (FunctionKey key : oldKeys.keySet()) {
-            mnemonics.remove(key.mnemonic());
-            explicitShortcuts.remove(key.mnemonic());
-        }
-        newKeys.forEach((key, command) -> {
-            mnemonics.put(key.mnemonic(), command);
-            explicitShortcuts.add(key.mnemonic());
-        });
+        oldKeys.keySet().forEach(key -> bindings.remove(key.input()));
+        newKeys.forEach((key, command) -> bindings.put(key.input(), command));
         if (menu != null) {
             menu.rebind(headings, previous, replacement);
         }
@@ -939,17 +962,15 @@ public final class Root implements Session.View {
         dirty = true;
     }
 
-    void bindShortcuts(Map<FunctionKey, Command> bindings) {
+    void bindShortcuts(Map<FunctionKey, Command> shortcuts) {
         live();
-        for (FunctionKey key : bindings.keySet()) {
-            if (mnemonics.containsKey(key.mnemonic())) {
-                throw new IllegalArgumentException("Duplicate mnemonic");
+        for (FunctionKey key : shortcuts.keySet()) {
+            checkStatusBinding(key.input(), shortcuts.get(key));
+            if (bindings.containsKey(key.input())) {
+                throw new IllegalArgumentException("Already bound: " + key);
             }
         }
-        bindings.forEach((key, command) -> {
-            mnemonic(key.mnemonic(), command);
-            explicitShortcuts.add(key.mnemonic());
-        });
+        shortcuts.forEach((key, command) -> bindings.put(key.input(), command));
     }
 
     /**
@@ -2071,13 +2092,6 @@ public final class Root implements Session.View {
          */
         void commands(ActionSet commands) {
             check();
-            for (View view : layer.views.keySet()) {
-                Controls.Menu.Caption caption = Controls.mnemonicOf(view);
-                if (caption != null && commands.shortcuts().assignments().keySet().stream()
-                        .anyMatch(key -> key.mnemonic() == caption.key())) {
-                    throw new IllegalArgumentException("Unavailable label mnemonic: " + caption.key());
-                }
-            }
             layer.commands = commands;
         }
 
@@ -2734,12 +2748,11 @@ public final class Root implements Session.View {
         if (layers.size() == 16 || scope().modal && !modal) {
             throw new IllegalStateException("Window limit or modal barrier");
         }
-        Scope next = new Scope(content, fallback);
+        Scope next = new Scope(content, fallback, modal);
         cancelCapture();
         dragOrigin = null;
         next.bounds = bounds;
         titlePress = null;
-        next.modal = modal;
         if (modal) {
             modalSequence++;
             next.id = new ScopeId(identity, next.id.serial(), true);
@@ -3539,7 +3552,9 @@ public final class Root implements Session.View {
     }
 
     /**
-     * Routes keyboard and pointer events through the active scope. An eligible main heading
+     * Routes keyboard and pointer events through the active scope. A popup owns input
+     * until dismissed. Otherwise focused and enclosing handlers precede window-local
+     * actions and application bindings. An eligible main heading
      * shortcut activates the base and opens its menu unless a popup or modal owns input.
      * Alt-W cycles windows,
      * Alt-M and Alt-R start arrow-key movement and resizing until Enter or Escape,
@@ -3552,48 +3567,50 @@ public final class Root implements Session.View {
      */
     @Override
     public void handle(Screen.Input input) {
+        dispatch(input);
+    }
+
+    // Only the session can terminate the input loop after an unclaimed quit chord.
+    boolean dispatch(Screen.Input input) {
         Cause prior = delivery.begin(input.x() >= 0 ? Cause.POINTER : Cause.KEYBOARD);
         try {
-            process(input);
+            return process(input);
         } finally {
             finish(prior);
         }
     }
 
-    private void process(Screen.Input input) {
+    private boolean process(Screen.Input input) {
         live();
         Scope active = scope();
-        boolean function = input.key() == Screen.Key.FUNCTION;
-        if (function) {
-            input = new Screen.Input(Screen.Key.MNEMONIC, input.text());
+        if (input.key() == Screen.Key.CONTROL && input.standard() && input.text().equals("g")
+                && (active.popupView() != null || operation != 0 || captured != null || dragOrigin != null)) {
+            return process(new Screen.Input(Screen.Key.ESCAPE));
         }
-        if (input.key() == Screen.Key.ESCAPE && (captured != null || dragOrigin != null)) {
+        if (input.standard() && input.key() == Screen.Key.ESCAPE && (captured != null || dragOrigin != null)) {
             cancelCapture();
             dragOrigin = null;
             titlePress = null;
             dirty = true;
-            return;
+            return false;
         }
-        if (input.key() == Screen.Key.HOST_COPY || input.key() == Screen.Key.HOST_COPY_ALT) {
-            if (hostClipboard != null && hostClipboard.matches(input.key()) && (!prepared || fits(viewport))) {
-                invoke(hostClipboard.command(), Observation.Surface.SHORTCUT);
-            }
-            return;
+        if (input.key() == Screen.Key.PASTE_TEXT && (active.popupView() instanceof Controls.Menu || operation != 0)) {
+            return false;
         }
         if (input.key() != Screen.Key.CLICK && input.key() != Screen.Key.RELEASE) {
             titlePress = null;
         }
         if (prepared && !fits(viewport)) {
-            return;
+            return false;
         }
         if (active.focus != null && active.focus.node.view instanceof Virtual collection
                 && active.popupView() == null && operation == 0
-                && (input.key() == Screen.Key.UP || input.key() == Screen.Key.DOWN)
+                && input.standard() && (input.key() == Screen.Key.UP || input.key() == Screen.Key.DOWN)
                 && active.focus.focusable() && active.mask != null && active.mask.intersects(active.focus.content)
                 && collection.handle(input)) {
             cancelCapture();
             dragOrigin = null;
-            return;
+            return false;
         }
         dirty = true;
         if (input.key() != Screen.Key.NEXT && input.key() != Screen.Key.PREVIOUS) {
@@ -3615,11 +3632,11 @@ public final class Root implements Session.View {
                     && captured.enabled() && captured == active.focus) {
                 captured.node.view.drag(input.y() - captured.content.y(), input.x() - captured.content.x());
             }
-            return;
+            return false;
         }
         if (input.key() == Screen.Key.RELEASE) {
             release(active, input.x(), input.y());
-            return;
+            return false;
         }
         cancelCapture();
         dragOrigin = null;
@@ -3627,15 +3644,18 @@ public final class Root implements Session.View {
             operation = 0;
             routePointer(input);
         } else if (active.popup != null) {
-            if (input.key() == Screen.Key.MNEMONIC && input.text().equals("c")) {
+            if (input.key() == Screen.Key.MNEMONIC && input.text().equals("c")
+                    && active.contexts.containsValue(active.popup)) {
                 active.cancelPopup();
             } else {
                 active.popup.node.view.handle(input);
             }
-        } else {
-            if (!manage(input)) {
-                keyboard(active, input, function);
+        } else if (operation != 0) {
+            if (input.standard()) {
+                manage(input);
             }
+        } else if (keyboard(active, input)) {
+            return true;
         }
         Scope origin = active.headingOrigin;
         active.restoreMenu();
@@ -3645,6 +3665,7 @@ public final class Root implements Session.View {
                 activate(origin);
             }
         }
+        return false;
     }
 
     Delivery delivery() {
@@ -3711,42 +3732,38 @@ public final class Root implements Session.View {
         }
     }
 
-    private void keyboard(Scope active, Screen.Input input, boolean function) {
-        if (input.key() == Screen.Key.COPY || input.key() == Screen.Key.PASTE) {
-            if (!active.modal && active.popupView() == null) {
-                invoke(input.key() == Screen.Key.COPY ? clipboard().copy() : clipboard().paste(),
-                        Observation.Surface.SHORTCUT);
-            }
-            return;
-        }
+    private boolean keyboard(Scope active, Screen.Input input) {
         Region target = active.focus;
-        boolean defaultEnter = input.key() == Screen.Key.ENTER && active.defaultButton != null;
-        if (target != null && target.focusable()) {
-            if (input.key() == Screen.Key.ENTER && target.node.view instanceof Button && prepared
-                    && active.mask != null && !active.mask.intersects(target.content)) {
-                return;
+        boolean defaultEnter = input.standard() && input.key() == Screen.Key.ENTER && active.defaultButton != null;
+        if (target != null && active == base && layers.size() > 1 && active.mask != null
+                && !active.mask.intersects(target.content) && active.popupView() == null) {
+            // A covered editor must never receive text or execute its own commands.
+            if (input.key() == Screen.Key.TEXT || input.key() == Screen.Key.PASTE_TEXT
+                    || input.key() == Screen.Key.PASTE_LIMIT) {
+                return false;
             }
-            if (active == base && layers.size() > 1 && active.mask != null && !active.mask.intersects(target.content)
-                    && active.popupView() == null && input.key() != Screen.Key.ESCAPE
-                    && input.key() != Screen.Key.MNEMONIC && input.key() != Screen.Key.NEXT
-                    && input.key() != Screen.Key.PREVIOUS) {
-                return;
+            target = null;
+        }
+        if (target != null && target.focusable()) {
+            if (input.standard() && input.key() == Screen.Key.ENTER && target.node.view instanceof Button && prepared
+                    && active.mask != null && !active.mask.intersects(target.content)) {
+                return false;
             }
             if (target.node.view != null && (defaultEnter
                     ? target.node.view.handleDefaultEnter() : target.node.view.handle(input))) {
-                return;
+                return false;
             }
-            if (target.node.kind == Node.Kind.DIVIDER && target.divide(input.key())) {
+            if (input.standard() && target.node.kind == Node.Kind.DIVIDER && target.divide(input.key())) {
                 active.changed();
-                return;
+                return false;
             }
-            if (target.node.kind == Node.Kind.TABS) {
+            if (input.standard() && target.node.kind == Node.Kind.TABS) {
                 switch (input.key()) {
                     case LEFT, RIGHT, UP, DOWN, HOME, END -> {
                         if (target.switchTab(input.key())) {
                             active.changed();
                         }
-                        return;
+                        return false;
                     }
                     default -> { }
                 }
@@ -3759,11 +3776,11 @@ public final class Root implements Session.View {
                 continue;
             }
             if (parent.node.handler.test(input)) {
-                return;
+                return false;
             }
-            if (parent.node.kind == Node.Kind.SCROLL && parent.scroll(input.key())) {
+            if (input.standard() && parent.node.kind == Node.Kind.SCROLL && parent.scroll(input.key())) {
                 active.scrolled(parent);
-                return;
+                return false;
             }
         }
         if (defaultEnter) {
@@ -3771,35 +3788,72 @@ public final class Root implements Session.View {
                 if (leaf.node.view instanceof Button button && button.command() == active.defaultButton
                         && leaf.enabled() && leaf.visible() && active.mask != null && active.mask.intersects(leaf.content)) {
                     button.handle(input);
-                    return;
+                    return false;
                 }
             }
             for (Region region : active.regions.values()) {
                 if (region.node.view instanceof Button button && button.command() == active.defaultButton) {
-                    return;
+                    return false;
                 }
             }
             invoke(active.defaultButton, Observation.Surface.DEFAULT);
-            return;
+            return false;
         }
-        switch (input.key()) {
-            case NEXT -> active.move(1);
-            case PREVIOUS -> active.move(-1);
-            default -> {
-                if (input.key() == Screen.Key.ESCAPE && active != base
-                        && (active.modal || active.handle.dismissal != null)) {
-                    active.handle.requestDismissal();
-                    return;
-                }
-                Command binding = active.modal ? null : input.key() == Screen.Key.MNEMONIC
-                        ? mnemonics.get(input.text().charAt(0)) : bindings.get(input.key());
-                if (binding != null && (active == base || input.key() == Screen.Key.ESCAPE)) {
-                    invoke(binding, Observation.Surface.SHORTCUT);
-                } else if (!function && input.key() == Screen.Key.MNEMONIC) {
-                    active.link(input.text().charAt(0));
-                }
+        if (active.popupView() != null || scope() != active) {
+            return false;
+        }
+        if (input.key() == Screen.Key.HOST_COPY || input.key() == Screen.Key.HOST_COPY_ALT) {
+            if (hostClipboard != null && hostClipboard.matches(input.key())) {
+                invoke(hostClipboard.command(), Observation.Surface.SHORTCUT);
+            }
+            return false;
+        }
+        if (input.key() == Screen.Key.COPY || input.key() == Screen.Key.PASTE) {
+            if (!active.modal) {
+                invoke(input.key() == Screen.Key.COPY ? clipboard().copy() : clipboard().paste(),
+                        Observation.Surface.SHORTCUT);
+            }
+            return false;
+        }
+        if (active != base && active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
+            return false;
+        }
+        if (input.key() == Screen.Key.FUNCTION) {
+            Region status = activeStatus(active);
+            if (status != null && (!active.modal || active.statusLayout != null)
+                    && status.node.view.handle(input)) {
+                return false;
             }
         }
+        if (input.standard() && manage(input)) {
+            return false;
+        }
+        if (input.standard() && input.key() == Screen.Key.ESCAPE && active != base
+                && (active.modal || active.handle.dismissal != null)) {
+            active.handle.requestDismissal();
+            return false;
+        }
+        Command binding = active.modal ? null : bindings.get(input);
+        if (binding != null) {
+            invoke(binding, Observation.Surface.SHORTCUT);
+        } else if (input.key() == Screen.Key.MNEMONIC) {
+            active.link(input.text().charAt(0));
+        } else if (input.standard()) {
+            switch (input.key()) {
+                case NEXT -> active.move(1);
+                case PREVIOUS -> active.move(-1);
+                case CONTROL -> {
+                    if (!active.modal && (input.text().equals("d") || input.text().equals("q"))) {
+                        return true;
+                    }
+                    if (input.text().equals("g")) {
+                        process(new Screen.Input(Screen.Key.ESCAPE));
+                    }
+                }
+                default -> { }
+            }
+        }
+        return false;
     }
 
     /**
@@ -3827,13 +3881,6 @@ public final class Root implements Session.View {
 
     private boolean manage(Screen.Input input) {
         Scope active = scope();
-        if (active.popupView() != null) {
-            if (input.key() == Screen.Key.MNEMONIC && input.text().equals("c")) {
-                active.cancelPopup();
-                return true;
-            }
-            return false;
-        }
         if (operation != 0 && viewport != null && viewport.width() > 0) {
             if (input.key() == Screen.Key.ENTER || input.key() == Screen.Key.ESCAPE) {
                 operation = 0;
@@ -3853,30 +3900,10 @@ public final class Root implements Session.View {
             adjustGeometry(active, initial, dx, dy, operation == 'r');
             return true;
         }
-        if (input.key() == Screen.Key.ESCAPE && active.focus != null && active.focus.focusable()
-                && active.focus.node.view instanceof Controls.Choice choice && choice.opened()) {
-            choice.handle(input);
-            return true;
-        }
-        if (input.key() != Screen.Key.MNEMONIC && input.key() != Screen.Key.ESCAPE) {
-            return false;
-        }
-        if (active != base && active.commands != null && active.commands.handle(input, this, active.tree.identity)) {
-            return true;
-        }
-        if (input.key() == Screen.Key.ESCAPE) {
+        if (input.key() != Screen.Key.MNEMONIC) {
             return false;
         }
         char key = input.text().charAt(0);
-        Region status = activeStatus(active);
-        if (status != null && (active == base || key != 'w' && key != 'c')
-                && status.node.view.handle(input)) {
-            return true;
-        }
-        if (!active.modal && explicitShortcuts.contains(key)) {
-            invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
-            return true;
-        }
         if (key == 'w' && !active.modal && layers.size() > 1) {
             cycleWindows();
             return true;
@@ -3905,7 +3932,7 @@ public final class Root implements Session.View {
         if (!active.modal && openHeading(key)) {
             return true;
         }
-        if (!active.modal && active != base && mnemonics.containsKey(key)) {
+        if (!active.modal && mnemonics.containsKey(key)) {
             invoke(mnemonics.get(key), Observation.Surface.SHORTCUT);
             return true;
         }
@@ -4460,7 +4487,7 @@ public final class Root implements Session.View {
             return new Rect(Math.min(requested.x(), 65536 - width), Math.min(requested.y(), 65536 - height),
                     width, height);
         }
-        private boolean modal;
+        private final boolean modal;
         private String caption;
         private boolean frameless;
         private String footer = "";
@@ -4478,7 +4505,8 @@ public final class Root implements Session.View {
         private boolean eligibilityChanged;
         private int traversalBuilds;
 
-        Scope(Node root, String fallbackId) {
+        Scope(Node root, String fallbackId, boolean modal) {
+            this.modal = modal;
             id = new ScopeId(identity, identitySequence++, false);
             Scope.Candidate candidate = new Candidate(null);
             tree = candidate.register(root, null, 1);
@@ -4541,15 +4569,16 @@ public final class Root implements Session.View {
                 }
                 Controls.Menu.Caption caption = Controls.mnemonicOf(node.view);
                 if (caption != null && caption.key() != 0 && (!headings.add(caption.key())
-                        || externalHeading(caption.key()) || mnemonics.containsKey(caption.key()) || commands != null
-                        && commands.shortcuts().assignments().keySet().stream()
-                        .anyMatch(key -> key.mnemonic() == caption.key()))) {
+                        || !modal && (externalHeading(caption.key()) || mnemonics.containsKey(caption.key())))) {
                     throw new IllegalArgumentException("Unavailable label mnemonic: " + caption.key());
+                }
+                if (node.view instanceof StatusBar bar && Scope.this == base) {
+                    bindings.forEach(bar::checkBinding);
                 }
                 if (node.view instanceof Controls.Menu menu) {
                     for (char letter : menu.headingKeys()) {
                         if (base != null && Scope.this != base || mnemonics.containsKey(letter)
-                                || layers.stream().anyMatch(layer -> layer != Scope.this && layer.hasLink(letter))
+                                || layers.stream().anyMatch(layer -> !layer.modal && layer != Scope.this && layer.hasLink(letter))
                                 || !headings.add(letter)) {
                             throw new IllegalArgumentException("Unavailable main heading mnemonic: " + letter);
                         }
@@ -4593,6 +4622,9 @@ public final class Root implements Session.View {
             if (source.enabled() && target.focusable() && (!prepared || mask != null
                     && mask.intersects(source.content) && mask.intersects(target.content))) {
                 focus(target);
+                if (source.node.view instanceof Button button) {
+                    button.handle(new Screen.Input(Screen.Key.ENTER));
+                }
             }
         }
 

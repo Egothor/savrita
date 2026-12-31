@@ -58,7 +58,8 @@ class ScreenTest {
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.MNEMONIC, "ab"));
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.FUNCTION));
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.FUNCTION, "H"));
-        assertEquals("h", new Screen.Input(Screen.Key.FUNCTION, "h").text());
+        assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.FUNCTION, "h"));
+        assertEquals("F1", new Screen.Input(Screen.Key.FUNCTION, "F1").text());
         assertThrows(IllegalArgumentException.class, () -> new Screen.Input(Screen.Key.ENTER, "a"));
         for (Screen.Key key : java.util.List.of(Screen.Key.COPY, Screen.Key.PASTE,
                 Screen.Key.HOST_COPY, Screen.Key.HOST_COPY_ALT)) {

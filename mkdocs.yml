@@ -89,6 +89,7 @@ nav:
           - Declaration reference: annotations/reference.md
       - Terminal:
           - Keyboard and mouse: keyboard.md
+          - Keyboard qualification: keyboard-qualification.md
           - Themes and profiles: themes.md
       - Documents:
           - Plain text and logs: document-viewer.md

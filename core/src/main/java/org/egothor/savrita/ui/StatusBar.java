@@ -141,7 +141,7 @@ public final class StatusBar implements View, Profiled {
     }
 
     private static void checkKey(FunctionKey key) {
-        if (key == FunctionKey.NONE || "mrx".indexOf(key.mnemonic()) >= 0) {
+        if (key == FunctionKey.NONE) {
             throw new IllegalArgumentException("Expected a nonreserved shortcut");
         }
     }
@@ -296,9 +296,31 @@ public final class StatusBar implements View, Profiled {
     public void layout(Layout layout) {
         delivery.mutation();
         Objects.requireNonNull(layout);
+        Root owner = invocation.root();
+        if (owner != null && invocation.target().scope().equals(owner.selectionScope(null))) {
+            owner.checkStatusLayout(layout);
+        }
         detachMenus(normal, layout);
         normal = layout;
         invalidate.run();
+    }
+
+    void checkBinding(Screen.Input input, Command command) {
+        checkBinding(normal, input, command);
+    }
+
+    static void checkBinding(Layout layout, Screen.Input input, Command command) {
+        if (input.key() != Screen.Key.FUNCTION || !input.standard()) {
+            return;
+        }
+        for (List<Item> group : List.of(layout.left(), layout.right())) {
+            for (Item item : group) {
+                if (item instanceof Action action && action.key().input().equals(input) && action.command() != command
+                        || item instanceof Popup popup && popup.key().input().equals(input)) {
+                    throw new IllegalArgumentException("Conflicting status shortcut: " + input);
+                }
+            }
+        }
     }
 
     boolean uses(Layout expected) {
@@ -473,7 +495,7 @@ public final class StatusBar implements View, Profiled {
                 }
                 yield new State(value, true);
             }
-            case Action action -> new State(action.key().name() + " " + action.command().label(),
+            case Action action -> new State(action.key().name() + " " + action.command().displayLabel(),
                     action.command().enabled());
             case Popup popup -> new State(popup.key().name() + " " + popup.menu().label(), popup.enabled().getAsBoolean());
         };
@@ -606,7 +628,7 @@ public final class StatusBar implements View, Profiled {
     }
 
     @Override public boolean handle(Screen.Input input) {
-        if (input.key() != Screen.Key.MNEMONIC) {
+        if (input.key() != Screen.Key.FUNCTION) {
             return false;
         }
         for (Slot slot : slots) {
@@ -615,7 +637,7 @@ public final class StatusBar implements View, Profiled {
                 case Popup popup -> popup.key();
                 case Text ignored -> FunctionKey.NONE;
             };
-            if (key != FunctionKey.NONE && key.mnemonic() == input.text().charAt(0)) {
+            if (key != FunctionKey.NONE && key.input().equals(input)) {
                 activate(slot, Observation.Cause.KEYBOARD);
                 return true;
             }

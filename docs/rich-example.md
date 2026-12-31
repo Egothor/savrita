@@ -10,7 +10,7 @@ gradle installDist -Pdemo=ReportViewer
 The application supplies the report, topic registry and fallback command.
 F1 opens a modeless help window when the focused control has a topic.
 The application handles report links through the same command. Help links
-use the topic's explicit map. Close help with F7 to restore focus to the report. Press Ctrl+Q to leave the session.
+use the topic's explicit map. Close help with Alt+X to restore focus to the report. Press Ctrl+Q to leave the session.
 
 ```java
 import java.util.List;

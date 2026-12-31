@@ -108,6 +108,7 @@ public final class Handover {
                 .button:focus { background-color: #00c472; color: black; font-weight: bold }
                 """);
         root = new Root(content, "team", 44, 13, theme);
+        root.bind(org.egothor.savrita.terminal.FunctionKey.F2.input(), submit);
         root.mnemonic('s', submit);
     }
 

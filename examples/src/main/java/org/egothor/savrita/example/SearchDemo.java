@@ -46,7 +46,7 @@ public final class SearchDemo {
                                     "city", 0, false, false))));
             try (Application app = Application.events(Node.leaf("city", field), "city", "Search", "1",
                     actions, ThemeCatalogue.builtIns(), List.of())) {
-                app.root().mnemonic(FunctionKey.F8.mnemonic(), new Command("palette", "Commands",
+                app.root().bind(FunctionKey.F8.input(), new Command("palette", "Commands",
                         () -> true, app.root()::palette));
                 app.run(new JLineBackend(false, Palette.RGB, true).open(), resources);
             }

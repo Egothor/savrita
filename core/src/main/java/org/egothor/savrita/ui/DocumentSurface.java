@@ -1026,7 +1026,7 @@ public abstract sealed class DocumentSurface implements View, Profiled permits D
     }
 
     @Override public final boolean handle(Input input) {
-        if (!exposed() || lines() == 0) {
+        if (!input.standard() || !exposed() || lines() == 0) {
             return false;
         }
         Delivery owner = events.delivery();

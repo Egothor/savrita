@@ -16,7 +16,7 @@ java -cp 'direct/classes:src/main/resources:target/lib/*' demo.DirectCounter
 
 For Gradle use `build/install/counter/lib/*` in both commands. Copy the direct sources, WorkspaceTools and the resource bundles from the starter. For a processor-free build from scratch use only the core and terminal runtime dependencies from the [starter](getting-started.md#buildgradle). The explicit command above compiles only the direct files against those libraries.
 
-F8 twice, Alt+N and Enter give A 3 / Added 3. Alt+E and Enter reset the count. F9 opens the typed settings draft. If Alt is unavailable, return to the desktop base with F4 and use Ctrl+G to open the application menu. Navigate with arrows. Ctrl+G dismisses an open menu. F2 exits. The root owns the subscription. See [EventsApp](applications.md#event-driven-menu).
+F8 twice, Alt+N and Enter give A 3 / Added 3. Alt+E and Enter reset the count. F9 opens the typed settings draft. If Alt is unavailable, return to the desktop base through the system menu and use Ctrl+G to open the application menu. Navigate with arrows. Ctrl+G dismisses an open menu. F2 exits. The root owns the subscription. See [EventsApp](applications.md#event-driven-menu).
 
 ## Build with no processor
 

@@ -282,6 +282,9 @@ final class Workbench {
         root.bind(Key.ESCAPE, new Command("menu", "Menu", () -> root.activeWindow().isEmpty(),
                 () -> root.openMenu("menu")));
         shortcuts.bind(root);
+        root.mnemonic('s', settingsAction);
+        root.mnemonic('i', inspectorAction);
+        root.mnemonic('d', saveAction);
         root.context("workbench", Controls.menu("Selection", List.of(groups.get(1), groups.get(3),
                 new Controls.Group("Display", List.of(settingsAction, inspectorAction, switchAction))))
                 .withShortcuts(shortcuts));

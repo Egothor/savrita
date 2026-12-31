@@ -160,11 +160,11 @@ final class Scenario {
                 }
                 endpoint.resize(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
             }
-            case "MNEMONIC" -> {
+            case "FUNCTION", "CONTROL", "MNEMONIC" -> {
                 if (parts.length != 2) {
-                    throw new IllegalArgumentException("Expected mnemonic");
+                    throw new IllegalArgumentException("Expected one key identifier");
                 }
-                endpoint.send(new Screen.Input(Screen.Key.MNEMONIC, parts[1]));
+                endpoint.send(new Screen.Input(Screen.Key.valueOf(parts[0]), parts[1]));
             }
             default -> {
                 Screen.Key key = Screen.Key.valueOf(parts[0]);

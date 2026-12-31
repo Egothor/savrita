@@ -563,7 +563,7 @@ public final class Application implements AutoCloseable {
     private void bindSystem() {
         root.mnemonic('y', heading("system", messages.text("system.menu"), () -> root.openSystemMenu("system")));
         // A modeless window without a contextual bar routes shortcuts through the root.
-        root.mnemonic(FunctionKey.F2.mnemonic(), exitCommand);
+        root.bind(FunctionKey.F2.input(), exitCommand);
         root.bind(Screen.Key.ESCAPE, new Command("menu", messages.text("system.menuTitle"),
                 () -> root.activeWindow().isEmpty(), () -> root.openMenu("menu")));
     }

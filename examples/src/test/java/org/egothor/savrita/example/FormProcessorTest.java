@@ -298,7 +298,7 @@ class FormProcessorTest {
                 """);
         List<String> errors = diagnostics(temp, source);
         for (String expected : List.of("signature: exit", "signature: other", "signature: bad", "Cyclic submenu",
-                "Duplicate heading mnemonic: b", "Invalid or reserved heading mnemonic: 121",
+                "Duplicate heading mnemonic: b", "Invalid or reserved Alt mnemonic: 121",
                 "Duplicate placement or order", "Unknown menu group", "status shortcut", "requires at least one menu group")) {
             assertTrue(errors.stream().anyMatch(error -> error.contains(expected)), errors.toString());
         }

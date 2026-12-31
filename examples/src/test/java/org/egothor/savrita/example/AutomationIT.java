@@ -55,7 +55,7 @@ class AutomationIT {
                 assertEquals("workspace", root.focused());
                 Scenario.dispatch(endpoint, "CLICK 8 10");
                 Scenario.dispatch(endpoint, "RELEASE 8 10");
-                Scenario.dispatch(endpoint, "MNEMONIC a");
+                Scenario.dispatch(endpoint, "FUNCTION F8");
                 assertEquals(3, root.windows());
                 String svg = Scenario.dispatch(endpoint, "SNAP");
                 assertTrue(svg.startsWith("<svg "));

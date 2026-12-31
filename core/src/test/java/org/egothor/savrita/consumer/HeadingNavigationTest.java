@@ -72,6 +72,10 @@ class HeadingNavigationTest {
             assertEquals(frame.ink(column - 1, 1), frame.ink(column + 1, 1));
             assertTrue(row.indexOf("F3") > row.indexOf("Add"));
             assertEquals(0, calls.get());
+            ui.send(new Screen.Input(Screen.Key.TEXT, "O"));
+            assertSame(reset, app.menu().highlighted().orElseThrow());
+            ui.send(new Screen.Input(Screen.Key.TEXT, "n"));
+            assertSame(add, app.menu().highlighted().orElseThrow());
             ui.send(new Screen.Input(Screen.Key.ENTER));
             assertEquals(1, calls.get());
             ui.send(FunctionKey.F8.input());
@@ -100,7 +104,7 @@ class HeadingNavigationTest {
 
     @Test
     void invalidAndConflictingDeclarationsLeaveTheExistingRoutesUsable() {
-        for (char key : new char[] {'Y', 'é', ' ', 'y', 'z', 's', 'i', 'w', 'x', 'a', 'c', 'd'}) {
+        for (char key : new char[] {'Y', 'é', ' ', 'y', 'z', 'm', 'r', 'w', 'x', 'c'}) {
             assertThrows(IllegalArgumentException.class, () -> new ActionSet.Group("id", "Name", 0, "", false, key));
         }
         assertEquals(0, new ActionSet.Group("id", "Name", 0, "", false).mnemonic());
@@ -159,16 +163,16 @@ class HeadingNavigationTest {
             assertTrue(menu.opened());
             ui.send(new Screen.Input(Screen.Key.ESCAPE));
             assertSame(second, root.activeWindow().orElseThrow());
-            ui.send(FunctionKey.F4.input());
+            ui.send(alt("w"));
             assertTrue(root.activeWindow().isEmpty());
-            ui.send(FunctionKey.F4.input());
+            ui.send(alt("w"));
             assertSame(first, root.activeWindow().orElseThrow());
             ui.resize(60, 16);
             root.click(27, 8);
             assertSame(second, root.activeWindow().orElseThrow());
             Root.Window modal = root.message(new Rect(1, 1, 30, 6), "Blocked", false);
             ui.send(alt("b"));
-            ui.send(FunctionKey.F4.input());
+            ui.send(alt("w"));
             assertSame(modal, root.activeWindow().orElseThrow());
             assertThrows(IllegalStateException.class, first::raise);
             modal.close();
@@ -177,7 +181,7 @@ class HeadingNavigationTest {
             ui.send(new Screen.Input(Screen.Key.ESCAPE));
             assertTrue(root.activeWindow().isEmpty());
             assertEquals("name", root.focused());
-            ui.send(FunctionKey.F4.input());
+            ui.send(alt("w"));
             assertThrows(IllegalStateException.class, second::raise);
             assertSame(first, root.activeWindow().orElseThrow());
             assertEquals("field", first.focused());

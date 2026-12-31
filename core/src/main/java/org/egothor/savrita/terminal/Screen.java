@@ -145,7 +145,7 @@ public interface Screen extends TerminalBackend.Lease {
 
     /**
      * Identifies the event kind and determines which payload {@link Input} accepts.
-     * Pointer events carry coordinates. Only text and mnemonic events carry strings.
+     * Pointer events carry coordinates. Keyboard payloads distinguish text, numbered keys and modified characters.
      */
     enum Key {
         /**
@@ -170,7 +170,7 @@ public interface Screen extends TerminalBackend.Lease {
         RIGHT,
         /**
          * Requests contextual cancellation.
-         * The xterm profile maps standalone Escape and Ctrl+G to this event.
+         * Standalone Escape produces this event. Ctrl+G is a separate control gesture.
          */
         ESCAPE,
         /**
@@ -224,10 +224,29 @@ public interface Screen extends TerminalBackend.Lease {
          */
         MNEMONIC,
         /**
-         * Reports a physical F1–F10 key with its historical lowercase command alias.
-         * The alias participates in command routing without activating linked labels.
+         * Reports a numbered function key by name, from F1 through F20.
          */
         FUNCTION,
+        /**
+         * Requests insertion mode or another context-dependent editing action.
+         */
+        INSERT,
+        /**
+         * Reports a control chord with a lowercase ASCII letter or punctuation payload.
+         */
+        CONTROL,
+        /**
+         * Reports a modified printable Unicode scalar outside ordinary text input.
+         */
+        CHARACTER,
+        /**
+         * Reports a distinguishable application keypad key by name or symbol.
+         */
+        KEYPAD,
+        /**
+         * Delivers a complete bracketed paste to a text receiver.
+         */
+        PASTE_TEXT,
         /**
          * Reports a primary mouse button press.
          * The coordinates identify the cell where the press began.
@@ -280,7 +299,7 @@ public interface Screen extends TerminalBackend.Lease {
         COPY,
         /**
          * Requests insertion from the session clipboard at the active target.
-         * The xterm profile maps Ctrl+V to this event. Host paste uses TEXT.
+         * The xterm profile maps Ctrl+V to this event. Bracketed host paste uses PASTE_TEXT.
          */
         PASTE,
         /**
@@ -301,11 +320,25 @@ public interface Screen extends TerminalBackend.Lease {
      * independently of the current screen size.
      *
      * @param key non-null event kind
-     * @param text up to 1024 UTF-16 units for TEXT, lowercase ASCII letter for MNEMONIC or FUNCTION, empty otherwise
+     * @param text text data, a key name or a single character as specified by the key
      * @param x pointer column from 0 through 65,535, or -1 for other events
      * @param y pointer row from 0 through 65,535, or -1 for other events
+     * @param modifiers bit mask of reported Shift, Alt and Ctrl modifiers
      */
-    record Input(Key key, String text, int x, int y) {
+    record Input(Key key, String text, int x, int y, int modifiers) {
+        /**
+         * Shift modifier bit.
+         */
+        public static final int SHIFT = 1;
+        /**
+         * Alt modifier bit.
+         */
+        public static final int ALT = 2;
+        /**
+         * Control modifier bit.
+         */
+        public static final int CTRL = 4;
+
         /**
          * Creates an event without a payload.
          *
@@ -321,7 +354,7 @@ public interface Screen extends TerminalBackend.Lease {
          * Creates a non-pointer event.
          *
          * @param key event kind
-         * @param text up to 1024 UTF-16 units of text, lowercase ASCII mnemonic or empty payload
+         * @param text payload appropriate to the key
          * @throws NullPointerException for a null key or text
          * @throws IllegalArgumentException for an invalid payload or pointer key
          */
@@ -343,15 +376,48 @@ public interface Screen extends TerminalBackend.Lease {
         }
 
         /**
+         * Creates a keyboard event with explicit modifiers.
+         *
+         * @param key keyboard event kind
+         * @param text payload appropriate to the key
+         * @param modifiers combination of SHIFT, ALT and CTRL
+         * @throws IllegalArgumentException for an invalid payload or modifier mask
+         * @throws NullPointerException for a null key or payload
+         */
+        public Input(Key key, String text, int modifiers) {
+            this(key, text, -1, -1, modifiers);
+        }
+
+        /**
+         * Creates an event with the modifiers implied by its legacy key kind.
+         *
+         * @param key event kind
+         * @param text payload appropriate to the key
+         * @param x pointer column or -1
+         * @param y pointer row or -1
+         * @throws IllegalArgumentException for inconsistent coordinates or payload
+         * @throws NullPointerException for a null key or payload
+         */
+        public Input(Key key, String text, int x, int y) {
+            this(key, text, x, y, switch (key) {
+                case MNEMONIC -> ALT;
+                case CONTROL, COPY, PASTE -> CTRL;
+                case HOST_COPY, HOST_COPY_ALT -> CTRL | ALT;
+                case PREVIOUS -> SHIFT;
+                default -> 0;
+            });
+        }
+
+        /**
          * Checks the event shape before dispatch.
          *
          * @param key event kind
-         * @param text up to 1,024 UTF-16 units for TEXT, one lowercase ASCII letter for
-         *         MNEMONIC or FUNCTION, or an empty string for other keys
+         * @param text up to 1,024 UTF-16 units of data or a key-specific identifier
          * @param x pointer column or -1
          * @param y pointer row or -1
+         * @param modifiers reported modifier bits
          * @throws NullPointerException for a null key or text
-         * @throws IllegalArgumentException for inconsistent payload or coordinates
+         * @throws IllegalArgumentException for inconsistent payload, modifiers or coordinates
          */
         public Input {
             java.util.Objects.requireNonNull(key);
@@ -361,12 +427,48 @@ public interface Screen extends TerminalBackend.Lease {
             if (pointer ? x < 0 || y < 0 || x >= 65536 || y >= 65536 : x != -1 || y != -1) {
                 throw new IllegalArgumentException("Invalid input coordinates");
             }
-            boolean mnemonic = key == Key.MNEMONIC || key == Key.FUNCTION;
-            if (text.length() > 1024
-                    || mnemonic && (text.length() != 1 || text.charAt(0) < 'a' || text.charAt(0) > 'z')
-                    || key != Key.TEXT && !mnemonic && !text.isEmpty()) {
+            if (modifiers < 0 || modifiers > (SHIFT | ALT | CTRL)
+                    || pointer && modifiers != 0 || text.length() > 1024) {
+                throw new IllegalArgumentException("Invalid input shape");
+            }
+            boolean valid = switch (key) {
+                case TEXT -> modifiers == 0 || modifiers == SHIFT;
+                case PASTE_TEXT -> modifiers == 0;
+                case MNEMONIC -> modifiers == ALT && text.length() == 1
+                        && text.charAt(0) >= 'a' && text.charAt(0) <= 'z';
+                case FUNCTION -> text.matches("F(?:[1-9]|1[0-9]|20)");
+                case CONTROL -> (modifiers & CTRL) != 0 && text.length() == 1
+                        && (text.charAt(0) >= 'a' && text.charAt(0) <= 'z'
+                        || " [\\]^_?".contains(text));
+                case CHARACTER -> (modifiers & (ALT | CTRL)) != 0 && text.codePointCount(0, text.length()) == 1
+                        && !Character.isISOControl(text.codePointAt(0))
+                        && (text.length() == 2 || !Character.isSurrogate(text.charAt(0)));
+                case KEYPAD -> text.equals("Enter") || text.equals("Begin")
+                        || text.length() == 1 && "0123456789=+,-.*/".contains(text);
+                case COPY, PASTE -> text.isEmpty() && modifiers == CTRL;
+                case HOST_COPY, HOST_COPY_ALT -> text.isEmpty() && modifiers == (CTRL | ALT);
+                case PASTE_LIMIT, RESIZE, QUIT -> text.isEmpty() && modifiers == 0;
+                default -> text.isEmpty();
+            };
+            if (!valid) {
                 throw new IllegalArgumentException("Invalid input payload");
             }
+        }
+
+        /**
+         * Tests whether the event has the modifiers implied by its key kind.
+         * Built-in navigation and editing use these default gestures.
+         *
+         * @return true for the default gesture, including Shift+Tab and Alt mnemonics
+         */
+        public boolean standard() {
+            return switch (key) {
+                case MNEMONIC, COPY, PASTE, HOST_COPY, HOST_COPY_ALT -> true;
+                case CONTROL -> modifiers == CTRL;
+                case PREVIOUS -> modifiers == SHIFT;
+                case TEXT -> true;
+                default -> modifiers == 0;
+            };
         }
 
         /**
@@ -381,11 +483,17 @@ public interface Screen extends TerminalBackend.Lease {
         /**
          * Describes the event without including typed or pasted text.
          *
-         * @return the key name, followed by coordinates for pointer events
+         * @return the key name, any shortcut identifier and modifiers, or pointer coordinates
          */
         @Override
         public String toString() {
-            return x < 0 ? key.name() : key + "(" + x + "," + y + ")";
+            if (x >= 0) {
+                return key + "(" + x + "," + y + ")";
+            }
+            return switch (key) {
+                case FUNCTION, CONTROL, CHARACTER, KEYPAD, MNEMONIC -> key + "(" + text + "," + modifiers + ")";
+                default -> modifiers == 0 ? key.name() : key + "(" + modifiers + ")";
+            };
         }
     }
 

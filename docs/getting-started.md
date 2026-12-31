@@ -302,7 +302,7 @@ Both clients own the count, the completed-command check, the reset predicate, pr
 
 ## Add a document and saved settings
 
-Pass `--report` to either launch command to open a second modeless window. The processor builds `GuideRegion` and `GuideWindow` from the guide declaration. The [viewer](document-viewer.md) owns navigation and selection. Use F4 to cycle windows and F7 to close the active window. For a persistent layout use the [workspace recipe](widgets/workspace.md).
+Pass `--report` to either launch command to open a second modeless window. The processor builds `GuideRegion` and `GuideWindow` from the guide declaration. The [viewer](document-viewer.md) owns navigation and selection. Use Alt+W to cycle windows and Alt+X to close the active window. For a persistent layout use the [workspace recipe](widgets/workspace.md).
 
 For [preferences](widgets/preferences.md), pass `--preferences /absolute/trusted/directory/counter.settings` instead. F9 opens the settings dialog. Choose Czech for the next launch, save and restart with the same path. The parent must already exist. Keep the file dedicated to this application. If a load fails, check the reported status and path, preserve the original file and retry with a new authorized path.
 
