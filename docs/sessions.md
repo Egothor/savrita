@@ -49,6 +49,8 @@ A wakeable screen can wait indefinitely when no work is pending. A posted update
 
 ## Choose a terminal profile
 
+For optional image output, check [Graphics installation and terminal compatibility](graphics.md#terminal-compatibility) before selecting a protocol. The ordinary session retains a character representation.
+
 The JLine adapter uses the Linux `exec` provider. It checks system input and output, accepts `xterm` or `xterm-256color` and verifies the required full-screen capabilities. It enters raw mode, switches to the alternate screen, hides the cursor and enables bracketed paste. Normal release resets the terminal modes, restores the cursor and closes the lease.
 
 Qualification covered Linux PTYs with `xterm-256color` and a UTF-8 locale. Other operating systems remain unverified. Use a monospaced font that renders the selected symbols at their expected cell widths. Check box drawing, wide characters and Braille in the actual emulator. Select ASCII glyphs if the font lacks coverage. Color depth and glyph repertoire are independent.

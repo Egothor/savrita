@@ -2,7 +2,11 @@
 
 Use [application configurations](applications.md) to choose an entry point and the [annotation reference](annotations/reference.md) for declaration defaults. The [listener matrix](listeners-matrix.md) links to the typed payloads. For extensions start with a [custom view](applications.md#custom-canvas) or [page source](data/sources.md).
 
-The [published Java API](https://egothor.github.io/savrita/javadoc/core/index.html) corresponds to the released site. For checkout sources run `./gradlew :core:javadoc :terminal:javadoc processorJavadoc` and open the module indexes under `build/docs/javadoc/`.
+The [published Java API](https://egothor.github.io/savrita/javadoc/core/index.html) corresponds to the released site. For checkout sources run `./gradlew :core:javadoc :terminal:javadoc :graphics:javadoc processorJavadoc` and open the module indexes under `build/docs/javadoc/`.
+
+## Moving from 0.9.5
+
+The local 0.9.6 candidate adds [optional graphics](graphics.md) through `savrita-graphics`. Existing text applications keep their original dependencies. Use `DrawingCanvas` or `ImageView` with `Node.leaf` or an existing `@Part` of type `View`. No new annotations are required. The core adds `Raster`, `RasterScreen` and raster drawing methods on `Frame` and `View.Canvas`. The terminal adapter adds `GraphicsPolicy`, a policy-aware `JLineBackend` overload and `graphicsStatus()`. Keep the annotation processor on the compiler path.
 
 ## Moving from 0.9.4
 

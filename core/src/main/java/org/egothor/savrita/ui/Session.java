@@ -325,10 +325,18 @@ public final class Session {
         }
 
         // The failure log identifies the exact stage that interrupted presentation.
+        // The session owns the screen and its optional extension.
+        @SuppressWarnings("PMD.CloseResource")
         Frame present() throws IOException {
             phase = "check invalidation";
             if (view instanceof Root root) {
                 root.animate(System.nanoTime(), dirty || root.invalidated());
+            }
+            if (screen instanceof org.egothor.savrita.render.RasterScreen graphics && graphics.refresh()) {
+                dirty = true;
+                if (view instanceof Root root) {
+                    root.invalidate();
+                }
             }
             if (dirty || view != null && view.invalidated()) {
                 phase = "update layout";

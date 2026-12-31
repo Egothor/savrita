@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.render;
 
+import java.util.regex.Matcher;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,7 +42,7 @@ class CellsTest {
     @Test
     void connectedBranchesAndWideCaptionsRespectCellBoundaries() {
         String text = "├─界";
-        var cursor = Cells.clusters(text);
+        Matcher cursor = Cells.clusters(text);
         int width = 0;
         while (cursor.find()) {
             width += Cells.width(text, cursor.start(), cursor.end(), false);

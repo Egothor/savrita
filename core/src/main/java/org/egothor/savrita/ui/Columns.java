@@ -72,6 +72,7 @@ public final class Columns {
      * Creates left-aligned columns with empty captions and visible separators.
      *
      * @param count number of columns from 1 to 16
+     * @throws IllegalArgumentException if the count is outside that range
      */
     public Columns(int count) {
         if (count < 1 || count > 16) {
@@ -111,6 +112,7 @@ public final class Columns {
      *
      * @param index zero-based column
      * @return supplied caption or empty text
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
      */
     public String caption(int index) {
         return entries.get(index).caption();
@@ -121,6 +123,7 @@ public final class Columns {
      *
      * @param index zero-based column
      * @return true for right alignment
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
      */
     public boolean right(int index) {
         return entries.get(index).right();
@@ -131,6 +134,7 @@ public final class Columns {
      *
      * @param index zero-based column
      * @return supplied ordering
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
      */
     public Direction direction(int index) {
         return entries.get(index).direction();
@@ -150,12 +154,15 @@ public final class Columns {
      * Changes a heading.
      *
      * @param index zero-based column
-     * @param caption single-line heading
-     * @return updated metadata
+     * @param caption nonblank heading of at most 128 UTF-16 units
+     * @return a new definition with the supplied caption
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
+     * @throws NullPointerException for a null caption
+     * @throws IllegalArgumentException for blank or oversized text
      */
     public Columns header(int index, String caption) {
         Controls.caption(caption);
-        var copy = new ArrayList<>(entries);
+        ArrayList<Column> copy = new ArrayList<>(entries);
         copy.set(index, new Column(caption, right(index), direction(index)));
         return new Columns(copy, rules);
     }
@@ -165,10 +172,11 @@ public final class Columns {
      *
      * @param index zero-based column
      * @param enabled whether to align to the right
-     * @return updated metadata
+     * @return a new definition with the requested alignment
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
      */
     public Columns right(int index, boolean enabled) {
-        var copy = new ArrayList<>(entries);
+        ArrayList<Column> copy = new ArrayList<>(entries);
         copy.set(index, new Column(caption(index), enabled, direction(index)));
         return new Columns(copy, rules);
     }
@@ -177,24 +185,28 @@ public final class Columns {
      * Replaces the single ordering indicator.
      *
      * @param index zero-based column
-     * @param direction actual order or NONE to clear
-     * @return updated metadata
+     * @param direction actual order or {@link Direction#NONE} to clear
+     * @return a new definition with the previous indicator cleared
+     * @throws IndexOutOfBoundsException for an index outside the configured columns
+     * @throws NullPointerException for a null direction
      */
     public Columns sort(int index, Direction direction) {
         Objects.checkIndex(index, count());
         Objects.requireNonNull(direction);
-        var copy = new ArrayList<Column>(count());
+        ArrayList<Column> copy = new ArrayList<>(count());
         for (int i = 0; i < count(); i++) {
             copy.add(new Column(caption(i), right(i), i == index ? direction : Direction.NONE));
         }
         return new Columns(copy, rules);
     }
 
-    @Override public boolean equals(Object other) {
+    @Override
+    public boolean equals(Object other) {
         return other instanceof Columns columns && rules == columns.rules && entries.equals(columns.entries);
     }
 
-    @Override public int hashCode() {
+    @Override
+    public int hashCode() {
         return Objects.hash(entries, rules);
     }
 

@@ -34,6 +34,8 @@
 
 package org.egothor.savrita.ui;
 
+import java.nio.charset.StandardCharsets;
+import org.egothor.savrita.render.Palette;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
@@ -49,10 +51,10 @@ import org.junit.jupiter.api.Test;
 class DocumentSurfaceTest {
     @Test
     void bothSurfacesReportLogicalTransitionsAndRetireListeners() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         editor.insert("one\ntwo");
         for (DocumentSurface surface : List.of(editor, new DocumentViewer("one\ntwo"))) {
-            var changes = new ArrayList<DocumentSurface.Change>();
+            ArrayList<DocumentSurface.Change> changes = new ArrayList<>();
             surface.observe(changes::add);
             assertTrue(changes.isEmpty());
             surface.update(new Rect(0, 0, 12, 4));
@@ -82,12 +84,12 @@ class DocumentSurfaceTest {
 
     @Test
     void userQuitCanDeferNormalExitAndWindowDismissal() {
-        var editor = new DocumentEditor();
-        try (var root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
+        DocumentEditor editor = new DocumentEditor();
+        try (Root root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
             assertSame(root.clipboard(), root.clipboard());
-            var window = root.open(Node.leaf("log", new DocumentViewer("message")), "log",
+            Root.Window window = root.open(Node.leaf("log", new DocumentViewer("message")), "log",
                     new Rect(1, 1, 20, 6), false);
-            var requests = new ArrayList<String>();
+            ArrayList<String> requests = new ArrayList<>();
             window.onDismiss(() -> requests.add("close"));
             root.onQuit(() -> requests.add("exit"));
             root.handle(new Input(Key.ESCAPE));
@@ -103,18 +105,18 @@ class DocumentSurfaceTest {
 
     @Test
     void selectionAndLayoutSnapshotsIdentifyTheAttachedDocument() {
-        var viewer = new DocumentViewer("abc\ndef");
-        var changes = new ArrayList<DocumentSurface.Change>();
+        DocumentViewer viewer = new DocumentViewer("abc\ndef");
+        ArrayList<DocumentSurface.Change> changes = new ArrayList<>();
         viewer.observe(changes::add);
-        var nodes = new ArrayList<Observation.NodeChange>();
-        var focus = new ArrayList<Observation.FocusChange>();
-        try (var root = new Root(Node.rows("body", Node.leaf("log", viewer),
+        ArrayList<Observation.NodeChange> nodes = new ArrayList<>();
+        ArrayList<Observation.FocusChange> focus = new ArrayList<>();
+        try (Root root = new Root(Node.rows("body", Node.leaf("log", viewer),
                 Node.leaf("other", Controls.input("Other"))), "log", 1, 1, Theme.modernDark())) {
             root.observeNodes(nodes::add);
             root.observeFocus(focus::add);
-            var box = new Rect(0, 0, 20, 8);
-            root.update(box, org.egothor.savrita.render.Palette.RGB);
-            var target = root.focusTarget();
+            Rect box = new Rect(0, 0, 20, 8);
+            root.update(box, Palette.RGB);
+            Observation.Target target = root.focusTarget();
             assertEquals(target, changes.getLast().target());
             assertEquals(Observation.Cause.LAYOUT, changes.getLast().cause());
             viewer.numbers(false);
@@ -146,11 +148,11 @@ class DocumentSurfaceTest {
             viewer.select(0, 0, 0, 0);
             assertEquals(count, changes.size());
             root.enabled("log", false);
-            root.update(box, org.egothor.savrita.render.Palette.RGB);
+            root.update(box, Palette.RGB);
             assertTrue(nodes.stream().anyMatch(e -> e.target().equals(target) && !e.current().enabled()));
             assertTrue(focus.stream().anyMatch(e -> target.equals(e.previous()) && !target.equals(e.current())));
             root.visible("log", false);
-            root.update(box, org.egothor.savrita.render.Palette.RGB);
+            root.update(box, Palette.RGB);
             assertTrue(nodes.stream().anyMatch(e -> e.target().equals(target) && !e.current().visible()));
             root.remove("log");
             count = changes.size();
@@ -162,14 +164,14 @@ class DocumentSurfaceTest {
 
     @Test
     void replacingPageClearsSelectionBeforeReadCompletion() {
-        try (var viewer = new DocumentViewer(100, i -> "line " + i)) {
+        try (DocumentViewer viewer = new DocumentViewer(100, i -> "line " + i)) {
             viewer.select(0, 0, 0, 2);
-            var changes = new ArrayList<DocumentSurface.Change>();
+            ArrayList<DocumentSurface.Change> changes = new ArrayList<>();
             viewer.observe(changes::add);
             viewer.jump(80);
             assertEquals(List.of("PENDING", "changed", "READY"),
                     changes.stream().map(DocumentSurface.Change::result).toList());
-            var move = changes.get(1);
+            DocumentSurface.Change move = changes.get(1);
             assertEquals(2, move.before().caret().column());
             assertEquals(new DocumentSurface.Position(80, 0), move.after().anchor());
             assertEquals(move.after().anchor(), move.after().caret());
@@ -180,22 +182,22 @@ class DocumentSurfaceTest {
     @Test
     void rulerAndGutterUseSharedCellOriginAndConfigDoesNotEditBytes() {
         String text = "A\tB\t中\tD\n" + "next\n".repeat(10);
-        var editor = new DocumentEditor();
-        assertTrue(editor.load(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        for (var surface : List.of(editor, new DocumentViewer(text))) {
-            var box = new Rect(0, 0, 40, 6);
-            var profile = new Screen.Profile(40, 6, false);
-            var events = new ArrayList<DocumentSurface.PresentationChange>();
-            try (var root = new Root(Node.leaf("text", surface), "text", 1, 1, Theme.modernDark())) {
+        DocumentEditor editor = new DocumentEditor();
+        assertTrue(editor.load(text.getBytes(StandardCharsets.UTF_8)));
+        for (DocumentSurface surface : List.of(editor, new DocumentViewer(text))) {
+            Rect box = new Rect(0, 0, 40, 6);
+            Screen.Profile profile = new Screen.Profile(40, 6, false);
+            ArrayList<DocumentSurface.PresentationChange> events = new ArrayList<>();
+            try (Root root = new Root(Node.leaf("text", surface), "text", 1, 1, Theme.modernDark())) {
                 root.updateProfile(profile);
                 root.update(box, profile.palette());
                 surface.observePresentation(events::add);
                 assertTrue(events.isEmpty());
-                var stops = new ArrayList<>(List.of(
+                ArrayList<DocumentSurface.TabStop> stops = new ArrayList<>(List.of(
                         new DocumentSurface.TabStop(5, DocumentSurface.Alignment.LEFT),
                         new DocumentSurface.TabStop(11, DocumentSurface.Alignment.CENTER),
                         new DocumentSurface.TabStop(15, DocumentSurface.Alignment.RIGHT)));
-                var settings = new DocumentSurface.Presentation(20, true, stops, true);
+                DocumentSurface.Presentation settings = new DocumentSurface.Presentation(20, true, stops, true);
                 surface.presentation(settings);
                 stops.clear();
                 assertEquals(3, surface.presentation().stops().size());
@@ -205,7 +207,7 @@ class DocumentSurfaceTest {
                 assertTrue(events.getFirst().after().ruler());
                 surface.presentation(settings);
                 assertEquals(1, events.size());
-                var frame = new Frame(profile);
+                Frame frame = new Frame(profile);
                 root.paint(frame, box);
                 assertEquals(3, surface.display().gutter());
                 assertEquals('L', frame.row(0).charAt(7));
@@ -229,7 +231,7 @@ class DocumentSurfaceTest {
                         DocumentSurface.StatusField.MODE, DocumentSurface.StatusField.MODE)));
                 if (surface instanceof DocumentEditor document) {
                     assertFalse(document.dirty());
-                    assertArrayEquals(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), document.snapshot());
+                    assertArrayEquals(text.getBytes(StandardCharsets.UTF_8), document.snapshot());
                 }
                 surface.update(new Rect(0, 0, 3, 2));
                 assertFalse(surface.display().ruler());
@@ -248,20 +250,20 @@ class DocumentSurfaceTest {
 
     @Test
     void oversizedSelectedTabRetainsItsSelectionInANarrowViewport() {
-        var box = new Rect(0, 0, 8, 4);
-        var profile = new Screen.Profile(8, 4, false);
-        var editor = new DocumentEditor();
-        assertTrue(editor.load("\tX\nnext".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        try (var root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
+        Rect box = new Rect(0, 0, 8, 4);
+        Screen.Profile profile = new Screen.Profile(8, 4, false);
+        DocumentEditor editor = new DocumentEditor();
+        assertTrue(editor.load("\tX\nnext".getBytes(StandardCharsets.UTF_8)));
+        try (Root root = new Root(Node.leaf("text", editor), "text", 1, 1, Theme.modernDark())) {
             editor.tabStops(List.of(new DocumentSurface.TabStop(20, DocumentSurface.Alignment.LEFT)));
             editor.wrap(true);
             root.updateProfile(profile);
             root.update(box, profile.palette());
-            var plain = new Frame(profile);
+            Frame plain = new Frame(profile);
             root.paint(plain, box);
             editor.select(0, 0, 1, 0);
             root.update(box, profile.palette());
-            var selected = new Frame(profile);
+            Frame selected = new Frame(profile);
             root.paint(selected, box);
             int x = editor.display().gutter();
             assertNotEquals(plain.ink(x, 0), selected.ink(x, 0));
@@ -270,7 +272,7 @@ class DocumentSurfaceTest {
 
     @Test
     void tabsResolveOverlapAndHorizontalScrollWithoutChangingLogicalOffsets() {
-        try (var viewer = new DocumentViewer("abc\tlongword\tend")) {
+        try (DocumentViewer viewer = new DocumentViewer("abc\tlongword\tend")) {
             viewer.tabStops(List.of(new DocumentSurface.TabStop(5, DocumentSurface.Alignment.RIGHT)));
             viewer.update(new Rect(0, 0, 8, 4));
             viewer.select(0, 4, 0, 4);

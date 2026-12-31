@@ -37,7 +37,9 @@ package org.egothor.savrita.ui;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
 
 /**
@@ -46,40 +48,74 @@ import org.egothor.savrita.render.Cells;
  * separate from the text. The model contains no viewport or terminal commands.
  */
 public final class RichText {
-    /** Maximum admitted UTF-16 units. */
+    /**
+     * Maximum admitted UTF-16 units.
+     */
     public static final int MAX_UNITS = 1_048_576;
-    /** Maximum semantic spans and, separately, logical lines. */
+    /**
+     * Maximum semantic spans and, separately, logical lines.
+     */
     public static final int MAX_ELEMENTS = 50_000;
-    /** Maximum simultaneous semantic nesting. */
+    /**
+     * Maximum simultaneous semantic nesting.
+     */
     public static final int MAX_DEPTH = 16;
-    /** Maximum logical line length in UTF-16 units. */
+    /**
+     * Maximum logical line length in UTF-16 units.
+     */
     public static final int MAX_LINE = 16_384;
 
-    /** Semantic roles independent of the display profile. */
+    /**
+     * Semantic roles independent of the display profile.
+     */
     public enum Kind {
-        /** Ordinary prose. */
+        /**
+         * Ordinary prose.
+         */
         PARAGRAPH,
-        /** Heading with level one through six. */
+        /**
+         * Heading with level one through six.
+         */
         HEADING,
-        /** Strong emphasis. */
+        /**
+         * Strong emphasis.
+         */
         STRONG,
-        /** Emphasis. */
+        /**
+         * Emphasis.
+         */
         EMPHASIS,
-        /** Inline literal. */
+        /**
+         * Inline literal.
+         */
         CODE,
-        /** Literal block. */
+        /**
+         * Literal block.
+         */
         FENCE,
-        /** Numbered item. */
+        /**
+         * Numbered item.
+         */
         ORDERED,
-        /** Bulleted item. */
+        /**
+         * Bulleted item.
+         */
         UNORDERED,
-        /** Quoted content. */
+        /**
+         * Quoted content.
+         */
         QUOTE,
-        /** Label with an opaque destination. */
+        /**
+         * Label with an opaque destination.
+         */
         LINK,
-        /** Horizontal separator. */
+        /**
+         * Horizontal separator.
+         */
         RULE,
-        /** Pipe-separated row. */
+        /**
+         * Pipe-separated row.
+         */
         TABLE
     }
 
@@ -104,7 +140,7 @@ public final class RichText {
     private RichText(Builder builder, int sourceUnits) {
         text = builder.buffer.toString();
         units = Math.max(sourceUnits, text.length() + builder.targets);
-        var ordered = new ArrayList<>(builder.spans);
+        ArrayList<Span> ordered = new ArrayList<>(builder.spans);
         ordered.sort(Comparator.comparingInt(Span::start).thenComparing(
                 Comparator.comparingInt(Span::end).reversed()).thenComparing(Span::kind));
         spans = List.copyOf(ordered);
@@ -113,7 +149,7 @@ public final class RichText {
 
     // Index semantic boundaries once, independently of width and theme.
     private void index() {
-        var ends = new ArrayList<Span>();
+        ArrayList<Span> ends = new ArrayList<>();
         int mask = 0;
         for (Span span : spans) {
             while (!ends.isEmpty() && ends.getLast().end <= span.start) {
@@ -139,7 +175,7 @@ public final class RichText {
             mask = stylesOf(ends);
             styles.put(closed.end, mask);
         }
-        var cursor = Cells.clusters(text);
+        Matcher cursor = Cells.clusters(text);
         int offset = 0;
         for (int end : styles.keySet()) {
             while (offset < end && cursor.find()) {
@@ -160,12 +196,12 @@ public final class RichText {
     }
 
     int styleAt(int offset) {
-        var entry = styles.floorEntry(offset);
+        Map.Entry<Integer, Integer> entry = styles.floorEntry(offset);
         return entry == null ? 0 : entry.getValue();
     }
 
     Span linkAt(int offset) {
-        var entry = links.floorEntry(offset);
+        Map.Entry<Integer, Span> entry = links.floorEntry(offset);
         return entry != null && offset < entry.getValue().end ? entry.getValue() : null;
     }
 

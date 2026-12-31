@@ -34,6 +34,12 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import org.egothor.savrita.render.Palette;
 import static org.egothor.savrita.terminal.Screen.Key.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -320,8 +326,8 @@ class CompositionTest {
         Command first = new Command("first", "First", () -> true, calls::incrementAndGet);
         Command last = new Command("last", "Last", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))));
-        var events = new java.util.ArrayList<Controls.Menu.Event>();
-        java.util.function.Consumer<Controls.Menu.Event> listener = events::add;
+        ArrayList<Controls.Menu.Event> events = new ArrayList<>();
+        Consumer<Controls.Menu.Event> listener = events::add;
         menu.addListener(listener);
         menu.addListener(listener);
         try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
@@ -368,7 +374,7 @@ class CompositionTest {
         Command first = new Command("first", "First", () -> true, () -> fail("wrong command"));
         Command last = new Command("last", "Last", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))));
-        var events = new java.util.ArrayList<Controls.Menu.Event>();
+        ArrayList<Controls.Menu.Event> events = new ArrayList<>();
         menu.addListener(events::add);
         try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
                 "base", 1, 1, PLAIN)) {
@@ -404,7 +410,7 @@ class CompositionTest {
         Command last = new Command("last", "Quit", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Files", List.of(first, last))))
                 .showGroups(false).bordered(true).separatorBefore("last")
-                .shortcuts(java.util.Map.of("first", "⌘-A", "last", "Alt-X"));
+                .shortcuts(Map.of("first", "⌘-A", "last", "Alt-X"));
         try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
                 "base", 1, 1, PLAIN)) {
             paint(root, 80, 8);
@@ -466,7 +472,7 @@ class CompositionTest {
 
     @Test
     void menuDisplaysMixedChecksAndConfigurableMarks() {
-        var state = new java.util.concurrent.atomic.AtomicReference<>(Controls.Menu.CheckState.MIXED);
+        AtomicReference<Controls.Menu.CheckState> state = new AtomicReference<>(Controls.Menu.CheckState.MIXED);
         Command toggle = new Command("all", "All", () -> true, () -> state.set(Controls.Menu.CheckState.CHECKED));
         Command mode = new Command("auto", "Auto", () -> true, () -> {});
         Controls.Menu menu = Controls.menu("View", List.of(new Controls.Group("Mode", List.of(toggle, mode))))
@@ -495,11 +501,11 @@ class CompositionTest {
     @Test
     void menuMarksFollowLiveStateAndRespectDisabledCommands() {
         AtomicInteger calls = new AtomicInteger();
-        java.util.concurrent.atomic.AtomicReference<String> selected = new java.util.concurrent.atomic.AtomicReference<>("a");
+        AtomicReference<String> selected = new AtomicReference<>("a");
         Command a = new Command("a", "One", () -> true, () -> selected.set("a"));
         Command b = new Command("b", "Two", () -> true, () -> selected.set("b"));
         Command toggle = new Command("toggle", "Wrap", () -> false, calls::incrementAndGet);
-        var checked = new java.util.concurrent.atomic.AtomicBoolean(true);
+        AtomicBoolean checked = new AtomicBoolean(true);
         Controls.Menu menu = Controls.menu("View", List.of(new Controls.Group("Mode", List.of(a, b, toggle))));
         assertThrows(IllegalArgumentException.class, () -> menu.radioGroup(List.of("a", "missing"), selected::get));
         assertThrows(IllegalArgumentException.class, () -> menu.radioGroup(List.of("a", "a"), selected::get));
@@ -558,7 +564,7 @@ class CompositionTest {
             press(root, RIGHT);
             for (int width : new int[]{80, 61}) {
                 Rect box = new Rect(0, 0, width, 8);
-                var palette = org.egothor.savrita.render.Palette.RGB;
+                Palette palette = Palette.RGB;
                 root.update(box, palette);
                 Frame frame = new Frame(new Screen.Profile(width, 8, false, palette));
                 root.paint(frame, box);
@@ -583,10 +589,10 @@ class CompositionTest {
         Command text = new Command("text", "Text", () -> true, () -> {});
         Controls.Menu menu = Controls.menu("File", List.of(new Controls.Group("File", List.of(branch))));
         Controls.Menu child = menu.submenu("export", List.of(new Controls.Group("Format", List.of(csv, text))));
-        var levels = new java.util.ArrayList<Controls.Menu.Event>();
-        var items = new java.util.ArrayList<Controls.Menu.Event>();
-        java.util.function.Consumer<Controls.Menu.Event> levelListener = levels::add;
-        java.util.function.Consumer<Controls.Menu.Event> itemListener = items::add;
+        ArrayList<Controls.Menu.Event> levels = new ArrayList<>();
+        ArrayList<Controls.Menu.Event> items = new ArrayList<>();
+        Consumer<Controls.Menu.Event> levelListener = levels::add;
+        Consumer<Controls.Menu.Event> itemListener = items::add;
         assertThrows(NullPointerException.class, () -> menu.addMenuListener(null));
         assertThrows(NullPointerException.class, () -> menu.addItemListener(null));
         menu.addMenuListener(levelListener);
@@ -627,10 +633,11 @@ class CompositionTest {
         Command item = new Command("light", "Light", () -> true, calls::incrementAndGet);
         Controls.Menu menu = Controls.menu("Display", List.of(new Controls.Group("Display", List.of(branch, item))));
         Controls.Menu child = menu.submenu("theme", List.of(new Controls.Group("Theme", List.of(item))));
-        menu.shortcuts(java.util.Map.of("theme", "F2"));
-        var events = new java.util.ArrayList<Controls.Menu.Event>();
+        menu.shortcuts(Map.of("theme", "F2"));
+        ArrayList<Controls.Menu.Event> events = new ArrayList<>();
         menu.addListener(events::add);
-        assertThrows(IllegalArgumentException.class, () -> menu.submenu("theme", List.of(new Controls.Group("Other", List.of(item)))));
+        assertThrows(IllegalArgumentException.class,
+                    () -> menu.submenu("theme", List.of(new Controls.Group("Other", List.of(item)))));
         try (Root root = new Root(Node.rows("app", leaf("menu", menu), leaf("base", Controls.input("A"))),
                 "base", 1, 1, PLAIN)) {
             paint(root, 80, 8);
@@ -640,7 +647,7 @@ class CompositionTest {
             Frame unicode = new Frame(new Screen.Profile(80, 8, false));
             root.paint(unicode, new Rect(0, 0, 80, 8));
             assertTrue(unicode.row(0).substring(0, 32).stripTrailing().endsWith("F2 ▶"));
-            var indicators = Controls.Menu.SubmenuIndicator.values();
+            Controls.Menu.SubmenuIndicator[] indicators = Controls.Menu.SubmenuIndicator.values();
             String[] glyphs = {"▶", "⋯", "…", "⋮", "❯", "⟩"};
             assertEquals(glyphs.length, indicators.length);
             for (int i = 0; i < indicators.length; i++) {

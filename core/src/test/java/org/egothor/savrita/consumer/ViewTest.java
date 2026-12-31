@@ -34,12 +34,16 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.List;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Command;
+import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.Tree;
 import org.egothor.savrita.ui.View;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Root;
@@ -55,22 +59,25 @@ class ViewTest {
     void customViewConsumesEnterBeforeDefaultButton() {
         Command save = new Command("save", "Save", () -> true, () -> fail("Unexpected default action"));
         View editor = new View() {
-            @Override public boolean focusable() {
+            @Override
+            public boolean focusable() {
                 return true;
             }
 
-            @Override public boolean handle(Screen.Input input) {
+            @Override
+            public boolean handle(Screen.Input input) {
                 return input.key() == Screen.Key.ENTER;
             }
 
-            @Override public void paint(Canvas canvas) {
+            @Override
+            public void paint(Canvas canvas) {
                 assertTrue(canvas.defaultButton(save));
                 assertFalse(canvas.defaultButton(null));
                 canvas.text(0, "Editor");
             }
         };
         assertTrue(editor.handleDefaultEnter());
-        try (Root root = new Root(Node.leaf("base", org.egothor.savrita.ui.Controls.input("Base")),
+        try (Root root = new Root(Node.leaf("base", Controls.input("Base")),
                 "base", 1, 1, new Theme(""))) {
             root.open(Node.leaf("editor", editor), "editor", new Rect(1, 1, 20, 6), true).defaultButton(save);
             Rect box = new Rect(0, 0, 40, 10);
@@ -88,14 +95,17 @@ class ViewTest {
             int cancellations;
             boolean pressed;
 
-            @Override public void paint(Canvas canvas) {}
+            @Override
+            public void paint(Canvas canvas) {}
 
-            @Override public boolean press(int row, int column) {
+            @Override
+            public boolean press(int row, int column) {
                 pressed = true;
                 return true;
             }
 
-            @Override public void cancelPress() {
+            @Override
+            public void cancelPress() {
                 cancellations++;
                 pressed = false;
             }
@@ -108,9 +118,11 @@ class ViewTest {
         capture.releaseOutside();
         assertEquals(2, capture.cancellations);
         View failing = new View() {
-            @Override public void paint(Canvas canvas) {}
+            @Override
+            public void paint(Canvas canvas) {}
 
-            @Override public void cancelPress() {
+            @Override
+            public void cancelPress() {
                 throw new IllegalStateException("Cancellation failed");
             }
         };
@@ -121,11 +133,13 @@ class ViewTest {
     void regionRequestsAreClippedToTheAttachedLeaf() {
         View.Invalidation[] signal = new View.Invalidation[1];
         View view = new View() {
-            @Override public void attach(Invalidation changes) {
+            @Override
+            public void attach(Invalidation changes) {
                 signal[0] = changes;
             }
 
-            @Override public void paint(Canvas canvas) {}
+            @Override
+            public void paint(Canvas canvas) {}
         };
         assertFalse(view.focusDependsOnAllocation());
         assertFalse(view.press(0, 0));
@@ -143,13 +157,13 @@ class ViewTest {
 
     @Test
     void dragClampsTheSliderAndLeavesStaticViewsUnchanged() {
-        org.egothor.savrita.ui.Controls.NumberField slider = org.egothor.savrita.ui.Controls.slider("Limit", 0, 100, 50);
+        Controls.NumberField slider = Controls.slider("Limit", 0, 100, 50);
         slider.update(new Rect(0, 0, 30, 1));
         slider.drag(0, 29);
         assertEquals(100, slider.value());
         slider.drag(0, -1);
         assertEquals(0, slider.value());
-        View text = org.egothor.savrita.ui.Controls.label("Static");
+        View text = Controls.label("Static");
         assertDoesNotThrow(() -> text.drag(0, 0));
     }
 
@@ -204,39 +218,42 @@ class ViewTest {
             private Runnable redraw;
             private Invalidation changes;
 
-            @Override public void attached(Runnable invalidate) {
+            @Override
+            public void attached(Runnable invalidate) {
                 redraw = invalidate;
             }
 
-            @Override public void attach(Invalidation next) {
+            @Override
+            public void attach(Invalidation next) {
                 changes = next;
                 View.super.attach(next);
             }
 
-            @Override public void paint(Canvas canvas) {
+            @Override
+            public void paint(Canvas canvas) {
                 if (canvas.visible(0, 0, canvas.box().width())) {
                     assertTrue(canvas.ascii());
                     assertFalse(canvas.focused());
                     assertTrue(canvas.strip(0, 0, 1, "record", "disabled").disabled());
-                    canvas.text(0, canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.COMMITTED));
+                    canvas.text(0, canvas.glyph(GlyphSet.Role.COMMITTED));
                 }
             }
         }
-        var view = new Sample();
+        Sample view = new Sample();
         assertNotNull(view.measure());
         assertFalse(view.scroll(1));
         assertFalse(view.hit(0, 0));
         view.blur();
-        var tree = new org.egothor.savrita.ui.Tree(java.util.List.of(
-                new org.egothor.savrita.ui.Tree.Item("one", "One", java.util.List.of())));
-        var nodes = Node.rows("nodes", Node.leaf("sample", view), Node.leaf("tree", tree));
+        Tree tree = new Tree(List.of(
+                new Tree.Item("one", "One", List.of())));
+        Node nodes = Node.rows("nodes", Node.leaf("sample", view), Node.leaf("tree", tree));
         try (Root root = new Root(nodes, "tree", 1, 1, Theme.modernDark())) {
             root.enabled("sample", false);
             root.enabled("tree", false);
-            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
-            var profile = new Screen.Profile(20, 4, true);
+            root.glyphs(GlyphSet.MODERN);
+            Screen.Profile profile = new Screen.Profile(20, 4, true);
             root.updateProfile(profile);
-            var frame = new Frame(profile);
+            Frame frame = new Frame(profile);
             root.paint(frame, new Rect(0, 0, 20, 4));
             assertTrue(frame.row(0).startsWith("*"));
             assertTrue(frame.row(2).contains("-One"));

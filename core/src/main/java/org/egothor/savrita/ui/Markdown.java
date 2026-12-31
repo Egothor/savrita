@@ -67,7 +67,7 @@ public final class Markdown {
      * Parses a complete document, preserving literal line breaks and tabs.
      * Unsupported markup can remain literal. Errors contain no source text.
      *
-     * @param source text with LF or CRLF line breaks, up to 1 Mi UTF-16 units
+     * @param source text with LF or CRLF line breaks, up to 1,048,576 UTF-16 units
      * @return immutable document with logical text and semantic intervals
      * @throws IllegalArgumentException for null, invalid Unicode, controls,
      *         mixed or bare CR breaks, split clusters or capacity violations
@@ -82,7 +82,7 @@ public final class Markdown {
             throw new IllegalArgumentException("Mixed Markdown line breaks");
         }
         RichText.validate(normalized);
-        var parser = new Markdown(normalized);
+        Markdown parser = new Markdown(normalized);
         parser.blocks();
         return parser.output.build(source.length());
     }
@@ -115,7 +115,7 @@ public final class Markdown {
             }
             return end;
         }
-        var code = new StringBuilder();
+        StringBuilder code = new StringBuilder();
         for (int i = row + 1; i < end; i++) {
             if (i > row + 1) {
                 code.append('\n');
@@ -130,7 +130,7 @@ public final class Markdown {
         if (!line.startsWith("|") || !line.endsWith("|") || line.length() < 3) {
             return List.of();
         }
-        var cells = new ArrayList<String>();
+        ArrayList<String> cells = new ArrayList<>();
         int start = 1;
         int i = 1;
         while (i < line.length()) {

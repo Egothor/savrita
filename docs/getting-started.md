@@ -7,6 +7,8 @@ Start with the [annotated Counter](#first-launch) for a desktop, or use [direct 
 
 ## Before you start
 
+For offscreen Java 2D drawing and images, see [Graphics installation and terminal compatibility](graphics.md). The optional 0.9.6 candidate uses a separate local dependency.
+
 Use JDK 25 with Gradle 9.9.4 or Maven 3.9.11. Both paths use **Savrita 0.9.5**. When the artifacts are available on Maven Central, use `mavenCentral()` in Gradle or Maven’s default Central repository. Remove the `exclusiveContent` block from the Gradle build or the `<repositories>` block from the Maven POM. Omit the local repository arguments below.
 
 For a local candidate, keep the supplied repository configuration and set `REPO` to the absolute directory containing `org/egothor`. Maven Central supplies other dependencies. For a source checkout, see [development builds](development-build.md).

@@ -1064,9 +1064,8 @@ final class Region {
             int clippedLeft = content.x() - (inner.x() + shiftX);
             View.Canvas canvas = new View.Canvas(frame, content, theme, current, focus == this,
                     defaultButton, clippedLeft);
-            if (node.view instanceof DocumentSurface) {
-                canvas.documentEnabled = enabled();
-            }
+            canvas.documentEnabled = enabled();
+            canvas.clipped = clipped();
             try {
                 node.view.paint(canvas);
             } catch (RuntimeException | Error failure) {

@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.data;
 
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -44,15 +45,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProgressivePickerDeadlineTest {
-    @Test void viewportPageUsesTheConfiguredPickerDeadline() {
-        var clock = new AtomicLong();
-        var box = new Rect(0, 0, 48, 6);
-        var limits = new SpillableObjectStore.Limits(2 << 20, 1 << 20, 2, 32, 8192, 2048, 1 << 20, 8, 8);
-        var options = new FilePicker.Options(null, limits, java.time.Duration.ofNanos(20));
-        try (var data = new Resources("fixture", clock::get, 10, 30);
-             var picker = FilePicker.browse(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void viewportPageUsesTheConfiguredPickerDeadline() {
+        AtomicLong clock = new AtomicLong();
+        Rect box = new Rect(0, 0, 48, 6);
+        SpillableObjectStore.Limits limits = new SpillableObjectStore.Limits(2 << 20, 1 << 20, 2, 32, 8192, 2048, 1 << 20, 8, 8);
+        FilePicker.Options options = new FilePicker.Options(null, limits, Duration.ofNanos(20));
+        try (Resources data = new Resources("fixture", clock::get, 10, 30);
+             FilePicker picker = FilePicker.browse(data, "root", "Documents", (key, context, publish) -> {
                  for (int i = 0; i < 100; i++) {
-                     var entry = new FilePicker.Entry("item" + i, "id" + i, false);
+                     FilePicker.Entry entry = new FilePicker.Entry("item" + i, "id" + i, false);
                      publish.accept(new FilePicker.Metadata(entry, 1L, null));
                  }
              }, options, ignored -> fail("Expired request accepted"))) {
@@ -78,12 +80,13 @@ class ProgressivePickerDeadlineTest {
         }
     }
 
-    @Test void deadlineAfterPartialAdmissionDisablesSelectionAndRejectsLateEntries() {
-        var clock = new AtomicLong();
-        var gate = new CountDownLatch(1);
-        var box = new Rect(0, 0, 48, 6);
-        try (var data = new Resources("fixture", clock::get, 10, 20);
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void deadlineAfterPartialAdmissionDisablesSelectionAndRejectsLateEntries() {
+        AtomicLong clock = new AtomicLong();
+        CountDownLatch gate = new CountDownLatch(1);
+        Rect box = new Rect(0, 0, 48, 6);
+        try (Resources data = new Resources("fixture", clock::get, 10, 20);
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  publish.accept(new FilePicker.Entry("one", "one", false));
                  gate.await();
                  publish.accept(new FilePicker.Entry("late", "late", false));

@@ -42,19 +42,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class GlyphSetTest {
     @Test
     void collectionSymbolsRemainSingleCellsAcrossPolicies() {
-        var ascii = new Profile(12, 4, true);
-        var unicode = new Profile(12, 4, false);
+        Profile ascii = new Profile(12, 4, true);
+        Profile unicode = new Profile(12, 4, false);
         assertTrue(GlyphSet.LEGACY.legacy());
         assertTrue(GlyphSet.BASIC.basic());
         assertTrue(GlyphSet.MODERN.ascii(ascii));
         assertFalse(GlyphSet.MODERN.ascii(unicode));
-        for (var role : GlyphSet.Role.values()) {
+        for (GlyphSet.Role role : GlyphSet.Role.values()) {
             String glyph = GlyphSet.MODERN.glyph(role, unicode);
             assertEquals(1, Cells.width(glyph, false));
             assertEquals(glyph, Cells.safe(glyph, false, true));
             assertTrue(Cells.printableAscii(GlyphSet.MODERN.glyph(role, ascii)));
         }
-        var custom = GlyphSet.MODERN.with(Map.of(GlyphSet.Role.COMMITTED, "x"));
+        GlyphSet custom = GlyphSet.MODERN.with(Map.of(GlyphSet.Role.COMMITTED, "x"));
         assertEquals("x", custom.glyph(GlyphSet.Role.COMMITTED, unicode));
         assertThrows(IllegalArgumentException.class, () -> custom.with(Map.of(GlyphSet.Role.FILE, "ab")));
     }

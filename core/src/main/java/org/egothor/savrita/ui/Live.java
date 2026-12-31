@@ -37,12 +37,16 @@ package org.egothor.savrita.ui;
 import java.lang.ref.Cleaner;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.BiFunction;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.egothor.savrita.annotation.UpdateKind;
 import java.util.function.Function;
 import org.egothor.savrita.data.Resources;
@@ -99,13 +103,14 @@ public final class Live implements AutoCloseable {
             this.handle = handle;
         }
 
-        @Override public void run() {
+        @Override
+        public void run() {
             try {
                 handle.close();
             } catch (Exception error) {
                 failure = error;
-                java.util.logging.Logger.getLogger(Live.class.getName())
-                        .log(java.util.logging.Level.WARNING, "Live registration cleanup failed", error);
+                Logger.getLogger(Live.class.getName())
+                        .log(Level.WARNING, "Live registration cleanup failed", error);
             }
         }
     }
@@ -145,7 +150,7 @@ public final class Live implements AutoCloseable {
         if (!optional && ids.length == 0 || ids.length > 256) {
             throw new IllegalArgumentException("Expected 1–256 targets");
         }
-        return java.util.Arrays.stream(ids).map(id -> resolve.apply(id, update)).toList();
+        return Arrays.stream(ids).map(id -> resolve.apply(id, update)).toList();
     }
 
     /**
@@ -250,14 +255,16 @@ public final class Live implements AutoCloseable {
             reference = new WeakReference<>(delivery);
         }
 
-        @Override public void run() {
+        @Override
+        public void run() {
             Delivery<?> target = reference.get();
             if (target != null) {
                 target.deliver();
             }
         }
 
-        @Override public void discarded() {
+        @Override
+        public void discarded() {
             Delivery<?> target = reference.get();
             if (target != null) {
                 target.discard();
@@ -292,7 +299,7 @@ public final class Live implements AutoCloseable {
         Objects.requireNonNull(callback);
         Delivery<Boolean> delivery = new Delivery<>(tick -> callback.run(), targets(ids, UpdateKind.CONTENT, true));
         Consumer<Boolean> tick = listener(delivery);
-        java.util.concurrent.ScheduledFuture<?> task = timer.scheduleAtFixedRate(() -> tick.accept(true),
+        ScheduledFuture<?> task = timer.scheduleAtFixedRate(() -> tick.accept(true),
                 milliseconds, milliseconds, TimeUnit.MILLISECONDS);
         retain(delivery, () -> task.cancel(false), true);
     }
@@ -349,7 +356,7 @@ public final class Live implements AutoCloseable {
                 pending = false;
             }
             if (!closed) {
-                var prior = events.begin(Observation.Cause.BINDING);
+                Observation.Cause prior = events.begin(Observation.Cause.BINDING);
                 try {
                     receive.accept(value);
                     invalidations.forEach(Runnable::run);
@@ -365,7 +372,8 @@ public final class Live implements AutoCloseable {
      *
      * @throws IllegalStateException on a wrong thread or failed subscription cleanup
      */
-    @Override public void close() {
+    @Override
+    public void close() {
         if (owner != Thread.currentThread()) {
             throw new IllegalStateException("Wrong thread");
         }

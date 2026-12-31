@@ -131,6 +131,8 @@ Each row names the registration or the upstream model to observe. The [signature
 | 37 | [Busy indicator](widgets/busy.md), [spinner](widgets/spinner.md) | `AnimatedView.observeActivity` | Pause and interval changes. Observe supplied busy state upstream. |
 | 38 | [WaveText](widgets/wave.md), [logo](widgets/logo.md) | `AnimatedView.observeActivity` | Wave scheduling changes. Logo is passive. |
 | 39 | [Separator](widgets/separator.md) | Theme | Passive decoration without a focus or activation event. |
+| 40 | [DrawingCanvas](widgets/drawing-canvas.md) | `DrawingCanvas.onPoint` | Optional primary click reports logical x and y. No keyboard focus or activation event. |
+| 41 | [ImageView](widgets/image-view.md) | Application model | Passive image with no input or change listener. |
 
 ## Listener signatures and examples
 

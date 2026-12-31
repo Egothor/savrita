@@ -34,11 +34,19 @@
 
 package org.egothor.savrita.data;
 
+import java.time.Duration;
+import java.util.List;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -53,10 +61,10 @@ class ResourcesTest {
 
     @Test
     void reservedCleanupRunsOnceOffOwnerEvenOnScopeChange() throws Exception {
-        var gate = new CountDownLatch(1);
-        var released = new CountDownLatch(8);
-        var owner = Thread.currentThread();
-        var onOwner = new java.util.concurrent.atomic.AtomicBoolean();
+        CountDownLatch gate = new CountDownLatch(1);
+        CountDownLatch released = new CountDownLatch(8);
+        Thread owner = Thread.currentThread();
+        AtomicBoolean onOwner = new AtomicBoolean();
         try {
             for (int i = 0; i < 8; i++) {
                 assertNotNull(data.releaseOnRetirement(() -> {
@@ -86,16 +94,16 @@ class ResourcesTest {
     @Test
     void explicitReadDeadlineDoesNotChangeOtherReads() {
         read.load("slow", (key, context) -> Source.Work.direct(new CompletableFuture<>()),
-                java.time.Duration.ofNanos(50));
+                Duration.ofNanos(50));
         time.set(10);
         data.advance();
         assertEquals(Resources.State.LOADING, read.snapshot().state());
         time.set(50);
         data.advance();
         assertEquals(Resources.Problem.TIMEOUT, read.snapshot().problem());
-        assertThrows(IllegalArgumentException.class, () -> read.load("invalid", null, java.time.Duration.ZERO));
+        assertThrows(IllegalArgumentException.class, () -> read.load("invalid", null, Duration.ZERO));
         assertThrows(IllegalArgumentException.class,
-                () -> read.load("invalid", null, java.time.Duration.ofHours(2)));
+                () -> read.load("invalid", null, Duration.ofHours(2)));
     }
 
     /**
@@ -104,13 +112,15 @@ class ResourcesTest {
      */
     @Test
     void discardedPostsAreNotDeliveredAcrossScopes() {
-        java.util.concurrent.atomic.AtomicInteger drops = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger drops = new AtomicInteger();
         Resources.QueuedUpdate update = new Resources.QueuedUpdate() {
-            @Override public void run() {
+            @Override
+            public void run() {
                 fail("Stale post");
             }
 
-            @Override public void discarded() {
+            @Override
+            public void discarded() {
                 drops.incrementAndGet();
             }
         };
@@ -146,7 +156,7 @@ class ResourcesTest {
         CompletableFuture<String> result = new CompletableFuture<>();
         CountDownLatch started = new CountDownLatch(1);
         data.wakeup(started::countDown);
-        java.util.concurrent.atomic.AtomicBoolean virtual = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean virtual = new AtomicBoolean();
         data.<String, String>resource().load("q", (key, context) -> {
             virtual.set(Thread.currentThread().isVirtual());
             return Source.Work.direct(result);
@@ -185,9 +195,9 @@ class ResourcesTest {
 
             @Override
             public Work<Page> load(Request request, Context context) {
-                PageSource.Entry entry = new Entry("k" + request.offset(), java.util.List.of("row"));
+                PageSource.Entry entry = new Entry("k" + request.offset(), List.of("row"));
                 return Work.direct(CompletableFuture.completedFuture(new Page(
-                        java.util.List.of(entry), java.util.OptionalLong.of(8), null, null)));
+                        List.of(entry), OptionalLong.of(8), null, null)));
             }
         };
         PageSource.Request first = new PageSource.Request("", null, 0, null, 1);
@@ -252,7 +262,7 @@ class ResourcesTest {
         }
     }
 
-    private void until(java.util.function.BooleanSupplier condition) {
+    private void until(BooleanSupplier condition) {
         while (!condition.getAsBoolean()) {
             assertFalse(Thread.currentThread().isInterrupted(), "No progress");
             data.advance();
@@ -389,7 +399,7 @@ class ResourcesTest {
     void saturationBoundsAllQueuesAndCloseDoesNotWaitForStuckWork() throws Exception {
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
-        java.util.Set<Thread> workers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Set<Thread> workers = ConcurrentHashMap.newKeySet();
         Source<String, String> stuck = (q, ctx) -> {
             workers.add(Thread.currentThread());
             entered.countDown();
@@ -444,7 +454,7 @@ class ResourcesTest {
         read.bind("q", "private");
         long generation = read.generation();
         Resources.Target target = read.select("key", "save");
-        var action = data.mutate(target, false, (key, context) ->
+        Resources.Mutation action = data.mutate(target, false, (key, context) ->
                 Source.Work.direct(CompletableFuture.completedFuture(Resources.Outcome.SUCCEEDED)));
         until(() -> data.metrics().active() == 0);
         assertEquals(Resources.Outcome.SUCCEEDED, action.outcome());

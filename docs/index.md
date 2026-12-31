@@ -106,6 +106,7 @@ Back to the CLI</samp></pre>
         <a href="documents/">Document workflow</a>
         <a href="rich-example/">Report and help</a>
         <a href="gallery/">Chart and widget gallery</a>
+        <a href="graphics/#visual-graphics-gallery">Graphics rendering comparison</a>
         <a href="assets/screens/chart-2.webp">Line chart</a>
         <a href="document-clipboard/">Clipboard</a>
       </div>

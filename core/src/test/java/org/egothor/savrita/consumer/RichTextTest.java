@@ -45,10 +45,10 @@ import org.junit.jupiter.api.Test;
 class RichTextTest {
     @Test
     void snapshotsPreserveLiteralTextAndTypedRanges() {
-        var builder = RichText.builder().heading(2, "*title*").paragraph("See ")
+        RichText.Builder builder = RichText.builder().heading(2, "*title*").paragraph("See ")
                 .link("guide", "topic").inline(Kind.STRONG, "!").inline(Kind.EMPHASIS, "a")
                 .inline(Kind.CODE, "b");
-        var first = builder.build();
+        RichText first = builder.build();
         builder.block(Kind.FENCE, 0, "x\ny").block(Kind.QUOTE, 0, "words")
                 .block(Kind.ORDERED, 0, "1. item").block(Kind.UNORDERED, 0, "- item")
                 .block(Kind.TABLE, 2, "a | b").block(Kind.RULE, 0, "---");
@@ -63,7 +63,7 @@ class RichTextTest {
 
     @Test
     void invalidAppendsLeavePreviousSnapshotIntact() {
-        var builder = RichText.builder().heading(6, "title");
+        RichText.Builder builder = RichText.builder().heading(6, "title");
         assertThrows(IllegalArgumentException.class, () -> builder.heading(7, "title"));
         assertThrows(IllegalArgumentException.class, () -> builder.heading(0, "title"));
         assertThrows(IllegalArgumentException.class, () -> builder.block(Kind.CODE, 0, "x"));
@@ -86,14 +86,14 @@ class RichTextTest {
 
     @Test
     void boundsLinesAndSemanticElements() {
-        var builder = RichText.builder().paragraph("x".repeat(RichText.MAX_LINE));
+        RichText.Builder builder = RichText.builder().paragraph("x".repeat(RichText.MAX_LINE));
         assertThrows(IllegalArgumentException.class, () -> builder.inline(Kind.CODE, "y"));
         assertThrows(IllegalArgumentException.class, () -> builder.paragraph("\n".repeat(RichText.MAX_ELEMENTS)));
-        var runs = RichText.builder();
+        RichText.Builder runs = RichText.builder();
         for (int i = 0; i < RichText.MAX_LINE; i++) {
             runs.inline(Kind.STRONG, "x");
         }
-        var blocks = RichText.builder();
+        RichText.Builder blocks = RichText.builder();
         for (int i = 0; i < RichText.MAX_ELEMENTS; i++) {
             blocks.paragraph("x");
         }

@@ -58,6 +58,7 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
 import java.util.function.LongFunction;
+import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
 
 /**
@@ -135,7 +136,7 @@ final class ViewerPages {
                 throw new IOException("Symbolic link");
             }
         }
-        var attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (!attrs.isRegularFile() || !Files.isReadable(file)) {
             throw new IOException("Unavailable file");
         }
@@ -147,7 +148,7 @@ final class ViewerPages {
             if (source != null) {
                 return scan(request, new Cursor(null, request, cancelled), null, progress);
             }
-            try (var reader = new StringReader(text)) {
+            try (StringReader reader = new StringReader(text)) {
                 reader.skip(request.offset());
                 return scan(request, new Cursor(reader, request, cancelled), null, progress);
             }
@@ -158,8 +159,8 @@ final class ViewerPages {
         }
         try (SeekableByteChannel channel = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             channel.position(request.offset());
-            try (var input = new Counter(Channels.newInputStream(channel));
-                 var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+            try (Counter input = new Counter(Channels.newInputStream(channel));
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
                 Page result = scan(request, new Cursor(reader, request, cancelled), before, progress);
                 if (!version().equals(before)) {
                     return stale(before);
@@ -181,7 +182,8 @@ final class ViewerPages {
             super(stream);
         }
 
-        @Override public int read(byte[] buffer, int start, int length) throws IOException {
+        @Override
+        public int read(byte[] buffer, int start, int length) throws IOException {
             int count = super.read(buffer, start, length);
             if (count > 0) {
                 bytes += count;
@@ -195,7 +197,7 @@ final class ViewerPages {
             return new Line(value, true);
         }
         // The last cluster may continue beyond the retained prefix.
-        var matcher = Cells.clusters(value.substring(0, Math.min(value.length(), UNITS + 2)));
+        Matcher matcher = Cells.clusters(value.substring(0, Math.min(value.length(), UNITS + 2)));
         int end = 0;
         while (matcher.find() && matcher.end() <= UNITS) {
             if (matcher.end() == UNITS && value.length() > UNITS + 1
@@ -264,7 +266,7 @@ final class ViewerPages {
             if (done) {
                 return null;
             }
-            var value = new StringBuilder();
+            StringBuilder value = new StringBuilder();
             boolean overflow = false;
             boolean first = offset == 0;
             int character = unit();
@@ -309,9 +311,9 @@ final class ViewerPages {
         if (position < 0) {
             return -1;
         }
-        var boundaries = new BitSet(value.length() + 1);
+        BitSet boundaries = new BitSet(value.length() + 1);
         boundaries.set(0);
-        var clusters = Cells.clusters(value);
+        Matcher clusters = Cells.clusters(value);
         while (clusters.find()) {
             boundaries.set(clusters.end());
         }
@@ -325,7 +327,7 @@ final class ViewerPages {
     }
 
     private Page scan(Request request, Cursor cursor, Version version, LongConsumer progress) throws IOException {
-        var lines = new ArrayDeque<Line>();
+        ArrayDeque<Line> lines = new ArrayDeque<Line>();
         long first = request.target();
         long next = cursor.offset;
         long visits = 0;

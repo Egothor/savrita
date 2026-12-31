@@ -3256,6 +3256,9 @@ public final class Root implements Session.View {
         if (!prepared || !box.equals(viewport) || active.skin != theme || active.mask == null) {
             throw new IllegalStateException("Update before painting");
         }
+        if (active.modal || !active.overlays.isEmpty()) {
+            frame.suppressNative();
+        }
         if (!painting.isEmpty() && frame.restore()) {
             for (Damage damage : painting) {
                 Rect area = damage.area;

@@ -1,5 +1,7 @@
 # Custom view and drawing canvas
 
+For offscreen images and Java 2D primitives, use [ImageView](image-view.md) or [DrawingCanvas](drawing-canvas.md).
+
 Use a `View` for one bounded semantic leaf. A [layout canvas](canvas.md) instead arranges children. For a standard command use a [button](button.md). Use direct code to implement the drawing callbacks. A generated [region](../annotations/composition.md) can wrap the resulting instance as a `@Part`.
 
 ## Count explicit input

@@ -4,6 +4,8 @@ A theme describes semantic roles. A screen profile describes the available termi
 
 ## Select a presentation
 
+For the raster sampling rules behind [DrawingCanvas](widgets/drawing-canvas.md) and [ImageView](widgets/image-view.md), see [Graphics installation and terminal compatibility](graphics.md#character-output).
+
 A directly constructed Root starts with legacy decorations. Application factories select Modern glyphs. See [desktop workspace](workspace.md) for the separate texture preference. Choose a theme and a glyph catalogue independently on the root owner thread.
 
 ```java

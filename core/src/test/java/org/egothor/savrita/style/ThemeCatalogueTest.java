@@ -41,11 +41,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class ThemeCatalogueTest {
     @Test
     void compositionRetainsOrderAndCreatesIndependentThemes() {
-        var standard = ThemeCatalogue.builtIns();
+        ThemeCatalogue standard = ThemeCatalogue.builtIns();
         assertEquals(List.of("modernDark", "modernLight"), standard.entries().stream()
                 .map(ThemeCatalogue.Entry::id).toList());
-        var custom = new ThemeCatalogue.Entry("studio", "Studio", () -> new Theme(":root { color: white }"));
-        var extended = standard.with(custom);
+        ThemeCatalogue.Entry custom = new ThemeCatalogue.Entry("studio", "Studio", () -> new Theme(":root { color: white }"));
+        ThemeCatalogue extended = standard.with(custom);
         assertEquals(2, standard.entries().size());
         assertEquals(3, extended.entries().size());
         assertEquals("Studio", extended.entry("studio").displayName());

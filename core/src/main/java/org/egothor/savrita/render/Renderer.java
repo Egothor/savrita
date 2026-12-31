@@ -63,7 +63,7 @@ public final class Renderer {
      * @throws NullPointerException if the profile is null
      */
     public Frame nextFrame(Screen.Profile profile) {
-        return new Frame(profile, previous);
+        return new Frame(profile, previous, screen instanceof RasterScreen raster ? raster : null);
     }
 
     /**
@@ -81,13 +81,21 @@ public final class Renderer {
      * @param frame completed frame matching the current screen profile
      * @throws IOException on write or flush failure
      */
+    // The session owns the screen and its optional extension.
+    @SuppressWarnings("PMD.CloseResource")
     public void present(Frame frame) throws IOException {
         Frame old = previous;
         previous = null; // A failed write must force a full repaint.
         if (old != null && !old.profile.equals(frame.profile)) {
             old = null;
         }
-        if (frame.emit(old, screen)) {
+        RasterScreen raster = screen instanceof RasterScreen extension ? extension : null;
+        boolean output = raster != null && frame.reconcile(raster);
+        output |= frame.emit(old, screen);
+        if (raster != null) {
+            output |= raster.place();
+        }
+        if (output) {
             screen.flush();
         }
         previous = frame;

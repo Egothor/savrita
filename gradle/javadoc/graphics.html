@@ -1,0 +1,31 @@
+<!--
+Copyright (c) 2026, Leo Galambos
+SPDX-License-Identifier: BSD-3-Clause
+See LICENSE in the project root for the full terms.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Savrita Graphics API</title></head>
+<body>
+<h1 class="title">Savrita Graphics API</h1>
+<div class="api-intro">
+  <div>
+    <h2>Draw a diagram or display an image</h2>
+    <p>Attach {@link org.egothor.savrita.graphics.DrawingCanvas} and
+    {@link org.egothor.savrita.graphics.ImageView} as ordinary view leaves.
+    Run trusted painters on the session owner. Decode external data off the owner
+    thread and submit the result through the existing dispatch path.</p>
+    <h3>Compose with windows</h3>
+    <p>The same opaque pixels supply the cell frame and eligible native placements.
+    A modal dialog returns both views to cell rendering. The terminal adapter can
+    restore native presentation when the dialog closes.</p>
+  </div>
+  <figure>
+    <img src="images/kitty-initial.png" alt="Report preview window with a Java 2D chart and a Savrita desktop image"
+         width="801" height="457">
+    <figcaption>Kitty on Fedora 45 displays both graphics inside a Savrita window.
+    The Inspect button opens a dialog over part of the image.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

@@ -39,6 +39,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -79,14 +80,15 @@ final class FileDirectory {
     record Progress(int found, int sorted, boolean sorting, List<Item> prefix) {}
 
     private static final SpillableObjectStore.Codec<Item> CODEC = new SpillableObjectStore.Codec<>() {
-        @Override public byte[] encode(Item item) throws IOException {
-            var bytes = new ByteArrayOutputStream();
-            try (var out = new DataOutputStream(bytes)) {
+        @Override
+        public byte[] encode(Item item) throws IOException {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(bytes)) {
                 Entry entry = item.entry();
                 out.writeUTF(entry.name());
                 out.writeUTF(entry.key());
                 out.writeBoolean(entry.directory());
-                var metadata = item.metadata();
+                Metadata metadata = item.metadata();
                 out.writeLong(metadata.size() == null ? -1 : metadata.size());
                 out.writeBoolean(metadata.modified() != null);
                 if (metadata.modified() != null) {
@@ -99,9 +101,10 @@ final class FileDirectory {
             return bytes.toByteArray();
         }
 
-        @Override public Item decode(byte[] bytes) throws IOException {
-            try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-                var entry = new Entry(in.readUTF(), in.readUTF(), in.readBoolean());
+        @Override
+        public Item decode(byte[] bytes) throws IOException {
+            try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+                Entry entry = new Entry(in.readUTF(), in.readUTF(), in.readBoolean());
                 long size = in.readLong();
                 Instant modified = in.readBoolean() ? Instant.ofEpochSecond(in.readLong(), in.readInt()) : null;
                 return new Item(new Metadata(entry, size < 0 ? null : size, modified), in.readUTF(), in.readInt());
@@ -162,7 +165,7 @@ final class FileDirectory {
                 try {
                     store.close();
                 } catch (IOException failure) {
-                    throw new java.io.UncheckedIOException(failure);
+                    throw new UncheckedIOException(failure);
                 }
             }
         }
@@ -191,7 +194,7 @@ final class FileDirectory {
     }
 
     synchronized Progress progress() {
-        var progress = new Progress(found, sorted, sorting, List.copyOf(prefix));
+        Progress progress = new Progress(found, sorted, sorting, List.copyOf(prefix));
         prefix.clear();
         return progress;
     }
@@ -256,7 +259,7 @@ final class FileDirectory {
                 raw.append(item);
             }
         } catch (IOException failure) {
-            throw new java.io.UncheckedIOException(failure);
+            throw new UncheckedIOException(failure);
         }
         synchronized (this) {
             check(context);
@@ -292,7 +295,7 @@ final class FileDirectory {
             return arrange(context);
         } catch (Busy busy) {
             throw new Source.Failure(Resources.Problem.BUSY, busy);
-        } catch (java.io.UncheckedIOException failure) {
+        } catch (UncheckedIOException failure) {
             return storageFailure(failure.getCause());
         } catch (IOException failure) {
             return storageFailure(failure);
@@ -314,7 +317,7 @@ final class FileDirectory {
     private Source.Work<List<Entry>> incomplete() {
         synchronized (work) {
             Request chosen = request;
-            var rows = new ArrayList<>(retained);
+            ArrayList<Item> rows = new ArrayList<>(retained);
             rows.removeIf(item -> !matches(item, chosen.order()));
             rows.sort(comparator(chosen.order()));
             result = locate(rows, chosen);
@@ -346,7 +349,7 @@ final class FileDirectory {
                 }
                 Order order = chosen.order();
                 if (raw.size() <= options.residentRecords()) {
-                    var small = new ArrayList<>(retained);
+                    ArrayList<Item> small = new ArrayList<>(retained);
                     small.removeIf(item -> !matches(item, order));
                     small.sort(comparator(order));
                     result = locate(small, chosen);

@@ -36,8 +36,13 @@ package org.egothor.savrita.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
 import org.egothor.savrita.render.Cells;
 import org.egothor.savrita.layout.Rect;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.terminal.Screen.Input;
 
 /**
@@ -140,7 +145,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
     private int width;
     private boolean ascii;
 
-    @Override public void asciiLayout(boolean ascii) {
+    @Override
+    public void asciiLayout(boolean ascii) {
         if (this.ascii != ascii) {
             this.ascii = ascii;
             width = -1;
@@ -154,7 +160,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      * @param listener owner-thread observer
      * @return removable subscription
      */
-    public Observation.Subscription observeParagraph(java.util.function.Consumer<Change> listener) {
+    public Observation.Subscription observeParagraph(Consumer<Change> listener) {
         return events.subscribe(listener);
     }
 
@@ -172,9 +178,10 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      *
      * @param value marker policy
      * @return this paragraph
+     * @throws NullPointerException for a null policy
      */
     public Paragraph prefix(Prefix value) {
-        if (prefix != java.util.Objects.requireNonNull(value)) {
+        if (prefix != Objects.requireNonNull(value)) {
             events.mutation();
             prefix = value;
             width = -1;
@@ -196,16 +203,19 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      */
     public ScrollBar.ObservableModel observableModel() {
         return new ScrollBar.ObservableModel() {
-            @Override public ScrollBar.Range range() {
+            @Override
+            public ScrollBar.Range range() {
                 return Paragraph.this.range();
             }
 
-            @Override public void position(int offset) {
+            @Override
+            public void position(int offset) {
                 Paragraph.this.position(offset);
             }
 
-            @Override public Observation.Subscription observeRange(
-                    java.util.function.Consumer<ScrollBar.RangeChange> listener) {
+            @Override
+            public Observation.Subscription observeRange(
+                    Consumer<ScrollBar.RangeChange> listener) {
                 if (ranges == null) {
                     ranges = events.signal();
                 }
@@ -220,7 +230,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
         }
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         events.retire();
         invalidate = () -> {};
     }
@@ -250,7 +261,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
     public Paragraph align(Alignment alignment) {
         if (this.alignment != alignment) {
             events.mutation();
-            this.alignment = java.util.Objects.requireNonNull(alignment);
+            this.alignment = Objects.requireNonNull(alignment);
             changed(Setting.ALIGNMENT, text.length());
         }
         return this;
@@ -286,9 +297,9 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
         if (text.equals(this.text)) {
             return;
         }
-        var prior = events.begin(events.cause());
+        Observation.Cause prior = events.begin(events.cause());
         try {
-            var before = range();
+            ScrollBar.Range before = range();
             int previous = this.text == null ? 0 : this.text.length();
             this.text = text;
             lines = List.of();
@@ -317,7 +328,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      *
      * @param invalidate owner-thread invalidation signal
      */
-    @Override public void attached(Runnable invalidate) {
+    @Override
+    public void attached(Runnable invalidate) {
         this.invalidate = invalidate;
     }
 
@@ -326,8 +338,9 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      *
      * @param box clipped content allocation in screen cells
      */
-    @Override public void update(Rect box) {
-        var before = range();
+    @Override
+    public void update(Rect box) {
+        ScrollBar.Range before = range();
         height = box.height();
         if (box.width() != width) {
             width = box.width();
@@ -363,7 +376,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
         int next = Math.clamp(position, 0, range().maximum());
         if (top != next) {
             events.mutation();
-            var before = range();
+            ScrollBar.Range before = range();
             top = next;
             invalidate.run();
             publish(before, events.cause());
@@ -377,7 +390,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
         ArrayList<Line> result = new ArrayList<>();
         int number = 1;
         boolean first = true;
-        java.util.regex.Matcher matcher = Cells.clusters(text);
+        Matcher matcher = Cells.clusters(text);
         int start = 0;
         int space = -1;
         int afterSpace = 0;
@@ -424,7 +437,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      *
      * @return true if the view needs a keyboard focus stop
      */
-    @Override public boolean focusable() {
+    @Override
+    public boolean focusable() {
         return width <= 0 || lines.size() > height;
     }
 
@@ -433,7 +447,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      *
      * @param canvas clipped drawing context valid only during this callback
      */
-    @Override public void paint(Canvas canvas) {
+    @Override
+    public void paint(Canvas canvas) {
         for (int row = 0; row < height && row + top < lines.size(); row++) {
             if (canvas.visible(row, 0, width)) {
                 Line current = lines.get(row + top);
@@ -441,9 +456,9 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
                 int column = gutter;
                 if (gutter > 0 && current.first()) {
                     String marker = switch (prefix) {
-                        case NUMBERS -> String.format(java.util.Locale.ROOT, "%" + digits + "d", current.number());
-                        case BULLET -> canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.LEAF);
-                        case OPEN -> canvas.glyph(org.egothor.savrita.render.GlyphSet.Role.BULLET_OPEN);
+                        case NUMBERS -> String.format(Locale.ROOT, "%" + digits + "d", current.number());
+                        case BULLET -> canvas.glyph(GlyphSet.Role.LEAF);
+                        case OPEN -> canvas.glyph(GlyphSet.Role.BULLET_OPEN);
                         default -> "";
                     };
                     canvas.display(row, 0, gutter, "displayLabel").text(0, marker);
@@ -493,7 +508,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
     private static boolean validSpans(String line, List<SyntaxHighlighter.Span> spans) {
         boolean[] boundaries = new boolean[line.length() + 1];
         boundaries[0] = true;
-        java.util.regex.Matcher matcher = Cells.clusters(line);
+        Matcher matcher = Cells.clusters(line);
         while (matcher.find()) {
             boundaries[matcher.end()] = true;
         }
@@ -514,7 +529,8 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
      * @param input focused keyboard or text event
      * @return true if the scrolling key was handled
      */
-    @Override public boolean handle(Input input) {
+    @Override
+    public boolean handle(Input input) {
         int maximum = range().maximum();
         int next = switch (input.key()) {
             case UP -> top - 1;
@@ -529,7 +545,7 @@ public class Paragraph implements View, ScrollBar.Model, Profiled {
         if (next == top) {
             return false;
         }
-        var prior = events.begin(Observation.Cause.KEYBOARD);
+        Observation.Cause prior = events.begin(Observation.Cause.KEYBOARD);
         try {
             position(next);
         } finally {

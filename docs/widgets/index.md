@@ -24,6 +24,8 @@ See [listeners and capabilities](../listeners.md#event-catalogue) for shared int
 
 ### Layouts and drawing
 
+[Java 2D canvas](drawing-canvas.md) · [ImageView](image-view.md) · [Graphics installation and terminal compatibility](../graphics.md)
+
 [Rows](rows.md) · [Columns](columns.md) · [Flow](flow.md) · [Grid](grid.md) · [Dock](dock.md) · [Group](group.md) · [Stack](stack.md) · [Canvas layout](canvas.md) · [Custom View and drawing canvas](custom-view.md) · [Surface](surface.md)
 
 ### Navigation
@@ -48,7 +50,7 @@ See [listeners and capabilities](../listeners.md#event-catalogue) for shared int
 
 ## Build a view tree
 
-The examples use Java 25. Widget classes belong to `org.egothor.savrita.ui`. Import the relevant JDK types and, for data sources, `org.egothor.savrita.data`. Snippets that refer to an existing `root` or `data` assume a live `Root` or `Resources` controller on the calling thread.
+The examples use Java 25. Import standard widgets from `org.egothor.savrita.ui` and optional Java 2D widgets from `org.egothor.savrita.graphics`. Import the relevant JDK types and, for data sources, `org.egothor.savrita.data`. Snippets that refer to an existing `root` or `data` assume a live `Root` or `Resources` controller on the calling thread.
 
 ```java
 import org.egothor.savrita.style.Theme;

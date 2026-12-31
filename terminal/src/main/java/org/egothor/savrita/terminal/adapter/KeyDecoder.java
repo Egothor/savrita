@@ -118,6 +118,12 @@ final class KeyDecoder {
     }
 
     private boolean osc;
+    private boolean apc;
+    private GraphicsTransport graphics;
+
+    void graphics(GraphicsTransport transport) {
+        graphics = transport;
+    }
     private char high;
 
     KeyDecoder() {
@@ -142,12 +148,13 @@ final class KeyDecoder {
             return null;
         }
         State previous = state;
+        boolean reply = responsePrefix();
         state = State.KEY;
         buffer.setLength(0);
         clear();
         // Clear the payload immediately. Allow one bounded interval for a late
         // terminator without interpreting its suffix as shortcuts or text.
-        if (!recovering && (previous == State.PASTE || previous == State.STRING || previous == State.STRING_ESC)) {
+        if (!recovering && (reply || previous == State.PASTE || previous == State.STRING || previous == State.STRING_ESC)) {
             recovering = true;
             state = previous;
             deadline = now + PAYLOAD_TIMEOUT;
@@ -162,13 +169,20 @@ final class KeyDecoder {
     }
 
     Input accept(char c, long now) {
+        // A fresh control introducer cancels an incomplete CSI. Retain the
+        // new sequence even when the previous response has already expired.
+        if (graphics != null && state == State.CSI && (c == 27 || c == 0x9b || c == 0x9f)) {
+            buffer.setLength(0);
+            recovering = false;
+            state = State.KEY;
+        }
         if (recovering && c == 7) {
             clear();
             state = State.KEY;
             recovering = false;
             return new Input(ESCAPE);
         }
-        Input event = decode(c);
+        Input event = decode(c, now);
         if (recovering) {
             if (state == State.KEY) {
                 recovering = false;
@@ -178,11 +192,19 @@ final class KeyDecoder {
         if (state != State.KEY) {
             boolean payload = state == State.PASTE || state == State.STRING || state == State.STRING_ESC;
             deadline = now + (payload ? PAYLOAD_TIMEOUT : escapeTimeout);
+            if (responsePrefix()) {
+                deadline = Math.max(deadline, graphics.probeDeadline());
+            }
         }
         return event;
     }
 
-    private Input decode(char c) {
+    private boolean responsePrefix() {
+        return graphics != null && state == State.CSI && !buffer.isEmpty()
+                && "?46".indexOf(buffer.charAt(0)) >= 0;
+    }
+
+    private Input decode(char c, long now) {
         return switch (state) {
             case KEY -> key(c);
             case ESC -> {
@@ -190,6 +212,7 @@ final class KeyDecoder {
                     yield new Input(ESCAPE);
                 }
                 osc = c == ']';
+                apc = c == '_';
                 state = switch (c) {
                     case '[' -> State.CSI;
                     case 'O' -> State.SS3;
@@ -204,7 +227,7 @@ final class KeyDecoder {
                     default -> state == State.KEY ? mnemonic(c) : null;
                 };
             }
-            case CSI -> csi(c);
+            case CSI -> csi(c, now);
             case SS3 -> {
                 if (c < '@' || c > '~') {
                     overflow = true;
@@ -227,8 +250,22 @@ final class KeyDecoder {
             case STRING, STRING_ESC -> {
                 // BEL is an alternate OSC terminator only. Other strings require ST.
                 if ((osc && c == 7) || c == 0x9c || (state == State.STRING_ESC && c == '\\')) {
+                    if (apc && graphics != null && !overflow && !recovering) {
+                        graphics.reply(buffer.toString(), now, true);
+                    }
+                    buffer.setLength(0);
                     state = State.KEY;
                 } else {
+                    if (apc && graphics != null && state == State.STRING_ESC) {
+                        overflow = true;
+                    }
+                    if (apc && graphics != null && c != 27) {
+                        if (buffer.length() < 128 && c >= ' ' && c <= '~' && state != State.STRING_ESC) {
+                            buffer.append(c);
+                        } else {
+                            overflow = true;
+                        }
+                    }
                     state = c == 27 ? State.STRING_ESC : State.STRING;
                 }
                 yield null;
@@ -284,6 +321,9 @@ final class KeyDecoder {
             }
             case 0x90, 0x98, 0x9d, 0x9e, 0x9f -> {
                 osc = c == 0x9d;
+                apc = c == 0x9f;
+                buffer.setLength(0);
+                overflow = false;
                 state = State.STRING;
                 yield null;
             }
@@ -292,7 +332,7 @@ final class KeyDecoder {
         };
     }
 
-    private Input csi(char c) {
+    private Input csi(char c, long now) {
         if (buffer.length() < 32 && c >= ' ' && c <= '~') {
             buffer.append(c);
         } else {
@@ -303,6 +343,10 @@ final class KeyDecoder {
         }
         state = State.KEY;
         if (overflow) {
+            return null;
+        }
+        if (graphics != null && !recovering && (c == 'c' || c == 't')) {
+            graphics.reply(buffer.toString(), now, false);
             return null;
         }
         if (buffer.length() == 1) {

@@ -35,9 +35,11 @@
 package org.egothor.savrita.consumer;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,7 +78,7 @@ class DocumentViewerTest {
     }
 
     private static Root root(DocumentViewer viewer) {
-        var root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark());
+        Root root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark());
         root.updateProfile(PROFILE);
         return root;
     }
@@ -85,22 +87,27 @@ class DocumentViewerTest {
         int bytes;
         int runs;
 
-        @Override public Profile profile() {
+        @Override
+        public Profile profile() {
             return PROFILE;
         }
 
-        @Override public Input read() {
+        @Override
+        public Input read() {
             throw new IllegalStateException("Output-only test");
         }
 
-        @Override public void write(Frame.Run run) {
+        @Override
+        public void write(Frame.Run run) {
             runs++;
             bytes += run.text().getBytes(StandardCharsets.UTF_8).length;
         }
 
-        @Override public void flush() {}
+        @Override
+        public void flush() {}
 
-        @Override public void close() {}
+        @Override
+        public void close() {}
     }
 
     private static Frame paint(Root root, Renderer renderer) throws IOException {
@@ -114,17 +121,17 @@ class DocumentViewerTest {
                            int bytes, int runs, int events) {}
 
     private static Measure probe(long size, boolean observed) throws IOException {
-        var calls = new AtomicInteger();
-        var events = new ArrayList<DocumentViewer.Change>();
-        try (var output = new Output(); var viewer = new DocumentViewer(size, index -> {
+        AtomicInteger calls = new AtomicInteger();
+        ArrayList<DocumentViewer.Change> events = new ArrayList<>();
+        try (Output output = new Output(); DocumentViewer viewer = new DocumentViewer(size, index -> {
             calls.incrementAndGet();
             return "record";
-        }); var root = root(viewer)) {
-            var renderer = new Renderer(output);
+        }); Root root = root(viewer)) {
+            Renderer renderer = new Renderer(output);
             Frame frame = paint(root, renderer);
             int bytes = output.bytes;
             int runs = output.runs;
-            var state = viewer.state();
+            DocumentViewer.State state = viewer.state();
             assertEquals(size, state.total());
             assertEquals(64, calls.get());
             assertEquals(64, state.visits());
@@ -142,13 +149,15 @@ class DocumentViewerTest {
             assertEquals(runs, output.runs);
             assertEquals(state, viewer.state());
             assertEquals(64, calls.get());
-            return new Measure(calls.get(), state.requests(), state.visits(), state.retained(), frame.writes(), bytes, runs, events.size());
+            return new Measure(calls.get(), state.requests(), state.visits(), state.retained(),
+                    frame.writes(), bytes, runs, events.size());
         }
     }
 
-    @Test void fixedViewportDemandAndOutputAreIndependentOfObserversAndLogicalExtent() throws IOException {
-        var small = probe(1_000_000, false);
-        var large = probe(10_000_000, false);
+    @Test
+    void fixedViewportDemandAndOutputAreIndependentOfObserversAndLogicalExtent() throws IOException {
+        Measure small = probe(1_000_000, false);
+        Measure large = probe(10_000_000, false);
         assertEquals(small, probe(1_000_000, true));
         assertEquals(large, probe(10_000_000, true));
         assertEquals(small.visits(), large.visits());
@@ -158,15 +167,16 @@ class DocumentViewerTest {
         System.out.println("1M " + small + " 10M " + large);
     }
 
-    @Test void largeFileViewportRetainsOnlyOnePageWithOrWithoutObservers(@TempDir Path temp) throws IOException {
+    @Test
+    void largeFileViewportRetainsOnlyOnePageWithOrWithoutObservers(@TempDir Path temp) throws IOException {
         Path file = temp.resolve("log");
         byte[] chunk = "record\n".repeat(10_000).getBytes(StandardCharsets.UTF_8);
-        try (var stream = Files.newOutputStream(file)) {
+        try (OutputStream stream = Files.newOutputStream(file)) {
             for (int i = 1; i <= 1000; i++) {
                 stream.write(chunk);
                 if (i == 100 || i == 1000) {
                     stream.flush();
-                    var plain = fileProbe(file, false);
+                    DocumentViewer.State plain = fileProbe(file, false);
                     assertEquals(plain, fileProbe(file, true));
                     assertEquals(64, plain.visits());
                     assertEquals(384, plain.retained());
@@ -178,21 +188,21 @@ class DocumentViewerTest {
     }
 
     private static DocumentViewer.State fileProbe(Path file, boolean observed) throws IOException {
-        try (var output = new Output(); var data = new Resources("fixture");
-             var viewer = new DocumentViewer(data, file); var root = root(viewer)) {
-            var events = new ArrayList<DocumentViewer.Change>();
+        try (Output output = new Output(); Resources data = new Resources("fixture");
+             DocumentViewer viewer = new DocumentViewer(data, file); Root root = root(viewer)) {
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             if (observed) {
                 viewer.observeViewer(events::add);
             }
             settle(data, viewer);
-            var state = viewer.state();
+            DocumentViewer.State state = viewer.state();
             assertEquals(1, state.requests());
             if (observed) {
                 assertEquals(1, events.size());
                 assertEquals(Read.PENDING, events.getFirst().before().read());
                 assertEquals(state, events.getFirst().after());
             }
-            var renderer = new Renderer(output);
+            Renderer renderer = new Renderer(output);
             paint(root, renderer);
             int bytes = output.bytes;
             int runs = output.runs;
@@ -205,9 +215,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void indexedJumpUsesDirectDemandAndUnsupportedSearchIsExplicit() {
-        var calls = new AtomicInteger();
-        try (var viewer = new DocumentViewer(10_000_000, index -> {
+    @Test
+    void indexedJumpUsesDirectDemandAndUnsupportedSearchIsExplicit() {
+        AtomicInteger calls = new AtomicInteger();
+        try (DocumentViewer viewer = new DocumentViewer(10_000_000, index -> {
             calls.incrementAndGet();
             return "item " + index;
         })) {
@@ -222,8 +233,9 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void logicalSearchHonorsGraphemesDoesNotWrapAndReportsActualEndpoints() {
-        try (var viewer = new DocumentViewer("\ufeffa\u0301\t界\r\nword word\n")) {
+    @Test
+    void logicalSearchHonorsGraphemesDoesNotWrapAndReportsActualEndpoints() {
+        try (DocumentViewer viewer = new DocumentViewer("\ufeffa\u0301\t界\r\nword word\n")) {
             viewer.update(BOX);
             assertEquals(3, viewer.state().total());
             assertTrue(viewer.search("a", false));
@@ -244,10 +256,11 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void manualNavigationPausesTailAndExplicitResumeRestoresIt() {
-        try (var viewer = new DocumentViewer("first\nsecond\nthird"); var root = root(viewer)) {
+    @Test
+    void manualNavigationPausesTailAndExplicitResumeRestoresIt() {
+        try (DocumentViewer viewer = new DocumentViewer("first\nsecond\nthird"); Root root = root(viewer)) {
             viewer.update(BOX);
-            var events = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             viewer.follow(true);
             assertEquals(2, viewer.navigation().caret().row());
@@ -264,11 +277,12 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void emptySourceAndFollowNoOpsDoNotCreateRequests() {
-        try (var viewer = new DocumentViewer("")) {
+    @Test
+    void emptySourceAndFollowNoOpsDoNotCreateRequests() {
+        try (DocumentViewer viewer = new DocumentViewer("")) {
             assertEquals(Read.EMPTY, viewer.state().read());
             assertEquals(0, viewer.state().total());
-            var events = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             viewer.cancel();
             viewer.follow(false);
@@ -284,10 +298,11 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void registrationSnapshotsSurviveRemovalAndNestedActionsRemainFifo() {
-        try (var viewer = new DocumentViewer("fixture")) {
-            var sequence = new ArrayList<String>();
-            var removed = new Observation.Subscription[1];
+    @Test
+    void registrationSnapshotsSurviveRemovalAndNestedActionsRemainFifo() {
+        try (DocumentViewer viewer = new DocumentViewer("fixture")) {
+            ArrayList<String> sequence = new ArrayList<>();
+            Observation.Subscription[] removed = new Observation.Subscription[1];
             viewer.observeViewer(event -> {
                 sequence.add("first " + event.after().follow());
                 if (event.kind() == Kind.FOLLOW && event.after().follow() == Follow.ON) {
@@ -312,17 +327,18 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void realFileUsesBoundedPageThenExplicitSearchAndSequentialCheckpoint(@TempDir Path temp) throws IOException {
+    @Test
+    void realFileUsesBoundedPageThenExplicitSearchAndSequentialCheckpoint(@TempDir Path temp) throws IOException {
         Path file = temp.resolve("log");
         Files.writeString(file, "record\n".repeat(200_000) + "needle");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             assertEquals(Read.PENDING, viewer.state().read());
             settle(data, viewer);
             assertEquals(Read.READY, viewer.state().read());
             assertEquals(-1, viewer.state().total());
             assertEquals(64, viewer.state().visits());
             assertTrue(viewer.state().bytes() < Files.size(file));
-            var initial = viewer.state();
+            DocumentViewer.State initial = viewer.state();
             viewer.observeViewer(event -> {});
             viewer.update(BOX);
             assertEquals(initial, viewer.state());
@@ -340,10 +356,11 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void utf8AndLineEndingsSurvivePageAndDecoderBoundaries(@TempDir Path temp) throws IOException {
+    @Test
+    void utf8AndLineEndingsSurvivePageAndDecoderBoundaries(@TempDir Path temp) throws IOException {
         String first = "\ufeff" + "x".repeat(4093) + "\r\n" + "y".repeat(4093) + "界\r\n";
         Path file = Files.writeString(temp.resolve("unicode"), first + "a\r\n".repeat(62) + "𝄞e\u0301\t界  ");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             assertEquals(64, viewer.state().lines());
             assertEquals(Read.READY, viewer.state().read());
@@ -364,9 +381,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void sourceReplacementDuringSeekCannotRestoreOldPage(@TempDir Path temp) throws IOException {
+    @Test
+    void sourceReplacementDuringSeekCannotRestoreOldPage(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "a\n".repeat(100));
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             viewer.select(0, 0, 0, 1);
             Files.writeString(file, "other");
@@ -383,9 +401,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void longFileLineIsPartialAndDoesNotTriggerWholeFileRead(@TempDir Path temp) throws IOException {
+    @Test
+    void longFileLineIsPartialAndDoesNotTriggerWholeFileRead(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("long"), "x".repeat(1_000_000) + "\nend");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             assertEquals(Read.PARTIAL, viewer.state().read());
             assertEquals(4096, viewer.state().retained());
@@ -400,11 +419,12 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void fileChangesInvalidateSelectionAndReportGrowthTruncationReplacement(@TempDir Path temp) throws IOException {
+    @Test
+    void fileChangesInvalidateSelectionAndReportGrowthTruncationReplacement(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "one");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
-            var changes = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> changes = new ArrayList<>();
             viewer.observeViewer(changes::add);
             viewer.follow(true);
             settle(data, viewer);
@@ -419,7 +439,7 @@ class DocumentViewerTest {
             assertEquals(0, viewer.navigation().caret().row());
             assertEquals(3, viewer.state().generation());
             Path replacement = Files.writeString(temp.resolve("replacement"), "b");
-            Files.move(replacement, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(replacement, file, StandardCopyOption.REPLACE_EXISTING);
             viewer.refresh();
             settle(data, viewer);
             assertEquals(4, viewer.state().generation());
@@ -430,9 +450,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void failedSearchAndCancelledTailRetainDistinctDispositions(@TempDir Path temp) throws IOException {
+    @Test
+    void failedSearchAndCancelledTailRetainDistinctDispositions(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "one");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             viewer.follow(true);
             viewer.cancel();
@@ -448,9 +469,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void cancellationAndScopeRetirementCannotAdoptLatePages(@TempDir Path temp) throws IOException {
+    @Test
+    void cancellationAndScopeRetirementCannotAdoptLatePages(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "a\n".repeat(100_000));
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             viewer.search("absent", false);
             viewer.cancel();
@@ -467,16 +489,17 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void malformedEncodingAndInvalidFilesFailWithoutRawDiagnostics(@TempDir Path temp) throws IOException {
+    @Test
+    void malformedEncodingAndInvalidFilesFailWithoutRawDiagnostics(@TempDir Path temp) throws IOException {
         for (byte[] bytes : List.of(new byte[]{(byte) 0xc3}, new byte[]{0}, new byte[]{13, 65})) {
             Path file = Files.write(temp.resolve("invalid"), bytes);
-            try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+            try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
                 settle(data, viewer);
                 assertEquals(Read.FAILED, viewer.state().read());
                 assertEquals(0, viewer.state().retained());
             }
         }
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, temp)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, temp)) {
             settle(data, viewer);
             assertEquals(Read.FAILED, viewer.state().read());
             assertThrows(IllegalArgumentException.class,
@@ -484,8 +507,9 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void horizontalNavigationCrossesTheResidentPageAtLogicalBoundaries() {
-        try (var viewer = new DocumentViewer("é\n".repeat(80))) {
+    @Test
+    void horizontalNavigationCrossesTheResidentPageAtLogicalBoundaries() {
+        try (DocumentViewer viewer = new DocumentViewer("é\n".repeat(80))) {
             viewer.jump(63);
             viewer.handle(new Screen.Input(Screen.Key.END));
             viewer.handle(new Screen.Input(Screen.Key.RIGHT));
@@ -495,11 +519,12 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void progressEventsPrecedeSearchCompletionOnTheOwner(@TempDir Path temp) throws IOException {
+    @Test
+    void progressEventsPrecedeSearchCompletionOnTheOwner(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "a\n".repeat(20000) + "needle");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
-            var events = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             assertTrue(viewer.search("needle", false));
             settle(data, viewer);
@@ -511,9 +536,10 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void cachedJumpAndRefreshReportActualReadAndSearchTransitions() {
-        try (var viewer = new DocumentViewer("one\ntwo")) {
-            var events = new ArrayList<DocumentViewer.Change>();
+    @Test
+    void cachedJumpAndRefreshReportActualReadAndSearchTransitions() {
+        try (DocumentViewer viewer = new DocumentViewer("one\ntwo")) {
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             viewer.jump(-1);
             assertEquals(Read.UNAVAILABLE, events.getLast().after().read());
@@ -530,12 +556,13 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void scopeRetirementDuringFollowRedactsAndRetiresPendingDemand(@TempDir Path temp) throws IOException {
+    @Test
+    void scopeRetirementDuringFollowRedactsAndRetiresPendingDemand(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "one");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             viewer.follow(true);
-            var events = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             data.scope("next");
             assertEquals(Read.STALE, viewer.state().read());
@@ -550,12 +577,13 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void pendingTailRefreshSupersedesWithoutPausing(@TempDir Path temp) throws IOException {
+    @Test
+    void pendingTailRefreshSupersedesWithoutPausing(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "one\ntwo");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
             viewer.follow(true);
-            var events = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> events = new ArrayList<>();
             viewer.observeViewer(events::add);
             viewer.refresh();
             assertEquals(Read.CANCELLED, events.getFirst().after().read());
@@ -568,27 +596,28 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void retirementClearsEveryReachableReadState(@TempDir Path temp) throws IOException {
-        var unavailable = new DocumentViewer("one");
+    @Test
+    void retirementClearsEveryReachableReadState(@TempDir Path temp) throws IOException {
+        DocumentViewer unavailable = new DocumentViewer("one");
         unavailable.jump(-1);
-        var failed = new DocumentViewer("a\rb");
-        var partial = new DocumentViewer("x".repeat(4097));
-        var empty = new DocumentViewer("");
-        var ready = new DocumentViewer("ready");
+        DocumentViewer failed = new DocumentViewer("a\rb");
+        DocumentViewer partial = new DocumentViewer("x".repeat(4097));
+        DocumentViewer empty = new DocumentViewer("");
+        DocumentViewer ready = new DocumentViewer("ready");
         Path file = Files.writeString(temp.resolve("log"), "one\ntwo");
-        try (var data = new Resources("fixture")) {
-            var cancelled = new DocumentViewer(data, file);
+        try (Resources data = new Resources("fixture")) {
+            DocumentViewer cancelled = new DocumentViewer(data, file);
             settle(data, cancelled);
             cancelled.search("two", false);
             cancelled.cancel();
-            var pending = new DocumentViewer(data, file);
-            var stale = new DocumentViewer(data, file);
+            DocumentViewer pending = new DocumentViewer(data, file);
+            DocumentViewer stale = new DocumentViewer(data, file);
             settle(data, stale);
-            var views = List.of(empty, partial, failed, cancelled, unavailable, ready, pending);
+            List<DocumentViewer> views = List.of(empty, partial, failed, cancelled, unavailable, ready, pending);
             assertEquals(List.of(Read.EMPTY, Read.PARTIAL, Read.FAILED, Read.CANCELLED, Read.UNAVAILABLE,
                     Read.READY, Read.PENDING), views.stream().map(v -> v.state().read()).toList());
-            for (var view : views) {
-                var changes = new ArrayList<DocumentViewer.Change>();
+            for (DocumentViewer view : views) {
+                ArrayList<DocumentViewer.Change> changes = new ArrayList<>();
                 view.observeViewer(changes::add);
                 view.close();
                 view.close();
@@ -608,11 +637,12 @@ class DocumentViewerTest {
         }
     }
 
-    @Test void retriesKeepOrderAcrossCancellationAndReplacement(@TempDir Path temp) throws IOException {
+    @Test
+    void retriesKeepOrderAcrossCancellationAndReplacement(@TempDir Path temp) throws IOException {
         Path file = Files.writeString(temp.resolve("log"), "one\ntwo");
-        try (var data = new Resources("fixture"); var viewer = new DocumentViewer(data, file)) {
+        try (Resources data = new Resources("fixture"); DocumentViewer viewer = new DocumentViewer(data, file)) {
             settle(data, viewer);
-            var changes = new ArrayList<DocumentViewer.Change>();
+            ArrayList<DocumentViewer.Change> changes = new ArrayList<>();
             viewer.observeViewer(changes::add);
             assertFalse(viewer.search("", false));
             assertEquals(Search.UNSUPPORTED, changes.getLast().after().search());

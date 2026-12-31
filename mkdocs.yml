@@ -47,6 +47,7 @@ nav:
   - Home: index.md
   - Learn:
       - Getting Started: getting-started.md
+      - Graphics installation and terminal compatibility: graphics.md
       - Inline output: inline.md
       - Listen and edit a record: counter-form.md
       - Direct Java: direct.md
@@ -132,6 +133,8 @@ nav:
               - Group: widgets/group.md
               - Stack: widgets/stack.md
               - Canvas layout: widgets/canvas.md
+              - Java 2D canvas: widgets/drawing-canvas.md
+              - ImageView: widgets/image-view.md
               - Custom view: widgets/custom-view.md
               - Surface and borders: widgets/surface.md
           - Text and form fields:

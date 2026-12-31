@@ -37,6 +37,7 @@ package org.egothor.savrita.ui;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +47,7 @@ import org.egothor.savrita.data.Source;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.render.Renderer;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.FilePicker.Entry;
@@ -88,20 +90,21 @@ class ProgressivePickerTest {
         return root;
     }
 
-    @Test void partialSelectionSurvivesFinalSortingAndAnimationStops() {
-        var gate = new CountDownLatch(1);
-        var accepted = new ArrayList<Entry>();
-        var events = new ArrayList<FilePicker.Change>();
-        var calls = new AtomicInteger();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void partialSelectionSurvivesFinalSortingAndAnimationStops() {
+        CountDownLatch gate = new CountDownLatch(1);
+        ArrayList<Entry> accepted = new ArrayList<>();
+        ArrayList<FilePicker.Change> events = new ArrayList<>();
+        AtomicInteger calls = new AtomicInteger();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  calls.incrementAndGet();
                  publish.accept(FIRST);
                  gate.await();
                  publish.accept(SECOND);
                  publish.accept(DIRECTORY);
              }, accepted::add);
-             var root = root(picker)) {
+             Root root = root(picker)) {
             picker.observe(events::add);
             await(data, picker, Status.PARTIAL);
             assertEquals(1, picker.discovered());
@@ -143,11 +146,12 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void cancelledOrSupersededWorkersCannotPublishLateEntries() {
-        var gate = new CountDownLatch(1);
-        var calls = new AtomicInteger();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void cancelledOrSupersededWorkersCannotPublishLateEntries() {
+        CountDownLatch gate = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  if (calls.incrementAndGet() == 1) {
                      publish.accept(FIRST);
                      gate.await();
@@ -174,13 +178,14 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void failedPartialEntriesCannotBeAccepted() {
-        for (var problem : List.of(Resources.Problem.TIMEOUT, Resources.Problem.BUSY,
+    @Test
+    void failedPartialEntriesCannotBeAccepted() {
+        for (Resources.Problem problem : List.of(Resources.Problem.TIMEOUT, Resources.Problem.BUSY,
                 Resources.Problem.UNAVAILABLE, Resources.Problem.INTERNAL)) {
-            var gate = new CountDownLatch(1);
-            var accepted = new ArrayList<Entry>();
-            try (var data = new Resources("fixture");
-                 var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+            CountDownLatch gate = new CountDownLatch(1);
+            ArrayList<Entry> accepted = new ArrayList<>();
+            try (Resources data = new Resources("fixture");
+                 FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                      publish.accept(FIRST);
                      gate.await();
                      throw new Source.Failure(problem);
@@ -198,9 +203,10 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void ioFailureAndExpiredScopePreventAcceptance() {
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void ioFailureAndExpiredScopePreventAcceptance() {
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  throw new IOException("unavailable");
              }, ignored -> fail("Unexpected acceptance"))) {
             await(data, picker, Status.UNAVAILABLE);
@@ -212,7 +218,8 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void capacityAndObserverParityUseOneDirectoryRequest() {
+    @Test
+    void capacityAndObserverParityUseOneDirectoryRequest() {
         for (int size : List.of(0, 256, 257)) {
             assertEquals(measure(size, false), measure(size, true));
         }
@@ -221,17 +228,17 @@ class ProgressivePickerTest {
     private record Measure(FilePicker.State state, int discovered, int calls, List<String> rows, List<Entry> accepted) {}
 
     private static Measure measure(int size, boolean observed) {
-        var calls = new AtomicInteger();
-        var events = new ArrayList<FilePicker.Change>();
-        var accepted = new ArrayList<Entry>();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+        AtomicInteger calls = new AtomicInteger();
+        ArrayList<FilePicker.Change> events = new ArrayList<>();
+        ArrayList<Entry> accepted = new ArrayList<>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  calls.incrementAndGet();
                  for (int i = 0; i < size; i++) {
                      publish.accept(new Entry("item" + i, "id" + i, false));
                  }
              }, accepted::add);
-             var root = root(picker)) {
+             Root root = root(picker)) {
             if (observed) {
                 picker.observe(events::add);
                 assertTrue(events.isEmpty());
@@ -259,15 +266,16 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void loadingIsAnimatedAndLateScopeUpdatesAreIgnored() {
-        var gate = new CountDownLatch(1);
-        var events = new ArrayList<FilePicker.Change>();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void loadingIsAnimatedAndLateScopeUpdatesAreIgnored() {
+        CountDownLatch gate = new CountDownLatch(1);
+        ArrayList<FilePicker.Change> events = new ArrayList<>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  gate.await();
                  publish.accept(FIRST);
              }, ignored -> fail("Unexpected acceptance"));
-             var root = root(picker)) {
+             Root root = root(picker)) {
             picker.observe(events::add);
             assertEquals(Status.LOADING, picker.state().status());
             assertEquals(0, picker.discovered());
@@ -288,12 +296,13 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void clickResolvesTheDisplayedKeyAcrossUnadoptedInsertion() throws InterruptedException {
-        var gate = new CountDownLatch(1);
-        var published = new CountDownLatch(1);
-        var accepted = new ArrayList<Entry>();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void clickResolvesTheDisplayedKeyAcrossUnadoptedInsertion() throws InterruptedException {
+        CountDownLatch gate = new CountDownLatch(1);
+        CountDownLatch published = new CountDownLatch(1);
+        ArrayList<Entry> accepted = new ArrayList<>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  publish.accept(FIRST);
                  gate.await();
                  publish.accept(SECOND);
@@ -312,33 +321,39 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void wakeWinsOverSpinnerDamageAndSettledRepaintEmitsNothing() throws Exception {
-        var gate = new CountDownLatch(1);
-        var published = new CountDownLatch(1);
-        var finish = new CountDownLatch(1);
-        var requests = new AtomicInteger();
-        var runs = new AtomicInteger();
-        try (var data = new Resources("fixture");
-             var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+    @Test
+    void wakeWinsOverSpinnerDamageAndSettledRepaintEmitsNothing() throws Exception {
+        CountDownLatch gate = new CountDownLatch(1);
+        CountDownLatch published = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        AtomicInteger requests = new AtomicInteger();
+        AtomicInteger runs = new AtomicInteger();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                  requests.incrementAndGet();
                  gate.await();
                  publish.accept(FIRST);
                  published.countDown();
                  finish.await();
              }, ignored -> {});
-             var root = root(picker);
-             var output = new Screen() {
-                 @Override public Profile profile() {
+             Root root = root(picker);
+             Screen output = new Screen() {
+                 @Override
+                 public Profile profile() {
                      return PROFILE;
                  }
-                 @Override public Input read() {
+                 @Override
+                 public Input read() {
                      throw new IllegalStateException("Output only");
                  }
-                 @Override public void write(Frame.Run run) {
+                 @Override
+                 public void write(Frame.Run run) {
                      runs.incrementAndGet();
                  }
-                 @Override public void flush() {}
-                 @Override public void close() {}
+                 @Override
+                 public void flush() {}
+                 @Override
+                 public void close() {}
              }) {
             root.animate(1L, true);
             gate.countDown();
@@ -354,7 +369,7 @@ class ProgressivePickerTest {
             await(data, picker, Status.READY);
             root.invalidate();
             root.updateProfile(PROFILE);
-            var renderer = new org.egothor.savrita.render.Renderer(output);
+            Renderer renderer = new Renderer(output);
             Frame frame = renderer.nextFrame(PROFILE);
             root.paint(frame, BOX);
             renderer.present(frame);
@@ -372,19 +387,20 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void fullWorkerQueueRejectsAListingWithoutCallingItsProvider() {
-        var release = new CountDownLatch(1);
-        try (var data = new Resources("fixture")) {
+    @Test
+    void fullWorkerQueueRejectsAListingWithoutCallingItsProvider() {
+        CountDownLatch release = new CountDownLatch(1);
+        try (Resources data = new Resources("fixture")) {
             for (int i = 0; i < 6; i++) {
                 Resources.Read<Integer, String> read = data.resource();
                 read.load(i, (key, context) -> {
                     release.await();
-                    return Source.Work.direct(java.util.concurrent.CompletableFuture.completedFuture("done"));
+                    return Source.Work.direct(CompletableFuture.completedFuture("done"));
                 });
             }
             assertEquals(2, data.metrics().active());
             assertEquals(4, data.metrics().pending());
-            try (var picker = FilePicker.progressive(data, "root", "Documents",
+            try (FilePicker picker = FilePicker.progressive(data, "root", "Documents",
                     (key, context, publish) -> fail("Unexpected provider call"), ignored -> {})) {
                 await(data, picker, Status.BUSY);
                 assertEquals(0, picker.discovered());
@@ -396,14 +412,15 @@ class ProgressivePickerTest {
         }
     }
 
-    @Test void admissionExhaustionAndRefreshHaveDistinctOutcomes() {
-        var calls = new AtomicInteger();
-        try (var data = new Resources("fixture")) {
+    @Test
+    void admissionExhaustionAndRefreshHaveDistinctOutcomes() {
+        AtomicInteger calls = new AtomicInteger();
+        try (Resources data = new Resources("fixture")) {
             for (int i = 0; i < 16; i++) {
                 assertTrue(data.post(() -> {}));
             }
-            var completed = new CountDownLatch(1);
-            try (var picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
+            CountDownLatch completed = new CountDownLatch(1);
+            try (FilePicker picker = FilePicker.progressive(data, "root", "Documents", (key, context, publish) -> {
                 try {
                     calls.incrementAndGet();
                     publish.accept(FIRST);

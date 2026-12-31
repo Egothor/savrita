@@ -49,7 +49,7 @@ class MarkdownTest {
     void projectsBlocksAndInlineMarkupIntoTheSameModel() {
         String source = "# Title\r\n\r\n**bold** and *soft* with `a*b` [go](topic)\r\n"
                 + "> - item\r\n1. ordered\r\n---\r\n```java\r\n**literal**\r\n```";
-        var parsed = Markdown.parse(source);
+        RichText parsed = Markdown.parse(source);
         assertEquals("Title\n\nbold and soft with a*b go\n- item\n1. ordered\n---\n**literal**", parsed.text());
         assertEquals(source.length(), parsed.units());
         assertEquals(List.of(Kind.HEADING, Kind.PARAGRAPH, Kind.PARAGRAPH, Kind.STRONG, Kind.EMPHASIS,
@@ -61,7 +61,7 @@ class MarkdownTest {
 
     @Test
     void constrainedTablesRetainCellOrderAndMalformedRows() {
-        var parsed = Markdown.parse("| A | B |\n| --- | --- |\n| x | y |\n| bad |");
+        RichText parsed = Markdown.parse("| A | B |\n| --- | --- |\n| x | y |\n| bad |");
         assertEquals("A | B\nx | y\n| bad |", parsed.text());
         assertEquals(2, parsed.spans().getFirst().level());
         assertEquals(Kind.TABLE, parsed.spans().get(1).kind());
@@ -82,7 +82,7 @@ class MarkdownTest {
     void nestedLinksAndAmbiguousDelimitersStayLiteral() {
         for (String source : List.of("[outer [inner](inside)](outside)", "***bold***",
                 "``code``", "[a](x(*b*))", "![a [b](x)](y)")) {
-            var parsed = Markdown.parse(source);
+            RichText parsed = Markdown.parse(source);
             assertEquals(source, parsed.text());
             assertEquals(1, parsed.spans().size());
         }
@@ -93,7 +93,7 @@ class MarkdownTest {
     @Test
     void uriTargetsRemainOpaqueAndNeverBecomeVisibleMarkup() {
         for (String target : List.of("https://example.invalid", "file:///missing", "javascript:alert", "../x")) {
-            var parsed = Markdown.parse("[open](" + target + ")");
+            RichText parsed = Markdown.parse("[open](" + target + ")");
             assertEquals("open", parsed.text());
             assertEquals(target, parsed.spans().getLast().target());
         }
@@ -103,7 +103,7 @@ class MarkdownTest {
     void rejectsControlsBinaryAndMalformedInputWithoutEchoingText() {
         for (String source : List.of("a\u0000", "\u001b]52;x", "\u009b", "\ud800", "\udc00", "a\rb",
                 "a\r\nb\nc", "\u202e", "[label](\u0007)")) {
-            var error = assertThrows(IllegalArgumentException.class, () -> Markdown.parse(source));
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> Markdown.parse(source));
             assertTrue(error.getMessage().length() < 64);
         }
         assertThrows(IllegalArgumentException.class, () -> Markdown.parse(null));

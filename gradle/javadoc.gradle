@@ -4,13 +4,14 @@
  * See LICENSE in the project root for the full terms.
  */
 
-// Keep the three API trees adjacent so offline links also work on GitHub Pages.
+// Keep the four API trees adjacent so offline links also work on GitHub Pages.
 def api = layout.buildDirectory.dir('docs/javadoc')
 def coreDocs = project(':core').tasks.named('javadoc', Javadoc)
 def references = [
-    core: [title: 'Core', image: 'parts/browse.webp'],
-    terminal: [title: 'Terminal', image: 'handover.webp'],
-    processor: [title: 'Annotation Processor', image: 'budget-validation.webp']
+    core: [title: 'Core', image: 'screens/parts/browse.webp'],
+    terminal: [title: 'Terminal', image: 'screens/handover.webp'],
+    graphics: [title: 'Graphics', image: 'graphics/kitty-initial.png'],
+    processor: [title: 'Annotation Processor', image: 'screens/budget-validation.webp']
 ]
 
 references.each { module, reference ->
@@ -18,7 +19,7 @@ references.each { module, reference ->
             project(":$module").tasks.named('javadoc', Javadoc)
     def overview = file("gradle/javadoc/${module}.html")
     def stylesheet = file('gradle/javadoc/savrita.css')
-    def screenshot = file("docs/assets/screens/${reference.image}")
+    def screenshot = file("docs/assets/${reference.image}")
     def apiTitle = "Savrita ${reference.title} API"
     task.configure {
         destinationDir = api.get().dir(module).asFile

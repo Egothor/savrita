@@ -69,6 +69,8 @@ public final class JLineBackend implements TerminalBackend {
     private final Palette palette;
     private final boolean mouse;
     private final int escapeMillis;
+    private final GraphicsPolicy policy;
+    private GraphicsTransport graphics;
 
     /**
      * Selects a monochrome display policy.
@@ -119,6 +121,23 @@ public final class JLineBackend implements TerminalBackend {
      * @throws NullPointerException for a null palette
      */
     public JLineBackend(boolean ascii, Palette palette, boolean mouse, int escapeMillis) {
+        this(ascii, palette, mouse, escapeMillis, GraphicsPolicy.AUTO);
+    }
+
+    /**
+     * A graphics leaf can trigger a bounded probe for the selected profile.
+     * Native transfers require positive capability and geometry evidence.
+     *
+     * @param ascii true for ASCII-only output
+     * @param palette explicit display policy
+     * @param mouse whether to enable SGR mouse reporting
+     * @param escapeMillis inter-character timeout from 10 through 1000 milliseconds
+     * @param policy graphics preference
+     * @throws IllegalArgumentException for a timeout outside 10 through 1000
+     * @throws NullPointerException for a null palette or policy
+     */
+    public JLineBackend(boolean ascii, Palette palette, boolean mouse, int escapeMillis, GraphicsPolicy policy) {
+        this.policy = Objects.requireNonNull(policy);
         if (escapeMillis < 10 || escapeMillis > 1000) {
             throw new IllegalArgumentException("Expected 10–1000 milliseconds");
         }
@@ -126,6 +145,15 @@ public final class JLineBackend implements TerminalBackend {
         this.ascii = ascii;
         this.palette = Objects.requireNonNull(palette);
         this.mouse = mouse;
+    }
+
+    /**
+     * Reports the last effective representation on the owner thread.
+     *
+     * @return the active protocol or a character fallback reason
+     */
+    public String graphicsStatus() {
+        return graphics == null ? "CHARACTER_ONLY: no graphics request" : graphics.status();
     }
 
     /**
@@ -157,9 +185,10 @@ public final class JLineBackend implements TerminalBackend {
         log.fine("Opening system terminal");
         requireTerminal();
         claim();
+        graphics = null;
         Connection screen;
         try {
-            screen = new Connection(ascii, palette, mouse, escapeMillis);
+            screen = new Connection(ascii, palette, mouse, escapeMillis, this);
         } catch (IOException | RuntimeException | Error failure) {
             release();
             throw failure;
@@ -262,7 +291,10 @@ public final class JLineBackend implements TerminalBackend {
      * Owns the active JLine terminal and its input reader.
      * The session thread performs decoding and output while the reader transfers raw characters.
      */
-    private static final class Connection implements Screen.Wakeable, Screen.Confidential {
+    private static final class Connection implements Screen.Wakeable, Screen.Confidential,
+            org.egothor.savrita.render.RasterScreen {
+        private final JLineBackend backend;
+        private GraphicsTransport graphics;
         private final Terminal terminal;
         private final Osc52 osc52;
         private final boolean ascii;
@@ -284,7 +316,8 @@ public final class JLineBackend implements TerminalBackend {
         private boolean active;
         private Ink current = new Ink(-1, -1, 0);
 
-        Connection(boolean ascii, Palette palette, boolean mouse, int escapeMillis) throws IOException {
+        Connection(boolean ascii, Palette palette, boolean mouse, int escapeMillis, JLineBackend backend) throws IOException {
+            this.backend = backend;
             this.ascii = ascii;
             this.palette = palette;
             this.mouse = mouse;
@@ -307,7 +340,8 @@ public final class JLineBackend implements TerminalBackend {
 
         void start() throws IOException {
             String type = terminal.getType();
-            if (!"xterm".equals(type) && !"xterm-256color".equals(type)) {
+            if (!"xterm".equals(type) && !"xterm-256color".equals(type)
+                    && !"xterm-kitty".equals(type) && !"konsole".equals(type)) {
                 throw new IOException("Savrita requires an xterm-compatible TTY");
             }
             for (Capability capability : new Capability[]{enter_ca_mode, exit_ca_mode, cursor_address,
@@ -346,6 +380,9 @@ public final class JLineBackend implements TerminalBackend {
             org.jline.terminal.Size size = terminal.getSize();
             try {
                 currentProfile = new Profile(size.getColumns() - 1, size.getRows(), ascii, palette, mouse);
+                if (graphics != null && clearOnResize) {
+                    graphics.reset(currentProfile);
+                }
                 if (clearOnResize) {
                     // A narrower terminal can move old content into the reserved column.
                     control(exit_attribute_mode);
@@ -461,6 +498,9 @@ public final class JLineBackend implements TerminalBackend {
             }
             synchronized (incoming) {
                 nanos = Math.min(nanos, decoder.remaining(System.nanoTime()));
+                if (graphics != null) {
+                    nanos = Math.min(nanos, graphics.remaining(System.nanoTime()));
+                }
                 if (queued == 0 && !signalled && inputFailure == null && nanos > 0) {
                     try {
                         if (nanos == Long.MAX_VALUE) {
@@ -505,8 +545,49 @@ public final class JLineBackend implements TerminalBackend {
                 if (inputFailure != null) {
                     throw inputFailure;
                 }
+                if (graphics != null) {
+                    graphics.expire(System.nanoTime());
+                }
                 return decoder.expire(System.nanoTime());
             }
+        }
+
+        @Override
+        public org.egothor.savrita.render.Raster.Metrics metrics() {
+            if (graphics == null) {
+                graphics = new GraphicsTransport(terminal.output(), backend.policy, System.getenv());
+                backend.graphics = graphics;
+                decoder.graphics(graphics);
+                graphics.initialize(currentProfile);
+            }
+            return graphics.metrics();
+        }
+
+        @Override
+        public boolean refresh() {
+            return graphics != null && graphics.refresh();
+        }
+
+        @Override
+        public java.util.List<org.egothor.savrita.layout.Rect> reconcile(
+                java.util.List<Placement> proposed) throws IOException {
+            if (graphics == null) {
+                return java.util.List.of();
+            }
+            java.util.List<org.egothor.savrita.layout.Rect> dirty = graphics.reconcile(proposed);
+            if (!dirty.isEmpty()) {
+                current = new Ink(-1, -1, 0);
+            }
+            return dirty;
+        }
+
+        @Override
+        public boolean place() throws IOException {
+            if (graphics != null && graphics.place()) {
+                current = new Ink(-1, -1, 0);
+                return true;
+            }
+            return false;
         }
 
         /**
@@ -542,6 +623,9 @@ public final class JLineBackend implements TerminalBackend {
         @Override
         public void flush() throws IOException {
             terminal.output().flush();
+            if (graphics != null) {
+                graphics.commit();
+            }
         }
 
         /**
@@ -574,18 +658,30 @@ public final class JLineBackend implements TerminalBackend {
                 }
                 if (active) {
                     active = false;
-                    if (mouse) {
-                        output("\033[?1002l\033[?1006l");
+                    if (graphics != null) {
+                        try {
+                            graphics.retire();
+                        } finally {
+                            restore();
+                        }
+                        return;
                     }
-                    output("\033[?2004l");
-                    control(exit_attribute_mode);
-                    control(cursor_normal);
-                    control(exit_ca_mode);
-                    flush();
+                    restore();
                 }
             } finally {
                 release();
             }
+        }
+
+        private void restore() throws IOException {
+            if (mouse) {
+                output("\033[?1002l\033[?1006l");
+            }
+            output("\033[?2004l");
+            control(exit_attribute_mode);
+            control(cursor_normal);
+            control(exit_ca_mode);
+            flush();
         }
     }
 }

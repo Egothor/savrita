@@ -5,4 +5,4 @@
  */
 
 rootProject.name = 'savrita'
-include 'core', 'terminal', 'designer'
+include 'core', 'terminal', 'graphics', 'designer'

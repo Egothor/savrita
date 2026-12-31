@@ -36,12 +36,14 @@ package org.egothor.savrita.consumer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
+import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.*;
 import org.egothor.savrita.ui.Observation.*;
@@ -97,15 +99,15 @@ class ObservationTest {
     @Test
     void branchingFeedbackIsRejectedBeforeCommitAndFanOutIsUnrestricted() {
         try (Root root = root()) {
-            var fanout = new AtomicInteger();
+            AtomicInteger fanout = new AtomicInteger();
             for (int i = 0; i < 300; i++) {
                 root.observeFocus(event -> fanout.incrementAndGet());
             }
-            var committed = new AtomicInteger();
-            var rejected = new AtomicInteger();
-            var events = new AtomicInteger();
-            var stack = new AtomicInteger();
-            var maximum = new AtomicInteger();
+            AtomicInteger committed = new AtomicInteger();
+            AtomicInteger rejected = new AtomicInteger();
+            AtomicInteger events = new AtomicInteger();
+            AtomicInteger stack = new AtomicInteger();
+            AtomicInteger maximum = new AtomicInteger();
             Subscription feedback = root.observeFocus(event -> {
                 maximum.accumulateAndGet(stack.incrementAndGet(), Math::max);
                 events.incrementAndGet();
@@ -136,10 +138,10 @@ class ObservationTest {
 
     @Test
     void lifetimeAndOwnerChecksPreventStaleDelivery() throws InterruptedException {
-        var calls = new AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
         try (Root root = root()) {
-            var subscription = root.observeFocus(event -> calls.incrementAndGet());
-            var errors = new AtomicInteger();
+            Observation.Subscription subscription = root.observeFocus(event -> calls.incrementAndGet());
+            AtomicInteger errors = new AtomicInteger();
             Thread thread = Thread.ofPlatform().start(() -> {
                 try {
                     subscription.close();
@@ -193,7 +195,7 @@ class ObservationTest {
             floating.unzoom();
             assertTrue(windows.stream().anyMatch(e -> e.kind() == WindowKind.ZOOMED));
             assertTrue(windows.stream().anyMatch(e -> e.kind() == WindowKind.RESTORED));
-            var confirmed = new AtomicInteger();
+            AtomicInteger confirmed = new AtomicInteger();
             root.confirm(WINDOW, "Save?", confirmed::incrementAndGet);
             root.message(WINDOW, "Nested", false);
             paint(root);
@@ -215,18 +217,18 @@ class ObservationTest {
 
     @Test
     void actualInvocationOutcomesAndLegacyOrderingSurviveFailureAndDenial() {
-        var calls = new AtomicInteger();
-        var allowed = new java.util.concurrent.atomic.AtomicBoolean(true);
-        var command = new Command("save", "Save", allowed::get, () -> {
+        AtomicInteger calls = new AtomicInteger();
+        AtomicBoolean allowed = new AtomicBoolean(true);
+        Command command = new Command("save", "Save", allowed::get, () -> {
             if (calls.incrementAndGet() == 2) {
                 throw new IllegalArgumentException("private");
             }
         });
-        var bar = Controls.actionBar(List.of(command));
-        var button = new Button(command);
-        var outcomes = new ArrayList<Activation>();
-        var local = new ArrayList<Activation>();
-        var legacy = new ArrayList<Button.Kind>();
+        Controls.ActionBar bar = Controls.actionBar(List.of(command));
+        Button button = new Button(command);
+        ArrayList<Observation.Activation> outcomes = new ArrayList<Activation>();
+        ArrayList<Observation.Activation> local = new ArrayList<Activation>();
+        ArrayList<Button.Kind> legacy = new ArrayList<>();
         button.addListener(e -> legacy.add(e.kind()));
         bar.observeActivation(local::add);
         try (Root root = new Root(Node.rows("tree", Node.leaf("button", button), Node.leaf("bar", bar)),
@@ -257,19 +259,19 @@ class ObservationTest {
 
     @Test
     void menuSamplesMarksOnceAndReportsPreviewDismissalAndActionSeparately() {
-        var checked = new java.util.concurrent.atomic.AtomicBoolean();
-        var reads = new AtomicInteger();
-        var calls = new AtomicInteger();
-        var action = new Command("toggle", "Toggle", () -> true, calls::incrementAndGet);
-        var parent = Controls.menu("Main", List.of(new Controls.Group("A", List.of(
+        AtomicBoolean checked = new AtomicBoolean();
+        AtomicInteger reads = new AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
+        Command action = new Command("toggle", "Toggle", () -> true, calls::incrementAndGet);
+        Controls.Menu parent = Controls.menu("Main", List.of(new Controls.Group("A", List.of(
                 new Command("more", "More", () -> true, () -> {})))));
-        var child = parent.submenu("more", List.of(new Controls.Group("B", List.of(action))));
+        Controls.Menu child = parent.submenu("more", List.of(new Controls.Group("B", List.of(action))));
         child.check("toggle", () -> {
             reads.incrementAndGet();
             return checked.get();
         });
-        var changes = new ArrayList<ItemChange>();
-        var interactions = new ArrayList<MenuChange>();
+        ArrayList<Observation.ItemChange> changes = new ArrayList<ItemChange>();
+        ArrayList<Observation.MenuChange> interactions = new ArrayList<MenuChange>();
         parent.observeItems(changes::add);
         parent.observeInteractions(interactions::add);
         try (Root root = new Root(Node.leaf("menu", parent), "menu", 1, 1, THEME)) {
@@ -298,9 +300,9 @@ class ObservationTest {
     @Test
     void oldRemovalHandleCannotRemoveANewRegistration() {
         try (Root root = root()) {
-            var count = new AtomicInteger();
+            AtomicInteger count = new AtomicInteger();
             Consumer<FocusChange> listener = event -> count.incrementAndGet();
-            var old = root.observeFocus(listener);
+            Observation.Subscription old = root.observeFocus(listener);
             old.close();
             root.observeFocus(listener);
             old.close();
@@ -312,10 +314,10 @@ class ObservationTest {
     @Test
     void retainedDialogCommandCannotDismissAnUnrelatedScope() {
         try (Root root = root()) {
-            var calls = new AtomicInteger();
-            var dialog = root.confirm(WINDOW, "Save?", calls::incrementAndGet);
-            var retained = dialog.actionBar("actions").selected().orElseThrow();
-            var nested = root.message(WINDOW, "Nested", false);
+            AtomicInteger calls = new AtomicInteger();
+            Root.Window dialog = root.confirm(WINDOW, "Save?", calls::incrementAndGet);
+            Command retained = dialog.actionBar("actions").selected().orElseThrow();
+            Root.Window nested = root.message(WINDOW, "Nested", false);
             paint(root);
             assertFalse(retained.invoke());
             nested.close();
@@ -332,30 +334,30 @@ class ObservationTest {
 
     @Test
     void popupSubscriptionsSurviveDismissalAndRetireWithTheBar() {
-        var count = new AtomicInteger();
-        var action = new Command("a", "Act", () -> true, count::incrementAndGet);
-        var menu = Controls.menu("Actions", List.of(new Controls.Group("A", List.of(action))));
-        var status = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Popup("menu",
-                org.egothor.savrita.terminal.FunctionKey.F2, menu, () -> true)), List.of()));
-        var events = new ArrayList<MenuChange>();
+        AtomicInteger count = new AtomicInteger();
+        Command action = new Command("a", "Act", () -> true, count::incrementAndGet);
+        Controls.Menu menu = Controls.menu("Actions", List.of(new Controls.Group("A", List.of(action))));
+        StatusBar status = new StatusBar(new StatusBar.Layout(List.of(new StatusBar.Popup("menu",
+                FunctionKey.F2, menu, () -> true)), List.of()));
+        ArrayList<Observation.MenuChange> events = new ArrayList<MenuChange>();
         menu.observeInteractions(events::add);
-        var tree = Node.rows("tree", Node.leaf("input", new TextField("Field")),
+        Node tree = Node.rows("tree", Node.leaf("input", new TextField("Field")),
                 Node.leaf("status", status).size(1, 1, 0));
         try (Root root = new Root(tree, "input", 1, 1, THEME)) {
-            var outcomes = new ArrayList<Activation>();
+            ArrayList<Observation.Activation> outcomes = new ArrayList<Activation>();
             root.observeCommands(outcomes::add);
             paint(root);
-            root.handle(org.egothor.savrita.terminal.FunctionKey.F2.input());
+            root.handle(FunctionKey.F2.input());
             paint(root);
             root.handle(new Screen.Input(Screen.Key.ESCAPE));
             paint(root);
             assertEquals(2, events.size());
-            root.handle(org.egothor.savrita.terminal.FunctionKey.F2.input());
+            root.handle(FunctionKey.F2.input());
             paint(root);
             root.handle(new Screen.Input(Screen.Key.ENTER));
             assertEquals(5, events.size());
             assertEquals(1, outcomes.size());
-            root.handle(org.egothor.savrita.terminal.FunctionKey.F2.input());
+            root.handle(FunctionKey.F2.input());
             paint(root);
             root.replace("status", Node.leaf("status", Controls.label("Replacement")));
             assertFalse(menu.opened());
@@ -371,9 +373,9 @@ class ObservationTest {
 
     @Test
     void legacyMenuFailureStillPropagatesAfterACommittedTypedSnapshot() {
-        var command = new Command("first", "First", () -> true, () -> {});
-        var menu = Controls.menu("Menu", List.of(new Controls.Group("A", List.of(command))));
-        var events = new ArrayList<MenuChange>();
+        Command command = new Command("first", "First", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("A", List.of(command))));
+        ArrayList<Observation.MenuChange> events = new ArrayList<MenuChange>();
         menu.observeInteractions(events::add);
         menu.addMenuListener(event -> {
             throw new IllegalStateException("legacy");
@@ -386,12 +388,12 @@ class ObservationTest {
 
     @Test
     void reentrantMenuAdmissionDoesNotLeavePartialFocus() {
-        var command = new Command("first", "First", () -> true, () -> {});
-        var menu = Controls.menu("Menu", List.of(new Controls.Group("A", List.of(command))));
+        Command command = new Command("first", "First", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("A", List.of(command))));
         Node tree = Node.rows("tree", Node.leaf("one", new TextField("One")), Node.leaf("two", new TextField("Two")),
                 Node.leaf("menu", menu));
         try (Root root = new Root(tree, "one", 1, 1, THEME)) {
-            var consumed = new AtomicInteger();
+            AtomicInteger consumed = new AtomicInteger();
             root.observeFocus(event -> {
                 if (consumed.getAndIncrement() == 0) {
                     for (int i = 0; i < 127; i++) {
@@ -410,7 +412,7 @@ class ObservationTest {
 
     @Test
     void tabEventsCarryQualifiedStripAndCause() {
-        var strip = new Target(new ScopeId(this, 1, false), "tabs", 2);
+        Observation.Target strip = new Target(new ScopeId(this, 1, false), "tabs", 2);
         TabChange change = new TabSelection(strip, null, strip, Cause.LAYOUT);
         assertEquals(strip, change.strip());
         assertEquals(Cause.LAYOUT, change.cause());

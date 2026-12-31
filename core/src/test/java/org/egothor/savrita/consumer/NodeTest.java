@@ -34,11 +34,16 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.Map;
+import java.util.Set;
+import org.egothor.savrita.layout.Layout;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Command;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Root;
@@ -46,7 +51,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NodeTest {
-    @Test void splitPaneMovesWithPointerAndKeyboard() {
+    @Test
+    void splitPaneMovesWithPointerAndKeyboard() {
         Node tree = Node.splitPane("splitter", true, Node.leaf("one", Controls.input("A")),
                 Node.leaf("two", Controls.input("B")));
         try (Root root = new Root(tree, "one", 1, 1, new Theme(""))) {
@@ -100,7 +106,7 @@ class NodeTest {
     @Test
     void gridAndDockUseStablePositionsAndClipNarrowAllocations() {
         Node grid = Node.grid("grid", 2, 1, 1, field("a", 1), field("b", 1), field("c", 1));
-        Node tree = Node.dock("dock", java.util.Map.of(
+        Node tree = Node.dock("dock", Map.of(
                 Node.Dock.TOP, field("top", 1), Node.Dock.LEFT, field("left", 12),
                 Node.Dock.CENTER, grid, Node.Dock.RIGHT, field("right", 14),
                 Node.Dock.BOTTOM, field("bottom", 1)));
@@ -121,7 +127,7 @@ class NodeTest {
             assertTrue(paint(root, 10, 3).row(2).contains("bot"));
         }
         assertThrows(IllegalArgumentException.class, () -> Node.grid("grid", 0, 0, 0, field("a", 1)));
-        assertThrows(IllegalArgumentException.class, () -> Node.dock("dock", java.util.Map.of(Node.Dock.LEFT, field("a", 1))));
+        assertThrows(IllegalArgumentException.class, () -> Node.dock("dock", Map.of(Node.Dock.LEFT, field("a", 1))));
     }
 
     /**
@@ -203,7 +209,7 @@ class NodeTest {
     @Test
     void adaptiveRowsReserveSpaceOnlyWhenItFits() {
         Node tree = Node.rows("form", field("first", 1), field("second", 1),
-                Node.leaf("save", Controls.button(new org.egothor.savrita.ui.Command("save", "Save",
+                Node.leaf("save", Controls.button(new Command("save", "Save",
                         () -> true, () -> {}))).style("surface", "actions").size(1, 1, 0));
         Theme theme = new Theme("split { separation: adaptive } .actions { shadow: true }"
                 + " .button { shadow: true; color: white; background-color: blue } .shadow { background-color: black }");
@@ -294,14 +300,14 @@ class NodeTest {
 
     @Test
     void tabStylesAndVariantsRespectOwnershipAndTraversal() {
-        var first = field("first", 1).tabCaption("Daily").tabOrder(1);
-        var tabs = Node.tabs("tabs", first, field("second", 1)).tabStyle(Node.TabStyle.UNDERLINE);
-        var pages = Node.stack("pages", tabs, field("third", 1));
-        var columns = Node.columns("columns", pages, field("side", 1));
-        columns.variants(new Node.Variant(new org.egothor.savrita.layout.Layout.Variant(4, 2, java.util.Set.of()), 0, 1));
-        var content = Node.group("group", "Reports", columns).adaptiveBoundary().onInput(input -> false);
+        Node first = field("first", 1).tabCaption("Daily").tabOrder(1);
+        Node tabs = Node.tabs("tabs", first, field("second", 1)).tabStyle(Node.TabStyle.UNDERLINE);
+        Node pages = Node.stack("pages", tabs, field("third", 1));
+        Node columns = Node.columns("columns", pages, field("side", 1));
+        columns.variants(new Node.Variant(new Layout.Variant(4, 2, Set.of()), 0, 1));
+        Node content = Node.group("group", "Reports", columns).adaptiveBoundary().onInput(input -> false);
         try (Root root = new Root(content, "tabs", 1, 1, Theme.modernDark())) {
-            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+            root.glyphs(GlyphSet.MODERN);
             assertTrue(paint(root, 30, 8).row(1).contains("Daily"));
             assertThrows(IllegalArgumentException.class, () -> tabs.tabStyle(Node.TabStyle.BOXED));
             assertThrows(IllegalArgumentException.class, () -> columns.tabStyle(Node.TabStyle.BOXED));

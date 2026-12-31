@@ -66,17 +66,17 @@ class SystemMenuTest {
 
     @Test
     void customOrderingKeyboardAndPointerUseTheSameCommandAndListeners() {
-        var requests = new AtomicInteger();
-        var factory = new SystemMenu(() -> null);
-        var first = new Command("custom", "Custom", () -> true, requests::incrementAndGet);
-        var second = new Command("exit", "Exit", () -> true, requests::incrementAndGet);
-        var menu = factory.menu(List.of(second, first));
-        var events = new ArrayList<Controls.Menu.Kind>();
+        AtomicInteger requests = new AtomicInteger();
+        SystemMenu factory = new SystemMenu(() -> null);
+        Command first = new Command("custom", "Custom", () -> true, requests::incrementAndGet);
+        Command second = new Command("exit", "Exit", () -> true, requests::incrementAndGet);
+        Controls.Menu menu = factory.menu(List.of(second, first));
+        ArrayList<Controls.Menu.Kind> events = new ArrayList<>();
         menu.addListener(e -> events.add(e.kind()));
         assertThrows(IllegalArgumentException.class, () -> factory.menu(List.of(first, first)));
         assertThrows(IllegalArgumentException.class, () -> factory.menu(List.of()));
         try (Root root = root(menu)) {
-            var commands = new ArrayList<Observation.Activation>();
+            ArrayList<Observation.Activation> commands = new ArrayList<>();
             root.observeCommands(commands::add);
             root.glyphs(GlyphSet.MODERN);
             assertTrue(paint(root, false).row(0).contains("❖"));
@@ -102,9 +102,9 @@ class SystemMenuTest {
 
     @Test
     void explicitFramelessMenuAndChildrenKeepTheirFirstSelectableRow() {
-        var factory = new SystemMenu(() -> null);
-        var item = new Command("item", "Item", () -> true, () -> {});
-        var menu = factory.menu(List.of(item)).bordered(false);
+        SystemMenu factory = new SystemMenu(() -> null);
+        Command item = new Command("item", "Item", () -> true, () -> {});
+        Controls.Menu menu = factory.menu(List.of(item)).bordered(false);
         menu.submenu("item", List.of(new Controls.Group("Child", List.of(item))));
         try (Root root = root(menu)) {
             root.theme(Theme.modernDark());
@@ -121,14 +121,14 @@ class SystemMenuTest {
 
     @Test
     void compactMenuKeepsASelectableRowAndInertFrameWhenSpaceReturns() {
-        var requests = new AtomicInteger();
-        var command = new Command("test", "Test", () -> true, requests::incrementAndGet);
-        var menu = new SystemMenu(() -> null).menu(List.of(command));
+        AtomicInteger requests = new AtomicInteger();
+        Command command = new Command("test", "Test", () -> true, requests::incrementAndGet);
+        Controls.Menu menu = new SystemMenu(() -> null).menu(List.of(command));
         try (Root root = root(menu)) {
             root.glyphs(GlyphSet.MODERN);
             paint(root, false);
             root.openSystemMenu("system");
-            var small = new Screen.Profile(20, 2, false, Palette.RGB);
+            Screen.Profile small = new Screen.Profile(20, 2, false, Palette.RGB);
             root.updateProfile(small);
             Frame frame = new Frame(small);
             root.paint(frame, new Rect(0, 0, 20, 2));
@@ -147,15 +147,15 @@ class SystemMenuTest {
 
     @Test
     void windowCommandsRespectCapabilitiesModalBarrierAndApplicationClosure() {
-        var holder = new Root[1];
-        var factory = new SystemMenu(() -> holder[0]);
-        var maximize = factory.maximize();
-        var restore = factory.restore();
-        var next = factory.next();
-        var previous = factory.previous();
-        var requests = new AtomicInteger();
-        var close = factory.close(w -> requests.incrementAndGet());
-        var menu = factory.menu(List.of(maximize, restore, close, next, previous));
+        Root[] holder = new Root[1];
+        SystemMenu factory = new SystemMenu(() -> holder[0]);
+        Command maximize = factory.maximize();
+        Command restore = factory.restore();
+        Command next = factory.next();
+        Command previous = factory.previous();
+        AtomicInteger requests = new AtomicInteger();
+        Command close = factory.close(w -> requests.incrementAndGet());
+        Controls.Menu menu = factory.menu(List.of(maximize, restore, close, next, previous));
         try (Root root = root(menu)) {
             holder[0] = root;
             paint(root, false);
@@ -185,7 +185,7 @@ class SystemMenuTest {
             assertTrue(two.open());
             two.controls(Root.FrameControl.MOVE);
             assertFalse(close.enabled());
-            var dialog = root.confirm(WINDOW, "Save?", () -> {});
+            Root.Window dialog = root.confirm(WINDOW, "Save?", () -> {});
             paint(root, false);
             assertFalse(next.enabled());
             assertFalse(previous.enabled());
@@ -199,11 +199,11 @@ class SystemMenuTest {
 
     @Test
     void appearanceAndAboutUseOrdinaryMenuAndDialogMechanisms() {
-        var owner = new Root[1];
-        var factory = new SystemMenu(() -> owner[0]);
-        var light = factory.appearance("light", "Light", Theme::modernLight, GlyphSet.MODERN);
-        var about = factory.about("Savrita", "Java 25", WINDOW);
-        var menu = factory.menu(List.of(light, about)).dialog("about");
+        Root[] owner = new Root[1];
+        SystemMenu factory = new SystemMenu(() -> owner[0]);
+        Command light = factory.appearance("light", "Light", Theme::modernLight, GlyphSet.MODERN);
+        Command about = factory.about("Savrita", "Java 25", WINDOW);
+        Controls.Menu menu = factory.menu(List.of(light, about)).dialog("about");
         try (Root root = root(menu)) {
             owner[0] = root;
             paint(root, false);

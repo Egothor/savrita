@@ -12,6 +12,7 @@ def moduleName = processor ? 'processor' : project.name
 def descriptions = [
     core: 'Interactive terminal widgets, layouts, data binding and automation for Java.',
     terminal: 'JLine terminal adapter for Savrita applications.',
+    graphics: 'Optional headless Java 2D drawing and image views for Savrita.',
     processor: 'Annotation processor for Savrita forms, commands and live bindings.'
 ]
 def projectUrl = 'https://www.egothor.org/savrita/'

@@ -10,6 +10,7 @@ on:
     paths: &documentation
       - 'core/**'
       - 'terminal/**'
+      - 'graphics/**'
       - 'examples/**'
       - 'docs/**'
       - 'mkdocs-theme/**'
@@ -69,7 +70,7 @@ jobs:
           test -s "$api/core/org/egothor/savrita/ui/Root.html"
           test -s "$api/terminal/org/egothor/savrita/terminal/adapter/JLineBackend.html"
           test -s "$api/processor/org/egothor/savrita/processor/FormProcessor.html"
-          for module in core terminal processor; do
+          for module in core terminal graphics processor; do
             grep -q 'class="api-intro"' "$api/$module/index.html"
             grep -q 'Copyright' "$api/$module/index.html"
           done

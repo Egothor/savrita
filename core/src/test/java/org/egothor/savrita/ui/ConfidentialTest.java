@@ -34,9 +34,12 @@
 
 package org.egothor.savrita.ui;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
@@ -57,7 +60,7 @@ class ConfidentialTest {
     }
 
     private static Frame paint(Root root) {
-        var profile = new Screen.Profile(56, 16, false, Palette.RGB);
+        Screen.Profile profile = new Screen.Profile(56, 16, false, Palette.RGB);
         root.updateProfile(profile);
         Frame frame = new Frame(profile);
         root.paint(frame, new Rect(0, 0, 56, 16));
@@ -66,8 +69,8 @@ class ConfidentialTest {
 
     private static Object member(Object instance, String name) throws ReflectiveOperationException {
         Class<?> type = instance instanceof Controls.Field ? Controls.Field.class : instance.getClass();
-        var lookup = java.lang.invoke.MethodHandles.privateLookupIn(type, java.lang.invoke.MethodHandles.lookup());
-        var field = lookup.findVarHandle(type, name, type.getDeclaredField(name).getType());
+        MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
+        VarHandle field = lookup.findVarHandle(type, name, type.getDeclaredField(name).getType());
         return field.get(instance);
     }
 
@@ -75,10 +78,11 @@ class ConfidentialTest {
         assertArrayEquals(new char[array.length], array);
     }
 
-    @Test void confidentialCapacityPreservesStorageAndRedactedRejections() {
-        var field = Controls.password("Key");
-        var changes = new ArrayList<Observation.SecretChange>();
-        var warnings = new ArrayList<Observation.Validation>();
+    @Test
+    void confidentialCapacityPreservesStorageAndRedactedRejections() {
+        Controls.Field field = Controls.password("Key");
+        ArrayList<Observation.SecretChange> changes = new ArrayList<>();
+        ArrayList<Observation.Validation> warnings = new ArrayList<>();
         field.secretChanges().observeSecret(changes::add);
         field.observeValidation(warnings::add);
         field.maxLength(16);
@@ -110,12 +114,13 @@ class ConfidentialTest {
         }
     }
 
-    @Test void boundedStorageErasesRemovedUnitsAndNeverExposesTheEditor() throws ReflectiveOperationException {
-        var field = Controls.password("Key");
+    @Test
+    void boundedStorageErasesRemovedUnitsAndNeverExposesTheEditor() throws ReflectiveOperationException {
+        Controls.Field field = Controls.password("Key");
         Object editor = member(field, "editor");
         char[] storage = (char[]) member(editor, "secret");
         char[] input = {'a', '\u0301', '中', '\ud83d', '\ude03'};
-        var changes = new ArrayList<Observation.SecretChange>();
+        ArrayList<Observation.SecretChange> changes = new ArrayList<>();
         field.secretChanges().observeSecret(changes::add);
         assertThrows(IllegalStateException.class, field::value);
         assertThrows(IllegalStateException.class, () -> field.value("x"));
@@ -155,13 +160,14 @@ class ConfidentialTest {
         assertEquals(0, field.copySecret().length);
     }
 
-    @Test void validationUsesEphemeralCopiesAndExactCleanBaselines() throws ReflectiveOperationException {
-        var field = Controls.password("Key");
+    @Test
+    void validationUsesEphemeralCopiesAndExactCleanBaselines() throws ReflectiveOperationException {
+        Controls.Field field = Controls.password("Key");
         field.setSecret(new char[]{'a', 'b'});
-        var borrowed = new ArrayList<char[]>();
-        var changes = new ArrayList<Observation.FormChange>();
+        ArrayList<char[]> borrowed = new ArrayList<>();
+        ArrayList<Observation.FormChange> changes = new ArrayList<>();
         try (Root root = root(Node.leaf("key", field), "key");
-             var form = new InputForm().secretField("key", field, units -> {
+             InputForm form = new InputForm().secretField("key", field, units -> {
                  borrowed.add(units);
                  return units.length == 2;
              })) {
@@ -174,26 +180,27 @@ class ConfidentialTest {
             assertEquals(2, changes.size());
             assertTrue(form.validate(root));
             erased(borrowed.getFirst());
-            var entry = ((List<?>) member(form, "fields")).getFirst();
-            char[] old = (char[]) member(entry, "baseline");
+            List<?> fields = (List<?>) member(form, "fields");
+            char[] old = (char[]) member(fields.getFirst(), "baseline");
             field.setSecret(new char[]{'c'});
             form.markClean();
             erased(old);
             assertFalse(form.validate(root));
             assertEquals(List.of("key"), changes.getLast().errors());
             erased(borrowed.getLast());
-            char[] next = (char[]) member(entry, "baseline");
+            char[] next = (char[]) member(fields.getFirst(), "baseline");
             root.close();
             erased(next);
         }
     }
 
-    @Test void dependentDisableRestoresLastValidValueAndDestroysItsSnapshots() throws ReflectiveOperationException {
-        var enabled = new AtomicBoolean(true);
-        var field = Controls.password("Key");
-        var rules = new InputForm().field("key", field, InputForm.optional(InputForm.template("AA")));
+    @Test
+    void dependentDisableRestoresLastValidValueAndDestroysItsSnapshots() throws ReflectiveOperationException {
+        AtomicBoolean enabled = new AtomicBoolean(true);
+        Controls.Field field = Controls.password("Key");
+        InputForm rules = new InputForm().field("key", field, InputForm.optional(InputForm.template("AA")));
         try (Root root = root(Node.leaf("base", Controls.input("Base")), "base")) {
-            var draft = new Draft<>(root, "Entry", 40, 8,
+            Draft<String> draft = new Draft<>(root, "Entry", 40, 8,
                     List.of(new Draft.Part(Node.leaf("key", field), "", "", enabled::get, null)),
                     rules, () -> "record", value -> List.of(), value -> fail());
             field.setSecret(new char[]{'A', 'B'});
@@ -202,10 +209,10 @@ class ConfidentialTest {
             enabled.set(false);
             paint(root);
             assertArrayEquals(new char[]{'A', 'B'}, field.copySecret());
-            var entry = ((List<?>) member(rules, "fields")).getFirst();
-            char[] accepted = (char[]) member(entry, "accepted");
-            char[] inspected = (char[]) member(entry, "inspected");
-            char[] initial = (char[]) ((java.util.Map<?, ?>) member(draft, "initial")).get(field);
+            List<?> fields = (List<?>) member(rules, "fields");
+            char[] accepted = (char[]) member(fields.getFirst(), "accepted");
+            char[] inspected = (char[]) member(fields.getFirst(), "inspected");
+            char[] initial = (char[]) ((Map<?, ?>) member(draft, "initial")).get(field);
             draft.cancel();
             erased(accepted);
             erased(inspected);
@@ -214,10 +221,11 @@ class ConfidentialTest {
         }
     }
 
-    @Test void throwingCaptureListenerCannotPreventSecretDisposal() {
-        var field = Controls.password("Key");
+    @Test
+    void throwingCaptureListenerCannotPreventSecretDisposal() {
+        Controls.Field field = Controls.password("Key");
         field.setSecret(new char[]{'x'});
-        var button = new Button(new Command("save", "Save", () -> true, () -> {}));
+        Button button = new Button(new Command("save", "Save", () -> true, () -> {}));
         button.addListener(event -> {
             if (event.kind() == Button.Kind.RELEASED_WITHOUT_ACTION) {
                 throw new IllegalStateException("Capture cancelled");
@@ -234,12 +242,13 @@ class ConfidentialTest {
         }
     }
 
-    @Test void candidateIsErasedOnRejectionCancellationFailureAndTeardownButTransferredOnSuccess() {
+    @Test
+    void candidateIsErasedOnRejectionCancellationFailureAndTeardownButTransferredOnSuccess() {
         for (String action : List.of("reject", "cancel", "validate", "apply", "close", "success")) {
-            var field = Controls.password("Key");
-            var candidates = new ArrayList<char[]>();
+            Controls.Field field = Controls.password("Key");
+            ArrayList<char[]> candidates = new ArrayList<>();
             try (Root root = root(Node.leaf("base", Controls.input("Base")), "base")) {
-                var draft = new Draft<>(root, "Entry", 40, 8,
+                Draft<char[]> draft = new Draft<>(root, "Entry", 40, 8,
                         List.of(new Draft.Part(Node.leaf("key", field), "", "", null, null)),
                         new InputForm(), field::copySecret, value -> {
                             candidates.add(value);
@@ -255,7 +264,7 @@ class ConfidentialTest {
                 field.setSecret(new char[]{'x', 'y'});
                 paint(root);
                 if (action.equals("validate")) {
-                    var failure = assertThrows(IllegalStateException.class, draft::save);
+                    IllegalStateException failure = assertThrows(IllegalStateException.class, draft::save);
                     assertNull(failure.getCause());
                     assertFalse(failure.toString().contains("private"));
                 } else {

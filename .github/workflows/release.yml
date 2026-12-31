@@ -77,10 +77,10 @@ jobs:
           ./gradlew publishAllPublicationsToCentralBundleRepository --no-daemon \
             -PreleaseVersion="${RELEASE_VERSION:?}" -PreleaseTag="$GITHUB_REF_NAME"
 
-      - name: Verify and package all three publications
+      - name: Verify and package all four publications
         working-directory: build/central-repository
         run: |
-          for module in core terminal processor; do
+          for module in core terminal graphics processor; do
             name="savrita-$module-$RELEASE_VERSION"
             prefix="org/egothor/savrita-$module/$RELEASE_VERSION/$name"
             for suffix in .pom .jar -sources.jar -javadoc.jar; do

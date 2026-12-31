@@ -41,9 +41,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class ColumnsTest {
     @Test
     void metadataIsImmutableAndOnlyOneHeadingHasAnOrder() {
-        var original = new Columns(2);
-        var ordered = original.header(0, "Count").right(0, true).sort(0, Columns.Direction.ASCENDING);
-        var changed = ordered.rules(false).sort(1, Columns.Direction.DESCENDING);
+        Columns original = new Columns(2);
+        Columns ordered = original.header(0, "Count").right(0, true).sort(0, Columns.Direction.ASCENDING);
+        Columns changed = ordered.rules(false).sort(1, Columns.Direction.DESCENDING);
         assertEquals(2, changed.count());
         assertTrue(original.rules());
         assertFalse(changed.rules());

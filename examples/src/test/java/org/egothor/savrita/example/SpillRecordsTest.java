@@ -34,11 +34,11 @@
 
 package org.egothor.savrita.example;
 
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.terminal.Screen;
 import org.junit.jupiter.api.Test;
@@ -46,32 +46,39 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpillRecordsTest {
-    @Test void reportRunsAndReleasesItsTemporaryObjects(@TempDir Path temp) throws IOException {
-        var writes = new AtomicInteger();
-        try (var screen = new Screen.Timed() {
-            @Override public Profile profile() {
+    @Test
+    void reportRunsAndReleasesItsTemporaryObjects(@TempDir Path temp) throws IOException {
+        AtomicInteger writes = new AtomicInteger();
+        try (Screen.Timed screen = new Screen.Timed() {
+            @Override
+            public Profile profile() {
                 return new Profile(80, 18, false);
             }
 
-            @Override public Input read() {
+            @Override
+            public Input read() {
                 throw new AssertionError("Expected timed input");
             }
 
-            @Override public Input poll(int timeoutMillis) {
+            @Override
+            public Input poll(int timeoutMillis) {
                 return new Input(Key.QUIT);
             }
 
-            @Override public void write(Frame.Run run) {
+            @Override
+            public void write(Frame.Run run) {
                 writes.incrementAndGet();
             }
 
-            @Override public void flush() {}
-            @Override public void close() {}
+            @Override
+            public void flush() {}
+            @Override
+            public void close() {}
         }) {
             SpillRecords.run(screen, temp);
         }
         assertTrue(writes.get() > 0);
-        try (var files = Files.list(temp)) {
+        try (Stream<Path> files = Files.list(temp)) {
             assertEquals(0, files.count());
         }
     }

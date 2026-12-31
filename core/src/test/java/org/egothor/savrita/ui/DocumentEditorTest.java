@@ -50,14 +50,14 @@ import org.junit.jupiter.api.Test;
 class DocumentEditorTest {
     @Test
     void strictImportPreservesMarkerNewlinesSpacesAndFinalEmptyLine() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         byte[] source = "\ufeffa\t中  \r\ne\u0301\r\n".getBytes(UTF_8);
         assertTrue(editor.load(source));
         assertEquals("a\t中  \ne\u0301\n", editor.text());
         assertArrayEquals(source, editor.snapshot());
         assertEquals(3, editor.state().lines());
         assertTrue(editor.insert("x"));
-        var before = editor.state();
+        DocumentEditor.State before = editor.state();
         for (String invalid : List.of("a\r", "a\nb\r\n", "a\u0000", "\u001b[0m")) {
             assertFalse(editor.load(invalid.getBytes(UTF_8)));
         }
@@ -73,7 +73,7 @@ class DocumentEditorTest {
 
     @Test
     void savedImageAndLaterEditsUseExactEqualityAcrossHistory() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         assertTrue(editor.insert("abc"));
         byte[] image = editor.snapshot();
         assertTrue(editor.insert("\nxyz"));
@@ -101,7 +101,7 @@ class DocumentEditorTest {
 
     @Test
     void limitsRejectAtomicallyAndEvictOldestTransactions() {
-        var editor = new DocumentEditor(new DocumentEditor.Limits(8, 6, 2, 4, 2, 4));
+        DocumentEditor editor = new DocumentEditor(new DocumentEditor.Limits(8, 6, 2, 4, 2, 4));
         assertTrue(editor.insert("ab"));
         assertTrue(editor.insert("cd"));
         assertTrue(editor.insert("\n"));
@@ -110,8 +110,8 @@ class DocumentEditorTest {
         assertEquals(2, editor.state().undo());
         assertEquals(2, editor.state().retained());
         editor.select(0, 1, 0, 2);
-        var before = editor.state();
-        var selection = editor.navigation();
+        DocumentEditor.State before = editor.state();
+        DocumentSurface.State selection = editor.navigation();
         assertFalse(editor.paste("zz"));
         assertFalse(editor.paste("\n"));
         assertFalse(editor.paste("中"));
@@ -131,7 +131,7 @@ class DocumentEditorTest {
 
     @Test
     void releaseLimitsAndLargeLocalChanges() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         assertTrue(editor.load(("x\n".repeat(99999) + "x").getBytes(UTF_8)));
         assertFalse(editor.insert("\n"));
         assertTrue(editor.insert("a"));
@@ -158,7 +158,7 @@ class DocumentEditorTest {
 
     @Test
     void graphemeNavigationSearchAndAtomicReplacement() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         assertTrue(editor.insert("e\u0301🙂中\ta\na"));
         assertThrows(IllegalArgumentException.class, () -> editor.select(0, 1, 0, 2));
         editor.extend(true);
@@ -186,8 +186,8 @@ class DocumentEditorTest {
 
     @Test
     void nestedEditNotificationsRetainCommittedStatesAndRetireOnClose() {
-        var editor = new DocumentEditor();
-        var log = new ArrayList<String>();
+        DocumentEditor editor = new DocumentEditor();
+        ArrayList<String> log = new ArrayList<>();
         editor.observeEdits(event -> {
             log.add("a" + event.after().revision());
             if (event.after().revision() == 1) {
@@ -197,7 +197,7 @@ class DocumentEditorTest {
         editor.observeEdits(event -> {
             throw new IllegalStateException("listener");
         });
-        var subscription = editor.observeEdits(event -> {
+        Observation.Subscription subscription = editor.observeEdits(event -> {
             log.add("b" + event.after().revision());
             assertEquals(1, event.inserted());
             assertEquals(event.before().units() + 1, event.after().units());
@@ -215,13 +215,13 @@ class DocumentEditorTest {
 
     @Test
     void viewportAndPointerUseCellsWhileSelectionUsesLogicalOffsets() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         editor.insert("中\tabcde\nxy");
         editor.jump(0);
         editor.wrap(true);
-        var box = new Rect(0, 0, 8, 4);
-        var frame = new Frame(new Screen.Profile(8, 4, false));
-        try (var root = new Root(Node.leaf("edit", editor), "edit", 1, 1, Theme.modernDark())) {
+        Rect box = new Rect(0, 0, 8, 4);
+        Frame frame = new Frame(new Screen.Profile(8, 4, false));
+        try (Root root = new Root(Node.leaf("edit", editor), "edit", 1, 1, Theme.modernDark())) {
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
             assertTrue(frame.ink(2, 0).reverse());
@@ -242,7 +242,7 @@ class DocumentEditorTest {
 
     @Test
     void horizontalHitUsesOneDisplacementAndLeadingMarkerIsUnambiguous() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         assertFalse(editor.insert("\ufeffambiguous"));
         assertTrue(editor.insert("abcdefghij"));
         editor.numbers(false);
@@ -256,9 +256,9 @@ class DocumentEditorTest {
         editor.reset();
         assertTrue(editor.insert("\t"));
         editor.jump(0);
-        try (var root = new Root(Node.leaf("edit", editor), "edit", 1, 1, Theme.modernDark())) {
-            var box = new Rect(0, 0, 2, 2);
-            var frame = new Frame(new Screen.Profile(2, 2, false));
+        try (Root root = new Root(Node.leaf("edit", editor), "edit", 1, 1, Theme.modernDark())) {
+            Rect box = new Rect(0, 0, 2, 2);
+            Frame frame = new Frame(new Screen.Profile(2, 2, false));
             root.update(box, frame.profile().palette());
             root.paint(frame, box);
             assertTrue(frame.ink(0, 0).reverse());
@@ -269,8 +269,8 @@ class DocumentEditorTest {
 
     @Test
     void historyAtCapacityPreservesBothStacksAcrossRejectionAndSave() {
-        var editor = new DocumentEditor(new DocumentEditor.Limits(2, 2, 1, 2, 2, 2));
-        var events = new ArrayList<DocumentEditor.Edit>();
+        DocumentEditor editor = new DocumentEditor(new DocumentEditor.Limits(2, 2, 1, 2, 2, 2));
+        ArrayList<DocumentEditor.Edit> events = new ArrayList<>();
         editor.observeEdits(events::add);
         assertFalse(editor.undo());
         assertFalse(editor.redo());
@@ -291,7 +291,7 @@ class DocumentEditorTest {
         assertEquals(count, events.size());
         assertTrue(editor.undo());
         assertEquals("a", editor.text());
-        var both = editor.state();
+        DocumentEditor.State both = editor.state();
         assertEquals(1, both.undo());
         assertEquals(1, both.redo());
         assertFalse(editor.insert("xx"));
@@ -354,11 +354,11 @@ class DocumentEditorTest {
 
     @Test
     void baselineEventsDistinguishRevertedContentFromSavedImage() {
-        var editor = new DocumentEditor();
-        var events = new ArrayList<DocumentEditor.Edit>();
+        DocumentEditor editor = new DocumentEditor();
+        ArrayList<DocumentEditor.Edit> events = new ArrayList<>();
         editor.observeEdits(events::add);
         editor.handle(new Input(Key.TEXT, "ab"));
-        var first = events.getLast();
+        DocumentEditor.Edit first = events.getLast();
         assertEquals(Observation.Cause.KEYBOARD, first.cause());
         assertEquals(new DocumentSurface.Position(0, 0), first.start());
         assertEquals(2, first.inserted());
@@ -369,7 +369,7 @@ class DocumentEditorTest {
         assertTrue(editor.undo());
         assertFalse(editor.dirty());
         editor.saved(image);
-        var saved = events.getLast();
+        DocumentEditor.Edit saved = events.getLast();
         assertEquals("saved", saved.operation());
         assertEquals(Observation.Cause.BINDING, saved.cause());
         assertFalse(saved.before().dirty());
@@ -393,10 +393,10 @@ class DocumentEditorTest {
 
     @Test
     void searchDispositionsSurroundCommittedNavigationWithoutText() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         editor.insert("abc xyz");
         editor.jump(0);
-        var events = new ArrayList<DocumentSurface.Change>();
+        ArrayList<DocumentSurface.Change> events = new ArrayList<>();
         editor.observe(events::add);
         assertFalse(editor.search("", false));
         assertFalse(editor.search("z".repeat(257), false));
@@ -417,14 +417,14 @@ class DocumentEditorTest {
 
     @Test
     void reflowUsesLogicalMarginAndPreservesIndentationBoundariesAndLongWords() {
-        try (var editor = new DocumentEditor()) {
+        try (DocumentEditor editor = new DocumentEditor()) {
             String text = "before\n\n  中 e\u0301  abcd\n  verylongword x\n\nafter\n";
             assertTrue(editor.load(text.getBytes(UTF_8)));
             editor.jump(3);
             editor.margin(7);
             editor.wrap(true);
             editor.update(new Rect(0, 0, 5, 3));
-            var edits = new ArrayList<DocumentEditor.Edit>();
+            ArrayList<DocumentEditor.Edit> edits = new ArrayList<>();
             editor.observeEdits(edits::add);
             assertTrue(editor.reflowParagraph());
             assertEquals("before\n\n  中 e\u0301\n  abcd\n  verylongword\n  x\n\nafter\n", editor.text());
@@ -460,14 +460,14 @@ class DocumentEditorTest {
                 String expected = before + wrapped + after;
                 int row = before.isEmpty() ? 0 : 2;
                 for (int column : List.of(0, 5, paragraph.length())) {
-                    try (var editor = new DocumentEditor()) {
+                    try (DocumentEditor editor = new DocumentEditor()) {
                         assertTrue(editor.load(original.getBytes(UTF_8)));
                         editor.margin(7);
                         int newline = paragraph.indexOf('\n');
                         int caretRow = newline >= 0 && column > newline ? row + 1 : row;
                         int offset = caretRow == row ? column : column - newline - 1;
                         editor.select(caretRow, offset, caretRow, offset);
-                        var edits = new ArrayList<DocumentEditor.Edit>();
+                        ArrayList<DocumentEditor.Edit> edits = new ArrayList<>();
                         editor.observeEdits(edits::add);
                         assertTrue(editor.reflowParagraph(), original);
                         assertArrayEquals(expected.getBytes(UTF_8), editor.snapshot());
@@ -496,12 +496,12 @@ class DocumentEditorTest {
     @Test
     void unsupportedParagraphAndCapacityRejectionPreserveSelectionAndHistory() {
         for (String text : List.of("one\n  two", "- item\n- item", "a\tb", "# title")) {
-            try (var editor = new DocumentEditor()) {
+            try (DocumentEditor editor = new DocumentEditor()) {
                 assertTrue(editor.load(text.getBytes(UTF_8)));
                 editor.select(0, 0, 0, 1);
-                var state = editor.state();
-                var selection = editor.navigation();
-                var edits = new ArrayList<DocumentEditor.Edit>();
+                DocumentEditor.State state = editor.state();
+                DocumentSurface.State selection = editor.navigation();
+                ArrayList<DocumentEditor.Edit> edits = new ArrayList<>();
                 editor.observeEdits(edits::add);
                 assertFalse(editor.reflowParagraph());
                 assertEquals(state, editor.state());
@@ -510,12 +510,12 @@ class DocumentEditorTest {
                 assertFalse(edits.getFirst().accepted());
             }
         }
-        for (var limits : List.of(new DocumentEditor.Limits(128, 128, 1, 128, 2, 128),
+        for (DocumentEditor.Limits limits : List.of(new DocumentEditor.Limits(128, 128, 1, 128, 2, 128),
                 new DocumentEditor.Limits(128, 128, 10, 128, 2, 10))) {
-            try (var editor = new DocumentEditor(limits)) {
+            try (DocumentEditor editor = new DocumentEditor(limits)) {
                 assertTrue(editor.load("one two".getBytes(UTF_8)));
                 editor.margin(3);
-                var state = editor.state();
+                DocumentEditor.State state = editor.state();
                 assertFalse(editor.reflowParagraph());
                 assertEquals(state, editor.state());
                 assertEquals("one two", editor.text());

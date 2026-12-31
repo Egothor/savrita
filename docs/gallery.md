@@ -1,5 +1,7 @@
 # Widget gallery
 
+Compare Java 2D drawings and images in the [visual graphics gallery](graphics.md#visual-graphics-gallery). The [interactive example](graphics.md#try-the-gallery) also supports headless capture.
+
 Launch [Example](examples.md#explore-the-demonstration) from the checkout. Its Workbench opens WidgetGallery through **Display → Widget gallery**. These captures come from that session. The main gallery images show the same 64 × 18-cell window at different scroll positions. Savrita produced the SVG with the production frame exporter. The images here are lossless raster exports of that output.
 
 Use **Dark** (Modern Dark), **Light** (Modern Light) or **Retro** to compare palettes. **ASCII** uses Modern Dark with the ASCII character policy. The typography belongs to the screenshot renderer. A physical terminal supplies its own font and palette.

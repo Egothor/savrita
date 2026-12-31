@@ -34,9 +34,12 @@
 
 package org.egothor.savrita.consumer;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.egothor.savrita.data.Resources;
@@ -79,24 +82,25 @@ class FilePickerTest {
         return frame;
     }
 
-    @Test void streamedAdaptersShareTheFinitePolicyAndSortWithoutRereading() {
-        var calls = new AtomicInteger();
+    @Test
+    void streamedAdaptersShareTheFinitePolicyAndSortWithoutRereading() {
+        AtomicInteger calls = new AtomicInteger();
         FilePicker.DirectorySource entries = (key, context, publish) -> {
             calls.incrementAndGet();
             FILES.forEach(publish);
         };
         FilePicker.MetadataSource metadata = (key, context, publish) ->
                 entries.enumerate(key, context, entry -> publish.accept(new FilePicker.Metadata(entry, null, null)));
-        var options = FilePicker.Options.defaults();
+        FilePicker.Options options = FilePicker.Options.defaults();
         assertThrows(IllegalArgumentException.class,
-                () -> new FilePicker.Options(null, options.limits(), java.time.Duration.ZERO));
-        try (var data = new Resources("fixture");
-             var plain = FilePicker.progressive(data, "root", "Documents", entries, ignored -> {})) {
+                () -> new FilePicker.Options(null, options.limits(), Duration.ZERO));
+        try (Resources data = new Resources("fixture");
+             FilePicker plain = FilePicker.progressive(data, "root", "Documents", entries, ignored -> {})) {
             drain(data, plain);
             assertEquals(FILES.size(), plain.listing().found());
-            try (var picker = FilePicker.browse(data, "root", "Documents",
+            try (FilePicker picker = FilePicker.browse(data, "root", "Documents",
                     (key, context, publish) -> metadata.enumerate(key, context, publish), options, ignored -> {})) {
-                var changes = new ArrayList<FilePicker.ListingChange>();
+                ArrayList<FilePicker.ListingChange> changes = new ArrayList<>();
                 picker.observeListing(changes::add);
                 drain(data, picker);
                 picker.presentation(FilePicker.Presentation.DETAILS);
@@ -110,12 +114,13 @@ class FilePickerTest {
         }
     }
 
-    @Test void refreshingACachedListKeepsCancellationAndFailureObservable() {
-        var requests = new AtomicInteger();
-        var gate = new CompletableFuture<List<Entry>>();
-        var changes = new ArrayList<FilePicker.Change>();
-        try (var data = new Resources("fixture");
-             var picker = new FilePicker(data, "root", (query, context) -> {
+    @Test
+    void refreshingACachedListKeepsCancellationAndFailureObservable() {
+        AtomicInteger requests = new AtomicInteger();
+        CompletableFuture<List<Entry>> gate = new CompletableFuture<List<Entry>>();
+        ArrayList<FilePicker.Change> changes = new ArrayList<>();
+        try (Resources data = new Resources("fixture");
+             FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  int turn = requests.incrementAndGet();
                  if (turn == 2) {
                      return Source.Work.direct(gate);
@@ -153,19 +158,20 @@ class FilePickerTest {
         }
     }
 
-    @Test void viewportReportsAdoptionAndScrollingWithoutRetrievalOrRetiredEvents() {
-        var requests = new AtomicInteger();
-        var changes = new ArrayList<Observation.ListViewportChange>();
+    @Test
+    void viewportReportsAdoptionAndScrollingWithoutRetrievalOrRetiredEvents() {
+        AtomicInteger requests = new AtomicInteger();
+        ArrayList<Observation.ListViewportChange> changes = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  requests.incrementAndGet();
                  return Source.Work.direct(CompletableFuture.completedFuture(FILES));
              }, item -> fail("Unexpected acceptance"))) {
             drain(data, picker);
-            try (var _ = picker.observeViewport(changes::add)) {
+            try (Observation.Subscription _ = picker.observeViewport(changes::add)) {
                 picker.update(BOX);
                 assertTrue(changes.isEmpty());
-                var small = new Rect(0, 0, 40, 2);
+                Rect small = new Rect(0, 0, 40, 2);
                 picker.update(small);
                 picker.handle(new Screen.Input(Screen.Key.END));
                 picker.update(small);
@@ -182,9 +188,10 @@ class FilePickerTest {
         }
     }
 
-    @Test void parentRowNavigatesByKeyboardAndPointerWithoutAcceptingOrFetchingOnPaint() {
-        var requests = new ArrayList<String>();
-        var accepted = new ArrayList<Entry>();
+    @Test
+    void parentRowNavigatesByKeyboardAndPointerWithoutAcceptingOrFetchingOnPaint() {
+        ArrayList<String> requests = new ArrayList<>();
+        ArrayList<Entry> accepted = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", "Documents", (query, context) -> {
                  requests.add(query);
@@ -220,8 +227,9 @@ class FilePickerTest {
         }
     }
 
-    @Test void emptyChildKeepsOnlyTheParentAndRetiredScopeCannotNavigate() {
-        var requests = new AtomicInteger();
+    @Test
+    void emptyChildKeepsOnlyTheParentAndRetiredScopeCannotNavigate() {
+        AtomicInteger requests = new AtomicInteger();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  requests.incrementAndGet();
@@ -242,10 +250,11 @@ class FilePickerTest {
         }
     }
 
-    @Test void onlyAcceptedFilesUpdateCommittedStatus() {
-        var requests = new AtomicInteger();
-        var chosen = new ArrayList<Entry>();
-        var changes = new ArrayList<FilePicker.Change>();
+    @Test
+    void onlyAcceptedFilesUpdateCommittedStatus() {
+        AtomicInteger requests = new AtomicInteger();
+        ArrayList<Entry> chosen = new ArrayList<>();
+        ArrayList<FilePicker.Change> changes = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  requests.incrementAndGet();
@@ -281,10 +290,11 @@ class FilePickerTest {
         }
     }
 
-    @Test void retiredDirectoryNeverResolvesAfterBackNavigation() {
-        var child = new CompletableFuture<List<Entry>>();
-        var started = new CompletableFuture<Long>();
-        var changes = new ArrayList<FilePicker.Change>();
+    @Test
+    void retiredDirectoryNeverResolvesAfterBackNavigation() {
+        CompletableFuture<List<Entry>> child = new CompletableFuture<List<Entry>>();
+        CompletableFuture<Long> started = new CompletableFuture<Long>();
+        ArrayList<FilePicker.Change> changes = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  if (query.equals("folder")) {
@@ -298,7 +308,7 @@ class FilePickerTest {
             assertTrue(picker.hit(1, 0));
             assertEquals(Kind.REQUESTED, changes.getFirst().kind());
             assertEquals(FilePicker.Status.LOADING, picker.state().status());
-            assertEquals(started.orTimeout(2, java.util.concurrent.TimeUnit.SECONDS).join(), picker.state().generation());
+            assertEquals(started.orTimeout(2, TimeUnit.SECONDS).join(), picker.state().generation());
             assertFalse(picker.hit(2, 0));
             assertTrue(picker.handle(new Screen.Input(Screen.Key.BACKSPACE)));
             child.complete(List.of(new Entry("Retired", "old", false)));
@@ -311,17 +321,20 @@ class FilePickerTest {
         }
     }
 
-    @Test void emptyOversizedAndFailedListingsEachReportOnlyTheActualOutcome() {
+    @Test
+    void emptyOversizedAndFailedListingsEachReportOnlyTheActualOutcome() {
         for (int size : List.of(0, 256, 257, -1)) {
-            var changes = new ArrayList<FilePicker.Change>();
+            ArrayList<FilePicker.Change> changes = new ArrayList<>();
             try (Resources data = new Resources("fixture");
                  FilePicker picker = new FilePicker(data, "root", (query, context) ->
                          Source.Work.direct(size < 0 ? CompletableFuture.failedFuture(new IllegalStateException("private"))
-                                 : CompletableFuture.completedFuture(java.util.Collections.nCopies(size, FILES.getFirst()))),
+                                 : CompletableFuture.completedFuture(Collections.nCopies(size, FILES.getFirst()))),
                          file -> fail("Unexpected selection"))) {
                 picker.observe(changes::add);
                 drain(data, picker);
-                assertEquals(size < 0 ? Kind.FAILED : Kind.RESOLVED, changes.stream().filter(c -> c.kind() == Kind.FAILED || c.kind() == Kind.RESOLVED).findFirst().orElseThrow().kind());
+                assertEquals(size < 0 ? Kind.FAILED : Kind.RESOLVED,
+                    changes.stream().filter(c -> c.kind() == Kind.FAILED || c.kind() == Kind.RESOLVED)
+                            .findFirst().orElseThrow().kind());
                 assertEquals(switch (size) {
                     case 0 -> FilePicker.Status.EMPTY;
                     case 256 -> FilePicker.Status.READY;
@@ -343,9 +356,10 @@ class FilePickerTest {
         }
     }
 
-    @Test void failedCallbackPropagatesWithoutCommittingAFile() {
-        var changes = new ArrayList<FilePicker.Change>();
-        var failure = new IllegalStateException("accept");
+    @Test
+    void failedCallbackPropagatesWithoutCommittingAFile() {
+        ArrayList<FilePicker.Change> changes = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("accept");
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) ->
                      Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> { throw failure; })) {
@@ -357,8 +371,9 @@ class FilePickerTest {
         }
     }
 
-    @Test void nestedObserverNavigationIsOrderedAndRetiredOnClose() {
-        var changes = new ArrayList<String>();
+    @Test
+    void nestedObserverNavigationIsOrderedAndRetiredOnClose() {
+        ArrayList<String> changes = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) ->
                      Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> fail("Unexpected selection"))) {
@@ -378,8 +393,9 @@ class FilePickerTest {
         }
     }
 
-    @Test void scopeLossDuringAdoptionSuppressesRemainingOldIdentities() {
-        var delivered = new ArrayList<Kind>();
+    @Test
+    void scopeLossDuringAdoptionSuppressesRemainingOldIdentities() {
+        ArrayList<Kind> delivered = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) ->
                      Source.Work.direct(CompletableFuture.completedFuture(FILES)), file -> fail("Unexpected selection"))) {
@@ -396,8 +412,9 @@ class FilePickerTest {
         }
     }
 
-    @Test void directoryDepthIsBoundedAndBackspaceUsesOnlyKnownParents() {
-        var requests = new AtomicInteger();
+    @Test
+    void directoryDepthIsBoundedAndBackspaceUsesOnlyKnownParents() {
+        AtomicInteger requests = new AtomicInteger();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
                  int number = requests.incrementAndGet();
@@ -417,9 +434,10 @@ class FilePickerTest {
         }
     }
 
-    @Test void statusPaintAndGlyphChangesDoNotRequestOrCommitFiles() {
-        var requests = new AtomicInteger();
-        var changes = new ArrayList<FilePicker.Change>();
+    @Test
+    void statusPaintAndGlyphChangesDoNotRequestOrCommitFiles() {
+        AtomicInteger requests = new AtomicInteger();
+        ArrayList<FilePicker.Change> changes = new ArrayList<>();
         String[] chosen = {"None"};
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "root", (query, context) -> {
@@ -465,9 +483,9 @@ class FilePickerTest {
         }
     }
 
-
-    @Test void staleDirectoryCannotActivateAfterScopeChange() {
-        ArrayList<FilePicker.Entry> selected = new ArrayList<FilePicker.Entry>();
+    @Test
+    void staleDirectoryCannotActivateAfterScopeChange() {
+        ArrayList<FilePicker.Entry> selected = new ArrayList<>();
         try (Resources data = new Resources("fixture");
              FilePicker picker = new FilePicker(data, "Reports", (query, context) ->
                      Source.Work.direct(CompletableFuture.completedFuture(
@@ -490,9 +508,9 @@ class FilePickerTest {
             try (Resources data = new Resources("fixture");
                  Root root = new Root(Node.leaf("base", Controls.input("Base")),
                          "base", 1, 1, Theme.modernDark())) {
-                var scopes = new ArrayList<Observation.ScopeChange>();
+                ArrayList<Observation.ScopeChange> scopes = new ArrayList<>();
                 root.observeScope(scopes::add);
-                var picker = new FilePicker(data, "Reports", (key, context) -> Source.Work.direct(
+                FilePicker picker = new FilePicker(data, "Reports", (key, context) -> Source.Work.direct(
                         CompletableFuture.completedFuture(List.of(new FilePicker.Entry("Daily", "d", false)))),
                         file -> root.dismiss());
                 root.show(Node.leaf("picker", picker));

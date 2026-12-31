@@ -32,23 +32,36 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-
 package org.egothor.savrita.data;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
+import org.egothor.savrita.data.SpillableObjectStore.Blob;
 import org.egothor.savrita.data.SpillableObjectStore.Codec;
+import org.egothor.savrita.data.SpillableObjectStore.Handle;
 import org.egothor.savrita.data.SpillableObjectStore.Limits;
 import org.egothor.savrita.data.SpillableObjectStore.QuotaExceeded;
+import org.egothor.savrita.data.SpillableObjectStore.Reader;
 import org.egothor.savrita.data.SpillableObjectStore.State;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,11 +69,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SpillableObjectStoreTest {
     private static final Codec<String> TEXT = new Codec<>() {
-        @Override public byte[] encode(String text) {
+        @Override
+        public byte[] encode(String text) {
             return text.getBytes(StandardCharsets.UTF_8);
         }
 
-        @Override public String decode(byte[] bytes) {
+        @Override
+        public String decode(byte[] bytes) {
             return new String(bytes, StandardCharsets.UTF_8);
         }
     };
@@ -73,26 +88,27 @@ class SpillableObjectStoreTest {
     }
 
     private Path file(String suffix) throws IOException {
-        try (var files = Files.walk(temp)) {
+        try (Stream<Path> files = Files.walk(temp)) {
             return files.filter(path -> path.getFileName().toString().endsWith(suffix)).findFirst().orElseThrow();
         }
     }
 
     private void empty() throws IOException {
-        try (var paths = Files.list(temp)) {
+        try (Stream<Path> paths = Files.list(temp)) {
             assertEquals(0, paths.count());
         }
     }
 
-    @Test void spillCreatesPrivateFilesBeforeWritingAnyBlocks() throws IOException {
-        var limits = new Limits(1 << 20, 128, 0, 8, 64, 60, 1 << 20, 1, 1);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var object = store.create(TEXT)) {
+    @Test
+    void spillCreatesPrivateFilesBeforeWritingAnyBlocks() throws IOException {
+        Limits limits = new Limits(1 << 20, 128, 0, 8, 64, 60, 1 << 20, 1, 1);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             Handle<String> object = store.create(TEXT)) {
             assertTrue(object.spilled());
             Path data = file(".gz");
             Path index = file(".index");
             assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(data.getParent()));
-            for (Path path : java.util.List.of(data, index)) {
+            for (Path path : List.of(data, index)) {
                 assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(path));
                 assertEquals(0, Files.size(path));
             }
@@ -105,25 +121,26 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void unsupportedStorageFailsBeforeWritingAndRamOnlyNeedsNoProvider() throws IOException {
-        try (var zip = FileSystems.newFileSystem(temp.resolve("unsafe.zip"), java.util.Map.of("create", "true"))) {
+    @Test
+    void unsupportedStorageFailsBeforeWritingAndRamOnlyNeedsNoProvider() throws IOException {
+        try (FileSystem zip = FileSystems.newFileSystem(temp.resolve("unsafe.zip"), Map.of("create", "true"))) {
             Path root = zip.getPath("/");
             assertThrows(IOException.class, () -> SpillableObjectStore.requirePrivateDirectory(root));
             assertThrows(IllegalArgumentException.class, () -> new SpillableObjectStore(root, LIMITS, () -> false));
-            var limits = new Limits(1 << 20, 128, 1, 8, 64, 60, 0, 1, 1);
-            try (var store = new SpillableObjectStore(root, limits, () -> false);
-                 var object = store.create(TEXT)) {
+            Limits limits = new Limits(1 << 20, 128, 1, 8, 64, 60, 0, 1, 1);
+            try (SpillableObjectStore store = new SpillableObjectStore(root, limits, () -> false);
+                 Handle<String> object = store.create(TEXT)) {
                 object.add("resident");
                 assertThrows(QuotaExceeded.class, () -> object.add("b".repeat(60) + "c"));
                 assertEquals("resident", object.get(0));
             }
-            try (var paths = Files.list(root)) {
+            try (Stream<Path> paths = Files.list(root)) {
                 assertEquals(0, paths.count());
             }
         }
         Path link = Files.createSymbolicLink(temp.resolve("link"), temp);
-        var limits = new Limits(1 << 20, 128, 0, 8, 64, 60, 1 << 20, 1, 1);
-        try (var store = new SpillableObjectStore(link, limits, () -> false)) {
+        Limits limits = new Limits(1 << 20, 128, 0, 8, 64, 60, 1 << 20, 1, 1);
+        try (SpillableObjectStore store = new SpillableObjectStore(link, limits, () -> false)) {
             int baseline = store.stats().memoryBytes();
             assertThrows(IOException.class, () -> store.create(TEXT));
             assertEquals(baseline, store.stats().memoryBytes());
@@ -132,20 +149,21 @@ class SpillableObjectStoreTest {
         }
     }
 
-    @Test void abandonedResidentWriterAndWorkspaceRestoreAdmission() throws IOException {
-        var limits = new Limits(1 << 20, 256, 1, 8, 64, 60, 0, 1, 1);
-        try (var store = new SpillableObjectStore(null, limits, () -> false)) {
+    @Test
+    void abandonedResidentWriterAndWorkspaceRestoreAdmission() throws IOException {
+        Limits limits = new Limits(1 << 20, 256, 1, 8, 64, 60, 0, 1, 1);
+        try (SpillableObjectStore store = new SpillableObjectStore(null, limits, () -> false)) {
             int baseline = store.stats().memoryBytes();
-            var object = store.create(TEXT);
+            Handle<String> object = store.create(TEXT);
             object.add("a".repeat(60));
             object.add("tail");
             assertEquals("a".repeat(60), object.get(0));
-            var workspace = store.reserve(512);
+            SpillableObjectStore.Reservation workspace = store.reserve(512);
             assertThrows(QuotaExceeded.class, () -> store.create(TEXT));
             assertTrue(object.owner.refersTo(object));
             assertTrue(object.owner.enqueue());
             assertTrue(workspace.owner.enqueue());
-            try (var replacement = store.create(TEXT)) {
+            try (Handle<String> replacement = store.create(TEXT)) {
                 assertEquals(baseline + 512, store.stats().memoryBytes());
                 assertEquals(1, store.stats().streams());
                 assertEquals(1, store.stats().objects());
@@ -162,21 +180,22 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void orphanedDiskWriterDefersRemovalForReaderAndReturnsDiskQuota() throws Exception {
-        var limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 2, 2);
-        var ready = new CountDownLatch(1);
-        var resume = new CountDownLatch(1);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+    @Test
+    void orphanedDiskWriterDefersRemovalForReaderAndReturnsDiskQuota() throws Exception {
+        Limits limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 2, 2);
+        CountDownLatch ready = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             int baseline = store.stats().memoryBytes();
-            var writer = store.create(TEXT);
+            Handle<String> writer = store.create(TEXT);
             writer.add("protected");
             writer.seal();
             Path data = file(".gz");
             Path index = file(".index");
             long disk = store.stats().diskBytes();
-            try (var reader = writer.open(); var next = store.create(TEXT)) {
-                var active = workers.submit(() -> {
+            try (Reader<String> reader = writer.open(); Handle<String> next = store.create(TEXT)) {
+                Future<String> active = workers.submit(() -> {
                     ready.countDown();
                     assertTrue(resume.await(5, TimeUnit.SECONDS));
                     return reader.get(0);
@@ -204,19 +223,20 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void activeWorkerWriterKeepsItsLeaseDuringOrphanAdmission() throws Exception {
-        var limits = new Limits(1 << 20, 128, 1, 8, 64, 60, 1 << 20, 2, 2);
-        var ready = new CountDownLatch(1);
-        var resume = new CountDownLatch(1);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
-             var writer = store.create(TEXT)) {
+    @Test
+    void activeWorkerWriterKeepsItsLeaseDuringOrphanAdmission() throws Exception {
+        Limits limits = new Limits(1 << 20, 128, 1, 8, 64, 60, 1 << 20, 2, 2);
+        CountDownLatch ready = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+             Handle<String> writer = store.create(TEXT)) {
             writer.add("before");
-            var orphan = store.create(TEXT);
+            Handle<String> orphan = store.create(TEXT);
             orphan.add("abandoned");
             orphan.seal();
             Path data = file(".gz");
-            var active = workers.submit(() -> {
+            Future<String> active = workers.submit(() -> {
                 ready.countDown();
                 assertTrue(resume.await(5, TimeUnit.SECONDS));
                 writer.add("after");
@@ -225,7 +245,7 @@ class SpillableObjectStoreTest {
             });
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             assertTrue(orphan.owner.enqueue());
-            try (var next = store.create(TEXT)) {
+            try (Handle<String> next = store.create(TEXT)) {
                 assertEquals(State.DELETED, orphan.state());
                 assertFalse(Files.exists(data));
                 assertEquals(State.APPENDING, writer.state());
@@ -242,16 +262,17 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void abandonedByteInputReleasesReaderAndWorkspaceTogether() throws IOException {
-        try (var store = create(); var blob = store.createBlob()) {
+    @Test
+    void abandonedByteInputReleasesReaderAndWorkspaceTogether() throws IOException {
+        try (SpillableObjectStore store = create(); Blob blob = store.createBlob()) {
             blob.output().write(7);
             blob.output().close();
             int baseline = store.stats().memoryBytes();
-            try (var input = (SpillableObjectStore.BlobInput) blob.open()) {
+            try (SpillableObjectStore.BlobInput input = (SpillableObjectStore.BlobInput) blob.open()) {
                 assertEquals(7, input.read());
                 assertTrue(input.snapshot.owner.enqueue());
                 assertTrue(input.charge.owner.enqueue());
-                try (var next = store.create(TEXT)) {
+                try (Handle<String> next = store.create(TEXT)) {
                     assertEquals(baseline + 512, store.stats().memoryBytes());
                     assertEquals(1, store.stats().streams());
                     assertThrows(IOException.class, input::read);
@@ -263,17 +284,18 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void abandonedSnapshotReleasesReaderCacheAndPendingDiskTail() throws IOException {
-        var limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 1, 2);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false)) {
+    @Test
+    void abandonedSnapshotReleasesReaderCacheAndPendingDiskTail() throws IOException {
+        Limits limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 1, 2);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false)) {
             int baseline = store.stats().memoryBytes();
-            var writer = store.create(TEXT);
+            Handle<String> writer = store.create(TEXT);
             writer.add("pending");
-            var reader = writer.open();
+            Reader<String> reader = writer.open();
             assertEquals("pending", reader.get(0));
             assertTrue(writer.owner.enqueue());
             assertTrue(reader.owner.enqueue());
-            try (var next = store.create(TEXT)) {
+            try (Handle<String> next = store.create(TEXT)) {
                 assertEquals(baseline + 512, store.stats().memoryBytes());
                 assertEquals(1, store.stats().streams());
                 assertEquals(1, store.stats().objects());
@@ -290,26 +312,27 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void explicitCloseAndQueuedRetirementRaceOnlyReleaseOnce() throws Exception {
-        var limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 2, 2);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+    @Test
+    void explicitCloseAndQueuedRetirementRaceOnlyReleaseOnce() throws Exception {
+        Limits limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 2, 2);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             int baseline = store.stats().memoryBytes();
-            var writer = store.create(TEXT);
+            Handle<String> writer = store.create(TEXT);
             writer.add("old");
             writer.seal();
             Path data = file(".gz");
             Path index = file(".index");
             assertTrue(writer.owner.enqueue());
-            var start = new CountDownLatch(1);
-            var explicit = workers.submit(() -> {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<?> explicit = workers.submit(() -> {
                 assertTrue(start.await(5, TimeUnit.SECONDS));
                 writer.close();
                 return null;
             });
-            var automatic = workers.submit(() -> {
+            Future<?> automatic = workers.submit(() -> {
                 assertTrue(start.await(5, TimeUnit.SECONDS));
-                try (var other = store.create(TEXT)) {
+                try (Handle<String> other = store.create(TEXT)) {
                     other.add("fresh");
                     assertEquals("fresh", other.get(0));
                 }
@@ -329,10 +352,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void failedOrphanRemovalStaysChargedUntilRetried() throws IOException {
-        var limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 1, 1);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false)) {
-            var writer = store.create(TEXT);
+    @Test
+    void failedOrphanRemovalStaysChargedUntilRetried() throws IOException {
+        Limits limits = new Limits(1 << 20, 0, 0, 0, 64, 60, 200, 1, 1);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false)) {
+            Handle<String> writer = store.create(TEXT);
             writer.add("logged");
             writer.seal();
             Path index = file(".index");
@@ -347,7 +371,7 @@ class SpillableObjectStoreTest {
             assertTrue(Files.exists(sentinel));
             Files.delete(sentinel);
             Files.delete(index);
-            try (var next = store.create(TEXT)) {
+            try (Handle<String> next = store.create(TEXT)) {
                 assertEquals(State.DELETED, writer.state());
                 assertEquals(0, store.stats().diskBytes());
                 assertEquals(0, next.size());
@@ -356,10 +380,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void ramOnlyObjectRetainsThePrefixUntilItsLastReaderCloses() throws IOException {
-        var limits = new Limits(1 << 20, 128, 1, 2, 64, 60, 0, 4, 4);
-        try (var store = new SpillableObjectStore(null, limits, () -> false);
-             var object = store.create(TEXT)) {
+    @Test
+    void ramOnlyObjectRetainsThePrefixUntilItsLastReaderCloses() throws IOException {
+        Limits limits = new Limits(1 << 20, 128, 1, 2, 64, 60, 0, 4, 4);
+        try (SpillableObjectStore store = new SpillableObjectStore(null, limits, () -> false);
+             Handle<String> object = store.create(TEXT)) {
             assertEquals(State.APPENDING, object.state());
             assertEquals(0, object.add("tab\t\n界"));
             assertEquals(1, object.add(""));
@@ -372,7 +397,7 @@ class SpillableObjectStoreTest {
             object.seal();
             assertEquals(State.SEALED, object.state());
             assertThrows(IllegalStateException.class, () -> object.add("late"));
-            try (var reader = object.open()) {
+            try (Reader<String> reader = object.open()) {
                 object.close();
                 assertEquals(State.DELETING, object.state());
                 assertEquals("tab\t\n界", reader.next());
@@ -388,12 +413,13 @@ class SpillableObjectStoreTest {
         }
     }
 
-    @Test void migrationCopiesCompressedBlocksWithoutInflationOrRecompression() throws IOException {
-        try (var store = create(); var object = store.create(TEXT)) {
+    @Test
+    void migrationCopiesCompressedBlocksWithoutInflationOrRecompression() throws IOException {
+        try (SpillableObjectStore store = create(); Handle<String> object = store.create(TEXT)) {
             object.add("a".repeat(60));
             object.add("b".repeat(60));
-            try (var prefix = object.open()) {
-                var before = store.stats();
+            try (Reader<String> prefix = object.open()) {
+                SpillableObjectStore.Stats before = store.stats();
                 assertEquals(2, before.blocks());
                 assertEquals(0, before.reads());
                 assertFalse(object.spilled());
@@ -412,7 +438,7 @@ class SpillableObjectStoreTest {
                 assertEquals(3, store.stats().blocks());
                 assertEquals(3 * 32, Files.size(file(".index")));
                 assertEquals(store.stats().compressedBytes(), Files.size(file(".gz")));
-                try (var stream = new GZIPInputStream(Files.newInputStream(file(".gz")))) {
+                try (GZIPInputStream stream = new GZIPInputStream(Files.newInputStream(file(".gz")))) {
                     assertEquals(133, stream.readAllBytes().length);
                 }
                 object.close();
@@ -426,13 +452,14 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void aggregateReservationSpillsAnExistingObjectAndPreservesAccounting() throws IOException {
-        try (var store = create(); var object = store.create(TEXT)) {
+    @Test
+    void aggregateReservationSpillsAnExistingObjectAndPreservesAccounting() throws IOException {
+        try (SpillableObjectStore store = create(); Handle<String> object = store.create(TEXT)) {
             object.add("resident");
             object.seal();
             int charge = store.stats().memoryBytes();
             assertFalse(object.spilled());
-            try (var _ = store.reserve(LIMITS.memoryBytes() - charge)) {
+            try (SpillableObjectStore.Reservation _ = store.reserve(LIMITS.memoryBytes() - charge)) {
                 assertTrue(object.spilled());
                 assertEquals(1, store.stats().blocks());
                 assertEquals(0, store.stats().reads());
@@ -446,10 +473,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void objectAndStreamBudgetsApplyAcrossAllHandles() throws IOException {
-        var limits = new Limits(1 << 20, 1024, 1, 128, 64, 60, 1 << 20, 2, 2);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var first = store.create(TEXT); var second = store.create(TEXT)) {
+    @Test
+    void objectAndStreamBudgetsApplyAcrossAllHandles() throws IOException {
+        Limits limits = new Limits(1 << 20, 1024, 1, 128, 64, 60, 1 << 20, 2, 2);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             Handle<String> first = store.create(TEXT); Handle<String> second = store.create(TEXT)) {
             assertFalse(first.spilled());
             assertTrue(second.spilled());
             first.add("first");
@@ -457,7 +485,7 @@ class SpillableObjectStoreTest {
             assertThrows(QuotaExceeded.class, first::open);
             second.seal();
             assertThrows(QuotaExceeded.class, () -> store.create(TEXT));
-            try (var reader = second.open()) {
+            try (Reader<String> reader = second.open()) {
                 assertEquals("second", reader.get(0));
                 assertEquals(2, store.stats().streams());
             }
@@ -469,15 +497,16 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void boundedDirectAccessInflatesOnlyRequestedBlocks() throws IOException {
-        try (var store = create(); var object = store.create(TEXT)) {
+    @Test
+    void boundedDirectAccessInflatesOnlyRequestedBlocks() throws IOException {
+        try (SpillableObjectStore store = create(); Handle<String> object = store.create(TEXT)) {
             for (int i = 0; i < 2048; i++) {
                 assertEquals(i, object.add("row-" + i));
             }
             object.seal();
             assertTrue(object.spilled());
             assertEquals(0, store.stats().reads());
-            try (var reader = object.open()) {
+            try (Reader<String> reader = object.open()) {
                 assertEquals("row-2047", reader.get(2047));
                 assertEquals(1, store.stats().reads());
                 assertEquals("row-2046", reader.get(2046));
@@ -495,10 +524,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void cancellationAndUnwritableDirectoryDoNotPublishANewRecord() throws IOException {
-        var cancelled = new AtomicBoolean();
-        try (var store = new SpillableObjectStore(temp, LIMITS, cancelled::get);
-             var object = store.create(TEXT)) {
+    @Test
+    void cancellationAndUnwritableDirectoryDoNotPublishANewRecord() throws IOException {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, LIMITS, cancelled::get);
+             Handle<String> object = store.create(TEXT)) {
             object.add("a".repeat(60));
             object.add("b".repeat(60));
             object.add("c");
@@ -509,8 +539,8 @@ class SpillableObjectStoreTest {
         }
         empty();
         Path file = Files.createFile(temp.resolve("not-a-directory"));
-        try (var store = new SpillableObjectStore(file, LIMITS, () -> false);
-             var object = store.create(TEXT)) {
+        try (SpillableObjectStore store = new SpillableObjectStore(file, LIMITS, () -> false);
+             Handle<String> object = store.create(TEXT)) {
             object.add("a".repeat(60));
             object.add("b".repeat(60));
             assertThrows(IOException.class, () -> object.add("c"));
@@ -522,15 +552,16 @@ class SpillableObjectStoreTest {
         assertTrue(Files.isRegularFile(file));
     }
 
-    @Test void diskAndRecordQuotaKeepPreviouslyAdmittedRecordsReadable() throws IOException {
-        var limits = new Limits(1 << 20, 0, 1, 0, 64, 60, 200, 8, 8);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var object = store.create(TEXT)) {
+    @Test
+    void diskAndRecordQuotaKeepPreviouslyAdmittedRecordsReadable() throws IOException {
+        Limits limits = new Limits(1 << 20, 0, 1, 0, 64, 60, 200, 8, 8);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             Handle<String> object = store.create(TEXT)) {
             object.add("first");
             assertThrows(QuotaExceeded.class, () -> object.add("x".repeat(60)));
             assertThrows(QuotaExceeded.class, () -> object.add("x".repeat(61)));
             assertEquals(1, object.size());
-            try (var snapshot = object.open()) {
+            try (Reader<String> snapshot = object.open()) {
                 assertEquals("first", snapshot.next());
             }
             object.seal();
@@ -540,12 +571,13 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void diskFailureRetainsReaderOwnedPrefixAndCleansOnlyOwnedFiles() throws IOException {
-        try (var store = create(); var object = store.create(TEXT)) {
+    @Test
+    void diskFailureRetainsReaderOwnedPrefixAndCleansOnlyOwnedFiles() throws IOException {
+        try (SpillableObjectStore store = create(); Handle<String> object = store.create(TEXT)) {
             object.add("a".repeat(60));
             object.add("b".repeat(60));
             object.add("c".repeat(60));
-            try (var reader = object.open()) {
+            try (Reader<String> reader = object.open()) {
                 Path data = file(".gz");
                 Path extra = Files.createFile(temp.resolve("keep"));
                 Files.delete(data);
@@ -560,19 +592,20 @@ class SpillableObjectStoreTest {
         }
     }
 
-    @Test void streamRoundTripAndSnapshotsKeepIndependentBytePrefixes() throws IOException {
-        try (var store = create(); var blob = store.createBlob(); var stream = blob.output()) {
-            var bytes = new byte[200];
-            new java.util.Random(19).nextBytes(bytes);
+    @Test
+    void streamRoundTripAndSnapshotsKeepIndependentBytePrefixes() throws IOException {
+        try (SpillableObjectStore store = create(); Blob blob = store.createBlob(); OutputStream stream = blob.output()) {
+            byte[] bytes = new byte[200];
+            new Random(19).nextBytes(bytes);
             stream.write(bytes, 0, 180);
-            try (var first = blob.open()) {
+            try (InputStream first = blob.open()) {
                 stream.write(bytes, 180, 20);
                 stream.write(255);
                 stream.close();
                 assertEquals(State.SEALED, blob.state());
                 assertEquals(201, blob.size());
-                assertArrayEquals(java.util.Arrays.copyOf(bytes, 180), first.readAllBytes());
-                try (var second = blob.open()) {
+                assertArrayEquals(Arrays.copyOf(bytes, 180), first.readAllBytes());
+                try (InputStream second = blob.open()) {
                     assertArrayEquals(bytes, second.readNBytes(200));
                     assertEquals(255, second.read());
                     assertEquals(-1, second.read());
@@ -582,14 +615,15 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void concurrentReaderRetainsTheOriginalPrefixThroughDiskMigration() throws Exception {
-        var ready = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var failure = new AtomicReference<Throwable>();
-        try (var store = create(); var object = store.create(TEXT)) {
+    @Test
+    void concurrentReaderRetainsTheOriginalPrefixThroughDiskMigration() throws Exception {
+        CountDownLatch ready = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<Throwable>();
+        try (SpillableObjectStore store = create(); Handle<String> object = store.create(TEXT)) {
             object.add("a".repeat(60));
             object.add("b".repeat(60));
-            try (var reader = object.open()) {
+            try (Reader<String> reader = object.open()) {
                 Thread worker = Thread.ofVirtual().start(() -> {
                     try {
                         assertEquals("a".repeat(60), reader.next());
@@ -617,10 +651,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void recordThresholdAndSharedPendingDiskChargesPreventOvercommit() throws IOException {
-        var limits = new Limits(1 << 20, 512, 2, 1, 64, 60, 300, 4, 4);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var first = store.create(TEXT); var second = store.create(TEXT)) {
+    @Test
+    void recordThresholdAndSharedPendingDiskChargesPreventOvercommit() throws IOException {
+        Limits limits = new Limits(1 << 20, 512, 2, 1, 64, 60, 300, 4, 4);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             Handle<String> first = store.create(TEXT); Handle<String> second = store.create(TEXT)) {
             first.add("one");
             first.add("two");
             assertTrue(first.spilled());
@@ -638,10 +673,11 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void closureReclaimsAllChargesAndRevokesOutstandingStreams() throws IOException {
-        try (var store = create(); var blob = store.createBlob()) {
+    @Test
+    void closureReclaimsAllChargesAndRevokesOutstandingStreams() throws IOException {
+        try (SpillableObjectStore store = create(); Blob blob = store.createBlob()) {
             blob.output().write("abc".getBytes(StandardCharsets.UTF_8));
-            try (var reader = blob.open(); var _ = store.reserve(512)) {
+            try (InputStream reader = blob.open(); SpillableObjectStore.Reservation _ = store.reserve(512)) {
                 assertEquals('a', reader.read());
                 assertTrue(store.stats().memoryBytes() > 0);
                 store.close();
@@ -656,13 +692,14 @@ class SpillableObjectStoreTest {
         empty();
     }
 
-    @Test void invalidLimitsAndPathsCannotAllocateTemporaryStorage() throws IOException {
+    @Test
+    void invalidLimitsAndPathsCannotAllocateTemporaryStorage() throws IOException {
         assertThrows(IllegalArgumentException.class, () -> new Limits(0, 0, 0, 0, 64, 60, 0, 1, 1));
         assertThrows(IllegalArgumentException.class, () -> new Limits(1 << 20, 0, 0, 0, 64, 61, 0, 1, 1));
         assertThrows(IllegalArgumentException.class, () -> new SpillableObjectStore(null, LIMITS, () -> false));
         assertThrows(IllegalArgumentException.class, () -> new SpillableObjectStore(Path.of("relative"),
                 LIMITS, () -> false));
-        try (var store = create()) {
+        try (SpillableObjectStore store = create()) {
             assertEquals(LIMITS, store.limits());
             assertThrows(IllegalArgumentException.class, () -> store.reserve(0));
             assertThrows(QuotaExceeded.class, () -> store.reserve(Integer.MAX_VALUE));

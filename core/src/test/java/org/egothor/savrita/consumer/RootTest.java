@@ -34,20 +34,28 @@
 
 package org.egothor.savrita.consumer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.egothor.savrita.layout.Surface;
+import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.ui.Button;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.ui.Command;
+import org.egothor.savrita.ui.ErrorDisplay;
 import org.egothor.savrita.ui.Shortcuts;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.Node;
 import org.egothor.savrita.ui.Root;
+import org.egothor.savrita.ui.StatusBar;
+import org.egothor.savrita.ui.SystemMenu;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -118,7 +126,7 @@ class RootTest {
                 FunctionKey.F2, first, FunctionKey.F3, first)));
         Node tree = Node.leaf("one", Controls.button(first));
         try (Root root = new Root(tree, "one", 1, 1, new Theme(""))) {
-            root.update(new Rect(0, 0, 30, 6), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 30, 6), Palette.MONO);
             root.mnemonic('i', other);
             Shortcuts conflicting = new Shortcuts(Map.of(FunctionKey.F2, first, FunctionKey.F3, other));
             assertThrows(IllegalArgumentException.class, () -> conflicting.bind(root));
@@ -138,7 +146,7 @@ class RootTest {
         try (Root root = new Root(Node.leaf("one", Controls.button(enabled)), "one", 1, 1, new Theme(""))) {
             new Shortcuts(Map.of(FunctionKey.F4, disabled, FunctionKey.F9, enabled)).bind(root);
             root.open(Node.leaf("two", Controls.button(enabled)), "two", new Rect(1, 1, 20, 4), false);
-            root.update(new Rect(0, 0, 30, 8), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 30, 8), Palette.MONO);
             root.handle(FunctionKey.F4.input());
             assertEquals("two", root.focused());
             assertEquals(0, calls.get());
@@ -157,9 +165,9 @@ class RootTest {
         try (Root root = new Root(base, "one", 1, 1, new Theme(".window { border-style: line }"))) {
             Root.Window window = root.open(Node.leaf("two", Controls.input("Name")).style("surface", "window"),
                     "two", new Rect(2, 1, 24, 6), false).title("Entry").footer("Tab focus");
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             int builds = root.visibilityBuilds();
-            window.frame(org.egothor.savrita.layout.Surface.Border.ROUNDED);
+            window.frame(Surface.Border.ROUNDED);
             Frame frame = new Frame(
                     new Screen.Profile(32, 8, false));
             root.update(box, frame.profile().palette());
@@ -177,7 +185,7 @@ class RootTest {
             assertTrue(frame.row(1).contains("[↑]─╮"));
             root.click(5, 1);
             assertFalse(window.open());
-            assertThrows(IllegalStateException.class, () -> window.frame(org.egothor.savrita.layout.Surface.Border.THICK));
+            assertThrows(IllegalStateException.class, () -> window.frame(Surface.Border.THICK));
         }
     }
 
@@ -192,13 +200,13 @@ class RootTest {
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")), "field", original, false);
             root.zoomInsets(2, 3, 1, 4);
             window.zoom();
-            root.update(new Rect(0, 0, 40, 12), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 40, 12), Palette.MONO);
             assertEquals(new Rect(4, 2, 33, 9), window.bounds());
-            root.update(new Rect(0, 0, 20, 8), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 20, 8), Palette.MONO);
             assertEquals(new Rect(4, 2, 13, 5), window.bounds());
             assertThrows(IllegalArgumentException.class, () -> root.zoomInsets(-1, 0, 0, 0));
             root.zoomInsets(0, 0, 0, 0);
-            root.update(new Rect(0, 0, 20, 8), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 20, 8), Palette.MONO);
             assertEquals(new Rect(0, 0, 20, 8), window.bounds());
             window.unzoom();
             assertEquals(original, window.bounds());
@@ -210,7 +218,7 @@ class RootTest {
         Rect original = new Rect(3, 2, 24, 6);
         Rect full = new Rect(0, 0, 40, 12);
         Rect smaller = new Rect(0, 0, 20, 7);
-        org.egothor.savrita.render.Palette palette = org.egothor.savrita.render.Palette.RGB;
+        Palette palette = Palette.RGB;
         try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
                 new Theme(".window { border-style: line; shadow: true }"))) {
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
@@ -248,7 +256,7 @@ class RootTest {
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
                     "field", original, false).title("Entry").limits(20, 6, 30, 10);
             window.movable(false).resizable(false).zoomable(false);
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             Frame frame = new Frame(new Screen.Profile(60, 20, true));
             root.paint(frame, box);
             assertFalse(frame.row(2).contains("[M]"));
@@ -307,13 +315,13 @@ class RootTest {
         Rect original = new Rect(2, 1, 26, 6);
         try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
                 new Theme(".window { border-style: line }"))) {
-            var geometry = new java.util.ArrayList<Root.GeometryChange>();
-            var actions = new java.util.ArrayList<Root.FrameAction>();
+            ArrayList<Root.GeometryChange> geometry = new ArrayList<>();
+            ArrayList<Root.FrameAction> actions = new ArrayList<>();
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
                     "field", original, false).title("Entry")
                     .addGeometryListener(geometry::add)
                     .addFrameListener(event -> actions.add(event.action()));
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             window.place(original);
             root.click(14, 1);
             root.handle(new Screen.Input(Screen.Key.DRAG, 16, 2));
@@ -322,23 +330,23 @@ class RootTest {
             assertEquals(original, geometry.getFirst().before());
             assertEquals(new Rect(4, 2, 26, 6), geometry.getFirst().after());
             assertTrue(actions.isEmpty());
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(29, 7);
             root.handle(new Screen.Input(Screen.Key.DRAG, 30, 8));
             root.handle(new Screen.Input(Screen.Key.RELEASE, 30, 8));
             assertEquals(new Rect(4, 2, 27, 7), geometry.getLast().after());
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(16, 2);
             root.handle(new Screen.Input(Screen.Key.RELEASE, 16, 2));
             root.click(16, 2);
             assertTrue(window.zoomed());
             assertEquals(box, geometry.getLast().after());
             assertTrue(geometry.getLast().zoomed());
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(47, 0);
             assertFalse(window.zoomed());
             assertEquals(new Rect(4, 2, 27, 7), window.bounds());
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(7, 2);
             assertFalse(window.open());
             assertEquals(List.of(Root.FrameAction.RESIZE, Root.FrameAction.TITLE_DOUBLE_CLICK,
@@ -352,16 +360,16 @@ class RootTest {
         Rect box = new Rect(0, 0, 40, 10);
         try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
                 new Theme(".window { border-style: line }"))) {
-            var actions = new java.util.ArrayList<Root.FrameAction>();
-            var geometry = new java.util.ArrayList<Root.GeometryChange>();
-            java.util.function.Consumer<Root.FrameEvent> frame = event -> actions.add(event.action());
-            java.util.function.Consumer<Root.GeometryChange> change = geometry::add;
+            ArrayList<Root.FrameAction> actions = new ArrayList<>();
+            ArrayList<Root.GeometryChange> geometry = new ArrayList<>();
+            Consumer<Root.FrameEvent> frame = event -> actions.add(event.action());
+            Consumer<Root.GeometryChange> change = geometry::add;
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
                     "field", new Rect(2, 1, 26, 6), false).title("Entry").controls(Root.FrameControl.values())
                     .addFrameListener(frame).addGeometryListener(change);
             assertThrows(NullPointerException.class, () -> window.addFrameListener(null));
             assertThrows(NullPointerException.class, () -> window.addGeometryListener(null));
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(8, 1);
             root.handle(new Screen.Input(Screen.Key.DRAG, 9, 1));
             assertEquals(List.of(Root.FrameAction.MOVE), actions);
@@ -369,7 +377,7 @@ class RootTest {
             window.removeFrameListener(frame);
             window.removeGeometryListener(change);
             window.place(new Rect(3, 1, 26, 6));
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(26, 1);
             root.handle(new Screen.Input(Screen.Key.DRAG, 27, 1));
             assertEquals(27, window.bounds().width());
@@ -386,13 +394,13 @@ class RootTest {
         Rect box = new Rect(0, 0, 40, 10);
         try (Root root = new Root(Node.leaf("base", Controls.input("A")), "base", 1, 1,
                 new Theme(".window { border-style: line }"))) {
-            var actions = new java.util.ArrayList<Root.FrameAction>();
-            var geometry = new java.util.ArrayList<Root.GeometryChange>();
+            ArrayList<Root.FrameAction> actions = new ArrayList<>();
+            ArrayList<Root.GeometryChange> geometry = new ArrayList<>();
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
                     "field", new Rect(2, 1, 26, 6), false).title("Entry").zoomable(false)
                     .addFrameListener(event -> actions.add(event.action()))
                     .addGeometryListener(geometry::add);
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             root.click(14, 1);
             root.handle(new Screen.Input(Screen.Key.DRAG, 14, 1));
             root.handle(new Screen.Input(Screen.Key.RELEASE, 14, 1));
@@ -411,7 +419,7 @@ class RootTest {
             assertFalse(geometry.getLast().resized());
             root.handle(new Screen.Input(Screen.Key.ENTER));
             window.zoom();
-            root.update(new Rect(0, 0, 45, 10), org.egothor.savrita.render.Palette.MONO);
+            root.update(new Rect(0, 0, 45, 10), Palette.MONO);
             assertEquals(3, geometry.size());
             assertEquals(box, geometry.getLast().before());
             assertTrue(geometry.getLast().resized());
@@ -432,7 +440,7 @@ class RootTest {
             root.paint(frame, box);
             assertTrue(frame.row(1).contains("╔═[■]═════ 中·A ══════════╗"), frame.row(1));
             assertTrue(frame.row(2).contains("║"));
-            window.frame(org.egothor.savrita.layout.Surface.Border.THICK);
+            window.frame(Surface.Border.THICK);
             root.update(box, frame.profile().palette());
             frame = new Frame(frame.profile());
             root.paint(frame, box);
@@ -449,7 +457,7 @@ class RootTest {
                 new Theme(".window { border-style: line }"))) {
             Root.Window window = root.open(Node.leaf("field", Controls.input("B")).style("surface", "window"),
                     "field", original, false).title("Entry");
-            root.update(box, org.egothor.savrita.render.Palette.MONO);
+            root.update(box, Palette.MONO);
             Frame frame = new Frame(
                     new Screen.Profile(40, 10, true));
             root.paint(frame, box);
@@ -488,15 +496,15 @@ class RootTest {
 
     @Test
     void localNavigationSubscriptionsSurviveScopeChangesAndRetireWithTheirNodes() {
-        var pages = Node.tabs("tabs", Node.leaf("first", Controls.input("A")), Node.leaf("second", Controls.input("B")));
-        var scroll = Node.scroll("scroll", true, Node.leaf("wide", Controls.label("Content")).size(50, 50, 0));
-        var content = Node.rows("pages", pages, scroll);
+        Node pages = Node.tabs("tabs", Node.leaf("first", Controls.input("A")), Node.leaf("second", Controls.input("B")));
+        Node scroll = Node.scroll("scroll", true, Node.leaf("wide", Controls.label("Content")).size(50, 50, 0));
+        Node content = Node.rows("pages", pages, scroll);
         try (Root root = new Root(content, "tabs", 1, 1, Theme.modernDark())) {
-            root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+            root.glyphs(GlyphSet.MODERN);
             root.theme(Theme.modernLight());
             assertEquals("Modern Light", root.theme().name());
             root.updateProfile(new Screen.Profile(24, 8, false));
-            var changes = new AtomicInteger();
+            AtomicInteger changes = new AtomicInteger();
             root.observeTabs("tabs", event -> changes.incrementAndGet());
             root.observeScroll("scroll", event -> changes.incrementAndGet());
             root.observeFocus(event -> {});
@@ -531,11 +539,11 @@ class RootTest {
 
     @Test
     void localWindowCommandsAndDialogOverridesKeepTheBaseScope() {
-        var command = new Command("do", "Run", () -> true, () -> {});
-        var menu = Controls.menu("Menu", List.of(new Controls.Group("Actions", List.of(command))));
-        var system = new org.egothor.savrita.ui.SystemMenu(() -> null).menu(List.of(command));
-        var status = new org.egothor.savrita.ui.StatusBar(new org.egothor.savrita.ui.StatusBar.Layout(List.of(), List.of()));
-        var content = Node.rows("base", Node.leaf("menu", menu), Node.leaf("system", system),
+        Command command = new Command("do", "Run", () -> true, () -> {});
+        Controls.Menu menu = Controls.menu("Menu", List.of(new Controls.Group("Actions", List.of(command))));
+        Controls.Menu system = new SystemMenu(() -> null).menu(List.of(command));
+        StatusBar status = new StatusBar(new StatusBar.Layout(List.of(), List.of()));
+        Node content = Node.rows("base", Node.leaf("menu", menu), Node.leaf("system", system),
                 Node.leaf("input", Controls.input("A")), Node.leaf("status", status));
         try (Root root = new Root(content, "input", 1, 1, Theme.modernDark())) {
             root.context("base", Controls.menu("Context", List.of(new Controls.Group("Actions", List.of(command)))));
@@ -547,8 +555,8 @@ class RootTest {
             root.popup();
             root.handle(new Screen.Input(Screen.Key.ESCAPE));
             Rect bounds = new Rect(2, 2, 32, 7);
-            var window = root.open(Node.leaf("actions", Controls.bar(List.of(command))), "actions", bounds, false);
-            window.statusBar(new org.egothor.savrita.ui.StatusBar.Layout(List.of(), List.of())).frameless(true);
+            Root.Window window = root.open(Node.leaf("actions", Controls.bar(List.of(command))), "actions", bounds, false);
+            window.statusBar(new StatusBar.Layout(List.of(), List.of())).frameless(true);
             assertNotNull(window.actionBar("actions"));
             assertTrue(window.canClose());
             assertTrue(window.canZoom());
@@ -558,7 +566,7 @@ class RootTest {
             root.show(Node.leaf("entry", Controls.input("Entry")));
             root.dismiss();
             root.confirm(bounds, "Continue?", () -> {}).close();
-            root.error(bounds, "Error", new org.egothor.savrita.ui.ErrorDisplay("Problem", "Details")).close();
+            root.error(bounds, "Error", new ErrorDisplay("Problem", "Details")).close();
             assertEquals(1, root.windows());
         }
     }

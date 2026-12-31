@@ -28,7 +28,7 @@ Set `MKDOCS_SITE_URL` to the final base URL, including its path prefix and trail
 4. Switch the documentation palette and inspect diagrams, code blocks and tables. The gallery's theme tabs are independent of this palette.
 5. Compile the examples in a separate application. Exercise the [handover check](automation.md#exercise-a-form-without-a-tty) and an interactive terminal session. Confirm that exit restores the terminal.
 
-Run `./gradlew javadoc processorJavadoc` to generate the three API references under `build/docs/javadoc/`. Open `core/index.html`, `terminal/index.html` or `processor/index.html` within that directory. Keep the three directories together so links from the terminal adapter and processor resolve to the matching core API. The Pages workflow checks each module's entry point, introduction and copyright and rejects unresolved references. Serve the assembled site at its root and follow the footer links to each module.
+Run `./gradlew javadoc processorJavadoc` to generate the four API references under `build/docs/javadoc/`. Open `core/index.html`, `terminal/index.html`, `graphics/index.html` or `processor/index.html` within that directory. Keep the directories together so links to the matching core API resolve. The Pages workflow checks module entry points, introductions and copyright and rejects unresolved references. Serve the assembled site at its root and follow the footer links to each module.
 
 ## Refresh screenshots
 

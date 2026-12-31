@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026, Leo Galambos
+ * SPDX-License-Identifier: BSD-3-Clause
+ * See LICENSE in the project root for the full terms.
+ */
+
+dependencies {
+    api project(':core')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+}
+
+sourceSets {
+    demo {
+        compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+
+dependencies {
+    demoImplementation project(':terminal')
+}
+
+tasks.named('test') {
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.named('check') {
+    dependsOn 'demoClasses', 'pmdDemo'
+}
+
+tasks.register('demoJar', Jar) {
+    archiveClassifier = 'demo'
+    from sourceSets.demo.output
+}
+
+tasks.register('demoClasspath') {
+    dependsOn 'demoClasses'
+    doLast {
+        println sourceSets.demo.runtimeClasspath.asPath
+    }
+}

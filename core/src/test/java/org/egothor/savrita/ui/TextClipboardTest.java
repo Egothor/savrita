@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,12 +54,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class TextClipboardTest {
     @Test
     void storageAndSubscriptionEdgesReportOnlyCommittedFlags() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         assertTrue(editor.insert("abc"));
-        var events = new ArrayList<TextClipboard.Change>();
+        ArrayList<TextClipboard.Change> events = new ArrayList<>();
         try (Root root = root(Node.leaf("text", editor), "text")) {
-            var clipboard = root.clipboard();
-            var empty = new TextClipboard.Availability(false, false, false, true, false);
+            TextClipboard clipboard = root.clipboard();
+            TextClipboard.Availability empty = new TextClipboard.Availability(false, false, false, true, false);
             assertEquals(empty, clipboard.available());
             clipboard.observe(events::add);
             assertFalse(clipboard.paste().invoke());
@@ -68,7 +69,7 @@ class TextClipboardTest {
             assertEquals(new TextClipboard.Change(Action.PASTE, Result.UNAVAILABLE, empty, empty,
                     Observation.Cause.PROGRAMMATIC), events.getLast());
             editor.select(0, 3, 0, 0);
-            var selected = new TextClipboard.Availability(true, true, false, true, false);
+            TextClipboard.Availability selected = new TextClipboard.Availability(true, true, false, true, false);
             assertEquals(new TextClipboard.Change(null, Result.AVAILABILITY, empty, selected,
                     Observation.Cause.PROGRAMMATIC), events.getLast());
             assertEquals(Result.UNCHANGED, clipboard.request(Action.SELECT_ALL));
@@ -76,8 +77,8 @@ class TextClipboardTest {
             assertEquals(Result.APPLIED, clipboard.request(Action.COPY));
             assertEquals(Result.UNCHANGED, clipboard.request(Action.SELECT_ALL));
             assertTrue(events.getLast().after().occupied());
-            var state = editor.state();
-            var selection = editor.navigation();
+            DocumentEditor.State state = editor.state();
+            DocumentSurface.State selection = editor.navigation();
             assertEquals(Result.REJECTED, clipboard.request(Action.PASTE));
             assertEquals(state, editor.state());
             assertEquals(selection, editor.navigation());
@@ -103,12 +104,12 @@ class TextClipboardTest {
 
     @Test
     void invalidFirstCutLeavesEmptyClipboardAndRegistrationCanRestart() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("x\u001b");
-        var events = new ArrayList<TextClipboard.Change>();
+        ArrayList<TextClipboard.Change> events = new ArrayList<>();
         try (Root root = root(Node.leaf("text", field), "text")) {
-            var clipboard = root.clipboard();
-            var first = clipboard.observe(events::add);
+            TextClipboard clipboard = root.clipboard();
+            Observation.Subscription first = clipboard.observe(events::add);
             assertEquals(Result.APPLIED, clipboard.request(Action.SELECT_ALL));
             assertEquals(Result.REJECTED, clipboard.request(Action.CUT));
             assertEquals("x\u001b", field.value());
@@ -128,10 +129,10 @@ class TextClipboardTest {
 
     @Test
     void readOnlyViewerCopiesLogicalTextAndDocumentRejectsExcessWithoutChangingBuffer() {
-        var editor = new DocumentEditor();
-        var viewer = new DocumentViewer("A\t中\r\nB");
+        DocumentEditor editor = new DocumentEditor();
+        DocumentViewer viewer = new DocumentViewer("A\t中\r\nB");
         try (Root root = root(Node.rows("both", Node.leaf("editor", editor), Node.leaf("viewer", viewer)), "viewer")) {
-            var clipboard = root.clipboard();
+            TextClipboard clipboard = root.clipboard();
             viewer.wrap(true);
             viewer.select(0, 0, 1, 1);
             assertTrue(clipboard.available().copy());
@@ -143,7 +144,7 @@ class TextClipboardTest {
             assertEquals("A\t中\nB", editor.text());
             String page = "z".repeat(8191) + "\n";
             String exact = page.repeat(8);
-            assertTrue(editor.load(exact.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertTrue(editor.load(exact.getBytes(StandardCharsets.UTF_8)));
             clipboard.selectAll().invoke();
             assertEquals(Result.APPLIED, clipboard.request(Action.COPY));
             editor.reset();
@@ -151,7 +152,7 @@ class TextClipboardTest {
             assertEquals(exact, editor.text());
             assertTrue(editor.insert("!"));
             clipboard.selectAll().invoke();
-            var selection = editor.navigation();
+            DocumentSurface.State selection = editor.navigation();
             assertEquals(Result.REJECTED, clipboard.request(Action.CUT));
             assertEquals(selection, editor.navigation());
             assertEquals(exact + "!", editor.text());
@@ -166,7 +167,7 @@ class TextClipboardTest {
     }
 
     private static Frame paint(Root root) {
-        var profile = new Screen.Profile(48, 8, false, Palette.RGB);
+        Screen.Profile profile = new Screen.Profile(48, 8, false, Palette.RGB);
         root.updateProfile(profile);
         Frame frame = new Frame(profile);
         root.paint(frame, new Rect(0, 0, 48, 8));
@@ -175,11 +176,11 @@ class TextClipboardTest {
 
     @Test
     void shortcutsUseSharedCommandsInAModelessEditorAndRespectModalIsolation() {
-        var editor = new DocumentEditor();
+        DocumentEditor editor = new DocumentEditor();
         try (Root root = root(Node.leaf("base", Controls.input("A")), "base")) {
-            var clipboard = root.clipboard();
-            var calls = new ArrayList<Observation.Activation>();
-            var changes = new ArrayList<TextClipboard.Change>();
+            TextClipboard clipboard = root.clipboard();
+            ArrayList<Observation.Activation> calls = new ArrayList<>();
+            ArrayList<TextClipboard.Change> changes = new ArrayList<>();
             root.observeCommands(calls::add);
             clipboard.observe(changes::add);
             root.handle(new Input(Key.COPY));
@@ -193,7 +194,7 @@ class TextClipboardTest {
             paint(root);
             assertTrue(editor.insert("abc"));
             editor.select(0, 0, 0, 3);
-            var before = editor.state();
+            DocumentEditor.State before = editor.state();
             root.handle(new Input(Key.COPY));
             assertEquals(before, editor.state());
             assertTrue(editor.dirty());
@@ -201,7 +202,7 @@ class TextClipboardTest {
             assertEquals(Result.APPLIED, changes.getLast().result());
             assertEquals(Observation.Cause.KEYBOARD, changes.getLast().cause());
             root.handle(new Input(Key.END));
-            var dialog = Controls.input("Modal");
+            Controls.Field dialog = Controls.input("Modal");
             root.open(Node.leaf("prompt", dialog), "prompt", new Rect(1, 1, 20, 4), true);
             paint(root);
             root.handle(new Input(Key.PASTE));
@@ -231,7 +232,7 @@ class TextClipboardTest {
 
     @Test
     void rootOwnsCommandsAndErasesValueAtClose() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("a".repeat(128));
         Root first = root(Node.leaf("one", field), "one");
         try (first; Root other = root(Node.leaf("two", Controls.input("B")), "two")) {
@@ -267,18 +268,18 @@ class TextClipboardTest {
 
     @Test
     void failedPasteKeepsSelectionAndClipboardAndCutRejectsMalformedText() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("ab");
         field.maxLength(2);
-        var source = Controls.multiline("B");
+        Controls.Field source = Controls.multiline("B");
         source.value("q\nr");
         try (Root root = root(Node.rows("both", Node.leaf("one", field), Node.leaf("two", source)), "two")) {
-            var clipboard = root.clipboard();
+            TextClipboard clipboard = root.clipboard();
             clipboard.selectAll().invoke();
             assertEquals(Result.APPLIED, clipboard.request(Action.COPY));
             root.focus("one");
             clipboard.selectAll().invoke();
-            var before = clipboard.available();
+            TextClipboard.Availability before = clipboard.available();
             assertEquals(Result.REJECTED, clipboard.request(Action.PASTE));
             assertEquals(before, clipboard.available());
             assertEquals("ab", field.value());
@@ -305,19 +306,19 @@ class TextClipboardTest {
 
     @Test
     void secretFocusDeniesStaleCommandsAndNeverExposesPayloadOrLength() {
-        var field = Controls.input("Text");
+        Controls.Field field = Controls.input("Text");
         field.value("public");
-        var secret = Controls.password("Password");
-        var events = new ArrayList<TextClipboard.Change>();
+        Controls.Field secret = Controls.password("Password");
+        ArrayList<TextClipboard.Change> events = new ArrayList<>();
         try (Root root = root(Node.rows("inputs", Node.leaf("text", field), Node.leaf("password", secret)), "text")) {
-            var clipboard = root.clipboard();
+            TextClipboard clipboard = root.clipboard();
             clipboard.observe(events::add);
             root.mnemonic('v', clipboard.paste());
             clipboard.selectAll().invoke();
             clipboard.copy().invoke();
             Command stale = clipboard.paste();
             root.focus("password");
-            var denied = clipboard.available();
+            TextClipboard.Availability denied = clipboard.available();
             assertEquals(new TextClipboard.Availability(false, false, false, false, true), denied);
             assertFalse(stale.invoke());
             assertFalse(clipboard.copy().invoke());
@@ -358,22 +359,22 @@ class TextClipboardTest {
 
     @Test
     void observerSnapshotsAreRedactedAndNestedRequestsFollowCurrentFanout() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("word");
         try (Root root = root(Node.leaf("a", field), "a")) {
             TextClipboard clipboard = root.clipboard();
             clipboard.selectAll().invoke();
-            var order = new ArrayList<String>();
-            var changes = new ArrayList<TextClipboard.Change>();
-            var active = new AtomicBoolean(true);
-            var first = clipboard.observe(e -> {
+            ArrayList<String> order = new ArrayList<>();
+            ArrayList<TextClipboard.Change> changes = new ArrayList<>();
+            AtomicBoolean active = new AtomicBoolean(true);
+            Observation.Subscription first = clipboard.observe(e -> {
                 order.add("first " + e.action());
                 if (active.getAndSet(false)) {
                     clipboard.request(Action.COPY);
                 }
                 throw new IllegalStateException("private");
             });
-            var second = clipboard.observe(e -> {
+            Observation.Subscription second = clipboard.observe(e -> {
                 order.add("second " + e.action());
                 changes.add(e);
                 first.close();
@@ -382,7 +383,7 @@ class TextClipboardTest {
             root.mnemonic('y', clipboard.copy());
             root.handle(new Input(Key.MNEMONIC, "y"));
             assertEquals(List.of("first COPY", "second COPY", "first COPY", "second COPY"), order);
-            var event = changes.getFirst();
+            TextClipboard.Change event = changes.getFirst();
             assertEquals(Result.APPLIED, event.result());
             assertEquals(Observation.Cause.KEYBOARD, event.cause());
             assertFalse(event.before().occupied());
@@ -401,11 +402,11 @@ class TextClipboardTest {
 
     @Test
     void dragSelectsWholeGraphemesAndCommandEditsOrdinaryChoice() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("ae\u0301中b");
-        var choice = Controls.combo("B", List.of("e\u0301中", "other"), true);
+        Controls.Choice choice = Controls.combo("B", List.of("e\u0301中", "other"), true);
         try (Root root = root(Node.rows("both", Node.leaf("one", field), Node.leaf("two", choice)), "one")) {
-            var clipboard = root.clipboard();
+            TextClipboard clipboard = root.clipboard();
             Frame frame = paint(root);
             int start = frame.row(0).indexOf("ae");
             assertTrue(start >= 0);
@@ -429,13 +430,13 @@ class TextClipboardTest {
 
     @Test
     void actualPopupPointerAndShortcutUseSameCommandWithDistinctCauses() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("sample");
-        var password = Controls.password("Secret");
+        Controls.Field password = Controls.password("Secret");
         try (Root root = root(Node.rows("both", Node.leaf("text", field), Node.leaf("pwd", password)), "text")) {
-            var clipboard = root.clipboard();
-            var events = new ArrayList<TextClipboard.Change>();
-            var invocations = new ArrayList<Observation.Activation>();
+            TextClipboard clipboard = root.clipboard();
+            ArrayList<TextClipboard.Change> events = new ArrayList<>();
+            ArrayList<Observation.Activation> invocations = new ArrayList<>();
             root.observeCommands(invocations::add);
             clipboard.observe(events::add);
             root.mnemonic('d', clipboard.cut());
@@ -477,13 +478,13 @@ class TextClipboardTest {
 
     @Test
     void menuActsOnPreviousFieldAndRemovedTargetIsUnavailable() {
-        var field = Controls.input("A");
+        Controls.Field field = Controls.input("A");
         field.value("word");
-        var menu = Controls.menu("Edit", List.of(new Controls.Group("Edit", List.of(
+        Controls.Menu menu = Controls.menu("Edit", List.of(new Controls.Group("Edit", List.of(
                 new Command("copy", "Copy", () -> true, () -> {})))));
         try (Root root = root(Node.rows("both", Node.leaf("one", field), Node.leaf("menu", menu)), "one")) {
-            var clipboard = root.clipboard();
-            var actual = Controls.menu("Edit", List.of(new Controls.Group("Edit", List.of(clipboard.cut()))));
+            TextClipboard clipboard = root.clipboard();
+            Controls.Menu actual = Controls.menu("Edit", List.of(new Controls.Group("Edit", List.of(clipboard.cut()))));
             root.replace("menu", Node.leaf("menu", actual));
             paint(root);
             clipboard.selectAll().invoke();

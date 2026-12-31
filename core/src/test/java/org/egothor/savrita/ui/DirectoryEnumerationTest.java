@@ -44,6 +44,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.egothor.savrita.data.Resources;
 import org.egothor.savrita.data.SpillableObjectStore;
 import org.egothor.savrita.layout.Rect;
@@ -87,21 +88,22 @@ class DirectoryEnumerationTest {
     }
 
     private static Frame paint(Root root, int width) {
-        var box = new Rect(0, 0, width, BOX.height());
-        var profile = new Screen.Profile(width, box.height(), false, Palette.RGB);
+        Rect box = new Rect(0, 0, width, BOX.height());
+        Screen.Profile profile = new Screen.Profile(width, box.height(), false, Palette.RGB);
         root.updateProfile(profile);
         root.update(box, Palette.RGB);
-        var frame = new Frame(profile);
+        Frame frame = new Frame(profile);
         root.paint(frame, box);
         return frame;
     }
 
-    @Test void tenThousandEntriesUseTypedOrderAndBoundedViewportReads() throws Exception {
-        var calls = new AtomicInteger();
-        var accepted = new ArrayList<Entry>();
-        var events = new ArrayList<FilePicker.ListingChange>();
-        try (var data = new Resources("directory");
-             var picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
+    @Test
+    void tenThousandEntriesUseTypedOrderAndBoundedViewportReads() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        ArrayList<Entry> accepted = new ArrayList<>();
+        ArrayList<FilePicker.ListingChange> events = new ArrayList<>();
+        try (Resources data = new Resources("directory");
+             FilePicker picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
                  calls.incrementAndGet();
                  assertNotSame(Thread.currentThread(), owner);
                  for (int i = 0; i < 10_000; i++) {
@@ -109,7 +111,7 @@ class DirectoryEnumerationTest {
                              "id" + i, false), (long) i, Instant.ofEpochSecond(10_000 - i)));
                  }
              }, options(1 << 25), accepted::add);
-             var root = new Root(Node.leaf("files", picker), "files", 1, 1, Theme.modernDark())) {
+             Root root = new Root(Node.leaf("files", picker), "files", 1, 1, Theme.modernDark())) {
             picker.observeListing(events::add);
             assertTrue(events.isEmpty());
             ready(data, picker);
@@ -118,7 +120,7 @@ class DirectoryEnumerationTest {
             picker.sort(Column.SIZE, false);
             ready(data, picker);
             picker.handle(new Input(Key.HOME));
-            var frame = paint(root, BOX.width());
+            Frame frame = paint(root, BOX.width());
             assertTrue(frame.row(1).contains("Last Modified"));
             assertTrue(frame.row(2).contains("item0.csv"));
             assertTrue(frame.row(3).contains("item1.txt"));
@@ -167,7 +169,7 @@ class DirectoryEnumerationTest {
         }
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         while (true) {
-            try (var paths = Files.list(temp)) {
+            try (Stream<Path> paths = Files.list(temp)) {
                 if (paths.findAny().isEmpty()) {
                     break;
                 }
@@ -179,15 +181,16 @@ class DirectoryEnumerationTest {
 
     private final Thread owner = Thread.currentThread();
 
-    @Test void quotaRetainsKnownTargetsWithoutImplyingCompleteness() {
-        var accepted = new ArrayList<Entry>();
-        try (var data = new Resources("quota");
-             var picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
+    @Test
+    void quotaRetainsKnownTargetsWithoutImplyingCompleteness() {
+        ArrayList<Entry> accepted = new ArrayList<>();
+        try (Resources data = new Resources("quota");
+             FilePicker picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
                  for (int i = 0; i < 100; i++) {
                      publish.accept(new Metadata(new Entry("item" + i, "id" + i, false), null, null));
                  }
              }, options(0), accepted::add);
-             var root = new Root(Node.leaf("files", picker), "files", 1, 1, Theme.modernDark())) {
+             Root root = new Root(Node.leaf("files", picker), "files", 1, 1, Theme.modernDark())) {
             waitFor(data, picker, () -> picker.state().status() == Status.QUOTA);
             assertEquals(32, picker.discovered());
             assertTrue(paint(root, BOX.width()).row(0).contains("incomplete"));
@@ -204,10 +207,11 @@ class DirectoryEnumerationTest {
         }
     }
 
-    @Test void theWorkerCanPageBeyondTheResidentPrefixBeforeEnumerationCompletes() {
-        var gate = new CountDownLatch(1);
-        try (var data = new Resources("directory");
-             var picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
+    @Test
+    void theWorkerCanPageBeyondTheResidentPrefixBeforeEnumerationCompletes() {
+        CountDownLatch gate = new CountDownLatch(1);
+        try (Resources data = new Resources("directory");
+             FilePicker picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
                  for (int i = 0; i < 100; i++) {
                      publish.accept(new Metadata(new Entry("item" + i, "id" + i, false), (long) i, null));
                  }
@@ -226,13 +230,14 @@ class DirectoryEnumerationTest {
         }
     }
 
-    @Test void filterAndOrderChangesDuringDiscoveryAdoptOnlyTheLatestRequest() {
-        var gate = new CountDownLatch(1);
-        var calls = new AtomicInteger();
-        var accepted = new ArrayList<Entry>();
-        var unusual = new Entry("á\t👩‍💻\n.csv", "one", false);
-        try (var data = new Resources("directory");
-             var picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
+    @Test
+    void filterAndOrderChangesDuringDiscoveryAdoptOnlyTheLatestRequest() {
+        CountDownLatch gate = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        ArrayList<Entry> accepted = new ArrayList<>();
+        Entry unusual = new Entry("á\t👩‍💻\n.csv", "one", false);
+        try (Resources data = new Resources("directory");
+             FilePicker picker = FilePicker.browse(data, "root", "Reports", (key, context, publish) -> {
                  calls.incrementAndGet();
                  publish.accept(new Metadata(unusual, 99L, Instant.EPOCH));
                  gate.await();

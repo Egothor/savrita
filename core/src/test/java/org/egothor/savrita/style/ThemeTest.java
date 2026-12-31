@@ -34,6 +34,7 @@
 
 package org.egothor.savrita.style;
 
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Set;
@@ -162,11 +163,11 @@ class ThemeTest {
 
     @Test
     void collectionRolesKeepPreviewAndCommitDistinct() {
-        for (var theme : java.util.List.of(Theme.modernDark(), Theme.modernLight())) {
+        for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
             assertFalse(theme.name().isBlank());
-            var parent = theme.resolve(ROOT, null);
-            var active = theme.resolve(new Node("surface", "", "record", Set.of("selected")), parent);
-            var preview = theme.resolve(new Node("surface", "", "record optionPreview", Set.of("focus")), parent);
+            Style parent = theme.resolve(ROOT, null);
+            Style active = theme.resolve(new Node("surface", "", "record", Set.of("selected")), parent);
+            Style preview = theme.resolve(new Node("surface", "", "record optionPreview", Set.of("focus")), parent);
             assertNotEquals(active.fill(), preview.fill());
             assertNotEquals(active.fill(), parent.fill());
         }

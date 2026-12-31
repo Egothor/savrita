@@ -39,6 +39,7 @@ import java.util.List;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
 import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.render.Ink;
 import org.egothor.savrita.render.Palette;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
@@ -60,8 +61,8 @@ class ScrollBarTest {
 
     private static void checkTrack(Frame frame, boolean vertical) {
         int length = vertical ? frame.profile().rows() : frame.profile().columns();
-        var palette = frame.profile().palette();
-        var glyphs = frame.glyphs();
+        Palette palette = frame.profile().palette();
+        GlyphSet glyphs = frame.glyphs();
         String thumb = glyphs.glyph(vertical ? GlyphSet.Role.THUMB_VERTICAL : GlyphSet.Role.THUMB_HORIZONTAL,
                 frame.profile());
         String rail = glyphs.glyph(vertical ? GlyphSet.Role.TRACK_VERTICAL : GlyphSet.Role.TRACK_HORIZONTAL,
@@ -71,7 +72,7 @@ class ScrollBarTest {
         for (int i = 0; i < length; i++) {
             int x = vertical ? 0 : i;
             int y = vertical ? i : 0;
-            var ink = frame.ink(x, y);
+            Ink ink = frame.ink(x, y);
             assertEquals(frame.ink(0, 0).background(), ink.background());
             assertFalse(ink.reverse());
             assertEquals(0, ink.attributes() & 2);
@@ -89,24 +90,32 @@ class ScrollBarTest {
 
     @Test
     void bothAxesKeepTheTrackFillThroughFocusMotionResizeAndOverlap() {
-        for (var axis : ScrollBar.Axis.values()) {
+        for (ScrollBar.Axis axis : ScrollBar.Axis.values()) {
             boolean vertical = axis == ScrollBar.Axis.VERTICAL;
-            var model = new ScrollBar.Model() {
+            ScrollBar.Model model = new ScrollBar.Model() {
                 private int offset;
-                @Override public ScrollBar.Range range() { return new ScrollBar.Range(100, 25, offset); }
-                @Override public void position(int position) { offset = position; }
+
+                @Override
+                public ScrollBar.Range range() {
+                    return new ScrollBar.Range(100, 25, offset);
+                }
+
+                @Override
+                public void position(int position) {
+                    offset = position;
+                }
             };
-            var bar = new ScrollBar(axis, model);
-            var track = Node.leaf("bar", bar).size(1, 1, 0);
-            var other = Node.leaf("other", Controls.input("Name"));
-            var panel = vertical ? Node.columns("panel", track, other) : Node.rows("panel", track, other);
+            ScrollBar bar = new ScrollBar(axis, model);
+            Node track = Node.leaf("bar", bar).size(1, 1, 0);
+            Node other = Node.leaf("other", Controls.input("Name"));
+            Node panel = vertical ? Node.columns("panel", track, other) : Node.rows("panel", track, other);
             try (Root root = new Root(panel, "other", 1, 1, Theme.modernDark())) {
                 root.glyphs(GlyphSet.MODERN);
                 for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
                     root.theme(theme);
                     for (Palette palette : Palette.values()) {
                         for (boolean ascii : List.of(false, true)) {
-                            var profile = new Screen.Profile(24, 12, ascii, palette, true);
+                            Screen.Profile profile = new Screen.Profile(24, 12, ascii, palette, true);
                             root.focus("other");
                             model.position(0);
                             Frame initial = paint(root, profile);
@@ -115,14 +124,14 @@ class ScrollBarTest {
                             checkTrack(paint(root, profile), vertical);
                             root.handle(new Screen.Input(Screen.Key.END));
                             assertEquals(75, model.range().position());
-                            var moved = paint(root, profile);
+                            Frame moved = paint(root, profile);
                             checkTrack(moved, vertical);
                             assertEquals(initial.ink(0, 0).background(), moved.ink(0, 0).background());
                             root.handle(new Screen.Input(Screen.Key.HOME));
                             root.handle(new Screen.Input(Screen.Key.CLICK, vertical ? 0 : 1, vertical ? 1 : 0));
                             root.handle(new Screen.Input(Screen.Key.DRAG, vertical ? 0 : 9, vertical ? 9 : 0));
                             assertTrue(model.range().position() > 0);
-                            var dragged = paint(root, profile);
+                            Frame dragged = paint(root, profile);
                             checkTrack(dragged, vertical);
                             assertEquals(initial.ink(0, 0).background(), dragged.ink(0, 0).background());
                             root.handle(new Screen.Input(Screen.Key.RELEASE, vertical ? 0 : 9, vertical ? 9 : 0));
@@ -132,9 +141,9 @@ class ScrollBarTest {
                         }
                     }
                 }
-                var profile = new Screen.Profile(24, 12, false, Palette.RGB, true);
+                Screen.Profile profile = new Screen.Profile(24, 12, false, Palette.RGB, true);
                 Frame before = paint(root, profile);
-                var window = root.open(Node.leaf("cover", Controls.input("Cover")), "cover",
+                Root.Window window = root.open(Node.leaf("cover", Controls.input("Cover")), "cover",
                         new Rect(vertical ? 0 : 4, vertical ? 4 : 0, 15, 5), false).title("Cover");
                 Frame covered = paint(root, profile);
                 assertEquals(before.ink(0, 0), covered.ink(0, 0));
@@ -148,11 +157,11 @@ class ScrollBarTest {
 
     @Test
     void linkedBarsShareClampsAndModelNotifications() {
-        var tree = new Tree(List.of(new Tree.Item("a", "A", List.of()), new Tree.Item("b", "B", List.of())));
-        var model = tree.scrollModel();
-        var bar = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
-        var ranges = new ArrayList<ScrollBar.RangeChange>();
-        var moves = new ArrayList<ScrollBar.Change>();
+        Tree tree = new Tree(List.of(new Tree.Item("a", "A", List.of()), new Tree.Item("b", "B", List.of())));
+        ScrollBar.ObservableModel model = tree.scrollModel();
+        ScrollBar bar = new ScrollBar(ScrollBar.Axis.VERTICAL, model);
+        ArrayList<ScrollBar.RangeChange> ranges = new ArrayList<>();
+        ArrayList<ScrollBar.Change> moves = new ArrayList<>();
         model.observeRange(ranges::add);
         bar.observe(moves::add);
         bar.presentation(ScrollBar.Style.BLOCK, true);

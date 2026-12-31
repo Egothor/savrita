@@ -1,5 +1,7 @@
 # Canvas layout
 
+For logical coordinates and Java 2D primitives, use [DrawingCanvas](drawing-canvas.md).
+
 A canvas places local children vertically. Use [vertical scrolling](scroll-vertical.md) for a continuous viewport or discrete pages for a short report. For custom drawing use [View.Canvas](custom-view.md).
 
 ## Direct construction

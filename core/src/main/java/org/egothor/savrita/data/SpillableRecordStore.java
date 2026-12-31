@@ -34,7 +34,6 @@
 
 package org.egothor.savrita.data;
 
-
 import java.io.IOException;
 import java.util.OptionalLong;
 import org.egothor.savrita.data.SpillableObjectStore.Reservation;
@@ -74,6 +73,8 @@ public final class SpillableRecordStore<T> implements AutoCloseable {
      * @param store shared temporary storage and resource budgets
      * @param codec bounded, lossless record codec
      * @throws IOException if the store cannot be created
+     * @throws NullPointerException for a null store or codec
+     * @throws IllegalStateException if the backing store is closed
      */
     public SpillableRecordStore(SpillableObjectStore store, Codec<T> codec) throws IOException {
         this.store = Objects.requireNonNull(store);
@@ -514,6 +515,7 @@ public final class SpillableRecordStore<T> implements AutoCloseable {
      * @param mapper projects one immutable record to a display row
      * @return indexed source with a known total and no in-place filtering
      * @throws IllegalStateException if unsealed or closed
+     * @throws NullPointerException for a null mapper
      */
     public synchronized PageSource source(Function<? super T, PageSource.Entry> mapper) {
         readable();

@@ -34,7 +34,6 @@
 
 package org.egothor.savrita.example;
 
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -57,11 +56,13 @@ public final class SpillRecords {
     private record Row(long identity, int units) {}
 
     private static final SpillableObjectStore.Codec<Row> CODEC = new SpillableObjectStore.Codec<>() {
-        @Override public byte[] encode(Row row) {
+        @Override
+        public byte[] encode(Row row) {
             return ByteBuffer.allocate(12).putLong(row.identity()).putInt(row.units()).array();
         }
 
-        @Override public Row decode(byte[] bytes) {
+        @Override
+        public Row decode(byte[] bytes) {
             ByteBuffer input = ByteBuffer.wrap(bytes);
             return new Row(input.getLong(), input.getInt());
         }
@@ -73,24 +74,27 @@ public final class SpillRecords {
      * Displays a report of synthetic measurements on a caller-supplied screen.
      * Call from the session owner before entering any other event loop.
      *
-     * @param screen terminal screen for this session
-     * @param scratch trusted temporary directory
+     * @param screen terminal screen owned and closed by the session
+     * @param scratch trusted, absolute and normalized local directory
      * @throws IOException if storage or terminal I/O fails
+     * @throws IllegalArgumentException if the scratch directory is missing or invalid
      */
     public static void run(Screen.Timed screen, Path scratch) throws IOException {
-        var limits = new SpillableObjectStore.Limits(8 << 20, 4096, 2, 128, 32768, 32, 16L << 20, 4, 12);
-        try (var store = new SpillableObjectStore(scratch, limits, () -> false);
-             var rows = new SpillableRecordStore<>(store, CODEC)) {
+        SpillableObjectStore.Limits limits = new SpillableObjectStore.Limits(
+                8 << 20, 4096, 2, 128, 32768, 32, 16L << 20, 4, 12);
+        try (SpillableObjectStore store = new SpillableObjectStore(scratch, limits, () -> false);
+             SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             for (int i = 0; i < 10_000; i++) {
                 rows.append(new Row(i, i % 101));
             }
             rows.seal();
-            try (var sorted = rows.sorted(Comparator.comparingInt(Row::units), () -> false, ignored -> {});
-                 var data = new Resources("report")) {
+            try (SpillableRecordStore<Row> sorted = rows.sorted(
+                    Comparator.comparingInt(Row::units), () -> false, ignored -> {});
+                 Resources data = new Resources("report")) {
                 PageSource source = sorted.source(row -> new PageSource.Entry(Long.toString(row.identity()),
                         List.of(Long.toString(row.identity()), Integer.toString(row.units()))));
-                var table = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TABLE, 12, 8);
-                try (var app = Application.canvas(Node.leaf("report", table), "report")) {
+                Virtual table = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TABLE, 12, 8);
+                try (Application app = Application.canvas(Node.leaf("report", table), "report")) {
                     app.run(screen, data);
                 }
             }

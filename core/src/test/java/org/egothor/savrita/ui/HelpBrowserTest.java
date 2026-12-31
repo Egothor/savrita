@@ -72,17 +72,17 @@ class HelpBrowserTest {
 
     private static Frame paint(Root root) {
         root.update(BOX, Palette.RGB);
-        var frame = new Frame(new Screen.Profile(40, 10, false, Palette.RGB));
+        Frame frame = new Frame(new Screen.Profile(40, 10, false, Palette.RGB));
         root.paint(frame, BOX);
         return frame;
     }
 
     @Test
     void orderedContentsSearchAndLinkNavigationUseOneViewer() {
-        try (var help = browser()) {
-            var viewer = help.viewer;
-            var events = new ArrayList<Change>();
-            var calls = new AtomicInteger();
+        try (HelpBrowser help = browser()) {
+            RichTextViewer viewer = help.viewer;
+            ArrayList<Change> events = new ArrayList<>();
+            AtomicInteger calls = new AtomicInteger();
             viewer.onLink(link -> calls.incrementAndGet());
             help.observe(events::add);
             assertTrue(events.isEmpty());
@@ -94,7 +94,7 @@ class HelpBrowserTest {
             assertEquals("start", help.current());
             assertSame(START.content(), viewer.source());
             assertTrue(viewer.focusLink(1));
-            var state = viewer.navigation();
+            DocumentSurface.State state = viewer.navigation();
             assertTrue(viewer.activate());
             assertEquals("end", help.current());
             assertTrue(help.back());
@@ -134,8 +134,8 @@ class HelpBrowserTest {
 
     @Test
     void replacementRemovesOldQueriesAndHistoryAndRefreshesTheCurrentId() {
-        try (var help = browser()) {
-            var events = new ArrayList<Change>();
+        try (HelpBrowser help = browser()) {
+            ArrayList<Change> events = new ArrayList<>();
             help.observe(events::add);
             help.open("start");
             help.open("end");
@@ -143,7 +143,7 @@ class HelpBrowserTest {
             help.beginSearch();
             help.handle(new Input(Key.TEXT, "old"));
             assertEquals(3, help.state().units());
-            var replacement = new Topic("start", "Updated", END.content(), Map.of());
+            Topic replacement = new Topic("start", "Updated", END.content(), Map.of());
             help.replace(List.of(replacement));
             assertEquals(2, help.state().generation());
             assertFalse(help.state().editing());
@@ -166,19 +166,19 @@ class HelpBrowserTest {
 
     @Test
     void capacityIsAtomicAndHistoryEvictsTheOldestVisit() {
-        try (var help = browser()) {
+        try (HelpBrowser help = browser()) {
             assertThrows(IllegalArgumentException.class, () -> new Topic("bad id", "Title", EMPTY, Map.of()));
             assertThrows(IllegalArgumentException.class, () -> new Topic("id", "Bad\nTitle", EMPTY, Map.of()));
             assertThrows(IllegalArgumentException.class, () -> new Topic("id", "Title", EMPTY,
                     Map.of("go", "\u0000")));
             assertThrows(IllegalArgumentException.class, () -> new HelpBrowser(help.viewer, List.of(), 0));
             assertThrows(IllegalArgumentException.class, () -> new HelpBrowser(help.viewer, List.of(), 65));
-            var topics = IntStream.range(0, 256)
+            List<Topic> topics = IntStream.range(0, 256)
                     .mapToObj(index -> new Topic("id" + index, "Title", EMPTY, Map.of())).toList();
             help.replace(topics);
             assertTrue(help.search("Title"));
             assertEquals(256, help.state().results());
-            var tooMany = new ArrayList<>(topics);
+            ArrayList<Topic> tooMany = new ArrayList<>(topics);
             tooMany.add(START);
             assertThrows(IllegalArgumentException.class, () -> help.replace(tooMany));
             assertEquals(256, help.state().results());
@@ -200,9 +200,9 @@ class HelpBrowserTest {
     void registryChargesSharedContentPerTopicIncludingTitlesAndIds() {
         String line = "x".repeat(16383) + "\n";
         RichText body = RichText.builder().paragraph(line.repeat(63) + "x".repeat(16382)).build();
-        var entries = IntStream.range(0, 4)
+        List<Topic> entries = IntStream.range(0, 4)
                 .mapToObj(i -> new Topic(Integer.toString(i), "T", body, Map.of())).toList();
-        try (var help = new HelpBrowser(new RichTextViewer(EMPTY), entries, 64)) {
+        try (HelpBrowser help = new HelpBrowser(new RichTextViewer(EMPTY), entries, 64)) {
             assertTrue(help.open("1"));
             assertThrows(IllegalArgumentException.class,
                     () -> help.replace(List.of(entries.get(0), entries.get(1), entries.get(2), START, entries.get(3))));
@@ -213,10 +213,10 @@ class HelpBrowserTest {
 
     @Test
     void listenerSnapshotsAreFifoIsolatedAndRetired() {
-        var help = browser();
-        var trace = new ArrayList<String>();
+        HelpBrowser help = browser();
+        ArrayList<String> trace = new ArrayList<>();
         Consumer<Change> second = change -> trace.add("B" + change.after().topic());
-        var sub = help.observe(second);
+        Observation.Subscription sub = help.observe(second);
         help.observe(change -> {
             trace.add("A" + change.after().topic());
             if (change.after().topic() == 0) {
@@ -240,11 +240,11 @@ class HelpBrowserTest {
 
     @Test
     void contextResolutionUsesFallbackAndRejectsSupersededRequests() {
-        try (var help = browser()) {
-            var events = new ArrayList<Change>();
+        try (HelpBrowser help = browser()) {
+            ArrayList<Change> events = new ArrayList<>();
             help.observe(events::add);
-            var shows = new AtomicInteger();
-            var fallback = new AtomicInteger();
+            AtomicInteger shows = new AtomicInteger();
+            AtomicInteger fallback = new AtomicInteger();
             Runnable show = shows::incrementAndGet;
             Runnable other = fallback::incrementAndGet;
             assertTrue(help.help(() -> "end", show, other).invoke());
@@ -270,8 +270,8 @@ class HelpBrowserTest {
 
     @Test
     void promptEditsClusterBoundariesAndCancelsWithoutChangingPage() {
-        try (var help = browser()) {
-            var events = new ArrayList<Change>();
+        try (HelpBrowser help = browser()) {
+            ArrayList<Change> events = new ArrayList<>();
             help.observe(events::add);
             assertTrue(help.handle(new Input(Key.MNEMONIC, "s")));
             assertTrue(help.handle(new Input(Key.TEXT, "Othera\u0301")));
@@ -305,23 +305,23 @@ class HelpBrowserTest {
     @Test
     void f1ThroughStatusBarOpensModalOrModelessViewAndRestoresFocus() {
         for (boolean modal : List.of(false, true)) {
-            try (var help = browser()) {
-                var bar = new StatusBar(new StatusBar.Layout(List.of(), List.of()));
-                var content = Node.rows("desktop", Node.leaf("input", Controls.input("Name")),
+            try (HelpBrowser help = browser()) {
+                StatusBar bar = new StatusBar(new StatusBar.Layout(List.of(), List.of()));
+                Node content = Node.rows("desktop", Node.leaf("input", Controls.input("Name")),
                         Node.leaf("status", bar).size(1, 1, 0));
-                try (var root = new Root(content, "input", 1, 1, new Theme("split { separation: none }"))) {
-                    var legacy = new AtomicInteger();
-                    var old = new Command("old", "Help", () -> true, legacy::incrementAndGet);
+                try (Root root = new Root(content, "input", 1, 1, new Theme("split { separation: none }"))) {
+                    AtomicInteger legacy = new AtomicInteger();
+                    Command old = new Command("old", "Help", () -> true, legacy::incrementAndGet);
                     bar.layout(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, old)), List.of()));
                     paint(root);
                     root.handle(FunctionKey.F1.input());
                     assertEquals(1, legacy.get());
-                    var command = help.help(root::focused, () -> fail("Unexpected launch"), old::invoke);
+                    Command command = help.help(root::focused, () -> fail("Unexpected launch"), old::invoke);
                     bar.layout(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, command)), List.of()));
                     paint(root);
                     root.handle(FunctionKey.F1.input());
                     assertEquals(2, legacy.get());
-                    var launch = help.help(() -> "start", () -> root.open(Node.leaf("help", help), "help",
+                    Command launch = help.help(() -> "start", () -> root.open(Node.leaf("help", help), "help",
                             new Rect(1, 1, 30, 7), modal).title("Guide"), old::invoke);
                     bar.layout(new StatusBar.Layout(List.of(new StatusBar.Action(FunctionKey.F1, launch)), List.of()));
                     paint(root);
@@ -347,8 +347,8 @@ class HelpBrowserTest {
 
     @Test
     void repeatedRequestsAndRejectedPromptPreserveTheCurrentPage() {
-        try (var help = browser()) {
-            var events = new ArrayList<Change>();
+        try (HelpBrowser help = browser()) {
+            ArrayList<Change> events = new ArrayList<>();
             help.observe(events::add);
             help.contents();
             assertEquals(Result.UNCHANGED, events.getLast().result());
@@ -405,9 +405,9 @@ class HelpBrowserTest {
 
     @Test
     void scopeClosureRetiresQueuedChangesAndPreventsFurtherCallbacks() {
-        var help = browser();
-        var calls = new AtomicInteger();
-        try (var root = new Root(Node.leaf("help", help), "help", 1, 1, Theme.modernDark())) {
+        HelpBrowser help = browser();
+        AtomicInteger calls = new AtomicInteger();
+        try (Root root = new Root(Node.leaf("help", help), "help", 1, 1, Theme.modernDark())) {
             help.observe(change -> {
                 help.open("end");
                 root.close();
@@ -422,15 +422,15 @@ class HelpBrowserTest {
 
     @Test
     void oneRowPromptIsVisibleAndRestoresTheViewerOnCancel() {
-        var help = browser();
-        var box = new Rect(0, 0, 14, 1);
-        var profile = new Screen.Profile(14, 1, true, Palette.MONO);
-        try (var root = new Root(Node.leaf("help", help), "help", 1, 1, new Theme("split { separation: none }"))) {
+        HelpBrowser help = browser();
+        Rect box = new Rect(0, 0, 14, 1);
+        Screen.Profile profile = new Screen.Profile(14, 1, true, Palette.MONO);
+        try (Root root = new Root(Node.leaf("help", help), "help", 1, 1, new Theme("split { separation: none }"))) {
             root.update(box, Palette.MONO);
             root.handle(new Input(Key.TEXT, "/"));
             root.handle(new Input(Key.TEXT, "title"));
             root.update(box, Palette.MONO);
-            var frame = new Frame(profile);
+            Frame frame = new Frame(profile);
             root.paint(frame, box);
             assertTrue(frame.row(0).contains("Find title"));
             root.handle(new Input(Key.ESCAPE));
@@ -443,9 +443,9 @@ class HelpBrowserTest {
 
     @Test
     void pointerHeaderAndBodyUseTranslatedCoordinatesAndSharedScope() {
-        var help = browser();
-        var changes = new ArrayList<Change>();
-        try (var root = new Root(Node.leaf("help", help), "help", 1, 1, new Theme("split { separation: none }"))) {
+        HelpBrowser help = browser();
+        ArrayList<Change> changes = new ArrayList<>();
+        try (Root root = new Root(Node.leaf("help", help), "help", 1, 1, new Theme("split { separation: none }"))) {
             help.observe(changes::add);
             assertTrue(paint(root).row(0).contains("Contents"));
             root.click(1, 2);

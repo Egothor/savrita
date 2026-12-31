@@ -34,6 +34,8 @@
 
 package org.egothor.savrita.example;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.egothor.savrita.data.Resources;
@@ -45,6 +47,7 @@ import org.egothor.savrita.terminal.FunctionKey;
 import org.egothor.savrita.terminal.Screen;
 import org.egothor.savrita.terminal.Screen.Key;
 import org.egothor.savrita.ui.Controls;
+import org.egothor.savrita.ui.DocumentEditor;
 import org.egothor.savrita.ui.DocumentFiles;
 import org.egothor.savrita.ui.FilePicker;
 import org.egothor.savrita.ui.Node;
@@ -57,7 +60,7 @@ class DocumentPresentationTest {
     private static final Screen.Profile PROFILE = new Screen.Profile(100, 25, false, Palette.RGB);
 
     private static Frame paint(Root root) {
-        var frame = new Frame(PROFILE);
+        Frame frame = new Frame(PROFILE);
         root.update(BOX, PROFILE.palette());
         root.paint(frame, BOX);
         return frame;
@@ -69,15 +72,15 @@ class DocumentPresentationTest {
 
     @Test
     void explicitPreviewPreservesEditorAndHelpUsesCurrentFocus() throws Exception {
-        var directory = Documents.fixture();
-        try (var data = new Resources("fixture");
-             var root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
+        Path directory = Documents.fixture();
+        try (Resources data = new Resources("fixture");
+             Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var documents = new Documents(root, data, directory);
+            Documents documents = new Documents(root, data, directory);
             documents.open();
             documents.editor.insert("# Reports\n**Daily** summary\n");
             String source = documents.editor.text();
-            var state = documents.editor.state();
+            DocumentEditor.State state = documents.editor.state();
             paint(root);
             root.handle(FunctionKey.F8.input());
             assertTrue(root.activeScope().modal());
@@ -107,14 +110,14 @@ class DocumentPresentationTest {
 
     @Test
     void oversizedPreviewShowsDiagnosticWithoutEditingSource() throws Exception {
-        var directory = Documents.fixture();
-        try (var data = new Resources("fixture");
-             var root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
+        Path directory = Documents.fixture();
+        try (Resources data = new Resources("fixture");
+             Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var documents = new Documents(root, data, directory);
+            Documents documents = new Documents(root, data, directory);
             documents.open();
             String source = "# Report\n".repeat(50_001);
-            assertTrue(documents.editor.load(source.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertTrue(documents.editor.load(source.getBytes(StandardCharsets.UTF_8)));
             paint(root);
             root.handle(FunctionKey.F8.input());
             assertTrue(root.activeScope().modal());
@@ -130,11 +133,11 @@ class DocumentPresentationTest {
 
     @Test
     void dirtyTitleAndKeyboardDialogTrackCommittedDocumentState() throws Exception {
-        var directory = Documents.fixture();
-        try (var data = new Resources("fixture");
-             var root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
+        Path directory = Documents.fixture();
+        try (Resources data = new Resources("fixture");
+             Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var documents = new Documents(root, data, directory);
+            Documents documents = new Documents(root, data, directory);
             documents.open();
             assertFalse(paint(root).row(2).contains("Documents *"));
             documents.editor.insert("change");
@@ -179,11 +182,11 @@ class DocumentPresentationTest {
 
     @Test
     void saveUpdatesTitleForSnapshotAndLaterEdits() throws Exception {
-        var directory = Documents.fixture();
-        try (var data = new Resources("fixture");
-             var root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
+        Path directory = Documents.fixture();
+        try (Resources data = new Resources("fixture");
+             Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var documents = new Documents(root, data, directory);
+            Documents documents = new Documents(root, data, directory);
             documents.open();
             paint(root);
             documents.editor.insert("change");
@@ -210,14 +213,14 @@ class DocumentPresentationTest {
 
     @Test
     void keyboardReflowUsesFocusedEditorAndOneUndoTransaction() throws Exception {
-        var directory = Documents.fixture();
-        try (var data = new Resources("fixture");
-             var root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
+        Path directory = Documents.fixture();
+        try (Resources data = new Resources("fixture");
+             Root root = new Root(Node.leaf("base", Controls.input("Base")), "base", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var documents = new Documents(root, data, directory);
+            Documents documents = new Documents(root, data, directory);
             documents.open();
             paint(root);
-            assertTrue(documents.editor.load("one two three".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertTrue(documents.editor.load("one two three".getBytes(StandardCharsets.UTF_8)));
             documents.editor.margin(7);
             root.openMenu("documentMenu");
             key(root, Key.END);

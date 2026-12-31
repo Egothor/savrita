@@ -90,11 +90,11 @@ subprojects {
 }
 
 tasks.named('build') {
-    dependsOn ':core:build', ':terminal:build'
+    dependsOn ':core:build', ':terminal:build', ':graphics:build'
 }
 
 tasks.named('check') {
-    dependsOn ':core:check', ':terminal:check'
+    dependsOn ':core:check', ':terminal:check', ':graphics:check'
 }
 
 // Build-only processor classes stay outside both production source sets.
@@ -149,7 +149,7 @@ tasks.register('processorJavadocJar', Jar) {
     from('LICENSE') { into 'META-INF' }
 }
 
-configure([rootProject, project(':core'), project(':terminal')]) {
+configure([rootProject, project(':core'), project(':terminal'), project(':graphics')]) {
     apply from: rootProject.file('gradle/publishing.gradle')
 }
 

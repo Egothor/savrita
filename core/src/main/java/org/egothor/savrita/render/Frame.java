@@ -66,6 +66,11 @@ public final class Frame {
     private Visibility mask;
     private Visibility exposure;
     private int writes;
+    private RasterScreen transport;
+    private List<RasterScreen.Placement> placements;
+    private List<Rect> repairs;
+    private boolean sampling;
+    private boolean nativeAllowed = true;
 
     /**
      * Restricts drawing to one layer for the duration of a synchronous callback.
@@ -129,8 +134,13 @@ public final class Frame {
     }
 
     Frame(Profile profile, Frame baseline) {
+        this(profile, baseline, null);
+    }
+
+    Frame(Profile profile, Frame baseline, RasterScreen transport) {
         this(profile);
         this.baseline = baseline;
+        this.transport = transport;
     }
 
     /**
@@ -153,6 +163,9 @@ public final class Frame {
         System.arraycopy(baseline.attributes, 0, attributes, 0, attributes.length);
         if (baseline.measured != null && measured == null) {
             measured = new java.util.LinkedHashMap<>(baseline.measured);
+        }
+        if (nativeAllowed && baseline.placements != null) {
+            placements = new java.util.ArrayList<>(baseline.placements);
         }
         baseline = null;
         restored = true;
@@ -365,12 +378,18 @@ public final class Frame {
             }
         }
         for (int i = 0; i < width; i++) {
+            if (placements != null) {
+                discard(index + i);
+            }
             attributes[index + i] ^= 4;
             writes++;
         }
     }
 
     private void style(int index, Ink ink) {
+        if (placements != null && !sampling) {
+            discard(index);
+        }
         writes++;
         foreground[index] = ink.foreground();
         background[index] = ink.background();
@@ -675,7 +694,169 @@ public final class Frame {
         }
     }
 
+    private boolean contains(Rect box, int index) {
+        int x = index % profile.columns();
+        int y = index / profile.columns();
+        return x >= box.x() && x < box.x() + box.width()
+                && y >= box.y() && y < box.y() + box.height();
+    }
+
+    private void discard(int index) {
+        for (int i = placements.size() - 1; i >= 0; i--) {
+            if (contains(placements.get(i).box(), index)) {
+                placements.remove(i);
+            }
+        }
+    }
+
+    /**
+     * Suppresses native presentation when a higher scope makes exposure ambiguous.
+     *
+     * @throws IllegalStateException after presentation
+     */
+    public void suppressNative() {
+        if (sealed) {
+            throw new IllegalStateException("Frame already presented");
+        }
+        nativeAllowed = false;
+        placements = null;
+    }
+
+    /**
+     * Tests complete layer visibility independently of a local repaint mask.
+     *
+     * @param box absolute content rectangle
+     * @return true for a nonempty wholly exposed rectangle
+     */
+    public boolean exposed(Rect box) {
+        if (!visible(box) || box.x() + box.width() > profile.columns()
+                || box.y() + box.height() > profile.rows()) {
+            return false;
+        }
+        Visibility layer = exposure == null ? mask : exposure;
+        if (layer != null) {
+            for (int y = box.y(); y < box.y() + box.height(); y++) {
+                if (!layer.covers(new Rect(box.x(), y, box.width(), 1))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean eligible() {
+        return transport != null && glyphSet.extended() && !profile.ascii()
+                && profile.palette() == Palette.RGB;
+    }
+
+    /**
+     * Requests the effective sampling geometry on first graphics use.
+     *
+     * @return verified metrics or the deterministic 1 by 2 assumption
+     */
+    public Raster.Metrics metrics() {
+        Raster.Metrics result = eligible() ? transport.metrics() : null;
+        return result == null ? new Raster.Metrics(1, 2, false) : result;
+    }
+
+    /**
+     * Draws the cell image and offers native placement until the footprint is overwritten.
+     *
+     * @param box absolute destination in cells
+     * @param image immutable opaque generation
+     * @param backdrop effective RGB background for monochrome contrast
+     * @param complete whether the allocation itself is unclipped
+     * @throws IllegalArgumentException for a visible allocation exceeding 65,536 cells
+     * @throws IllegalStateException after presentation
+     * @throws NullPointerException for a null box or image
+     */
+    public void raster(Rect box, Raster image, int backdrop, boolean complete) {
+        Objects.requireNonNull(image);
+        if (sealed) {
+            throw new IllegalStateException("Frame already presented");
+        }
+        if (!visible(box)) {
+            return;
+        }
+        boolean overlap = false;
+        boolean sameGeneration = false;
+        if (placements != null) {
+            for (int i = placements.size() - 1; i >= 0; i--) {
+                RasterScreen.Placement previous = placements.get(i);
+                Rect other = previous.box();
+                if (box.x() < other.x() + other.width() && other.x() < box.x() + box.width()
+                        && box.y() < other.y() + other.height() && other.y() < box.y() + box.height()) {
+                    overlap |= !restored || !other.equals(box);
+                    sameGeneration |= restored && other.equals(box) && previous.raster() == image;
+                    placements.remove(i);
+                }
+            }
+        }
+        if ((long) box.width() * box.height() > 65_536) {
+            throw new IllegalArgumentException("Invalid cell allocation");
+        }
+        boolean graphic = glyphSet.extended() && !profile.ascii();
+        long[] samples = image.samples(box.width(), box.height(), profile.palette(), graphic, backdrop);
+        sampling = true;
+        try {
+            for (int y = box.y(); y < Math.min(profile.rows(), box.y() + box.height()); y++) {
+                for (int x = box.x(); x < Math.min(profile.columns(), box.x() + box.width()); x++) {
+                    if (mask == null || mask.covers(new Rect(x, y, 1, 1))) {
+                        long sample = samples[(y - box.y()) * box.width() + x - box.x()];
+                        int index = y * profile.columns() + x;
+                        erase(index);
+                        glyphs[index] = (char) sample;
+                        Ink ink = glyphs[index] == '▀'
+                                ? new Ink((int) (sample >>> 40), (int) (sample >>> 16) & 0xffffff, 0)
+                                : new Ink(-1, -1, 0);
+                        style(index, ink);
+                    }
+                }
+            }
+        } finally {
+            sampling = false;
+        }
+        // A local repaint can preserve an unchanged placement. A different
+        // generation must first supply every canonical cell in its footprint.
+        if (nativeAllowed && complete && !overlap && eligible() && exposed(box)
+                && (sameGeneration || fullyPainted(box))) {
+            Raster.Metrics size = transport.metrics();
+            if (size != null && (long) box.width() * size.width() == image.width()
+                    && (long) box.height() * size.height() == image.height()) {
+                if (placements == null) {
+                    placements = new java.util.ArrayList<>(4);
+                }
+                if (placements.size() < 4) {
+                    placements.add(new RasterScreen.Placement(image, box));
+                }
+            }
+        }
+    }
+
+    private boolean fullyPainted(Rect box) {
+        if (mask != null) {
+            for (int y = box.y(); y < box.y() + box.height(); y++) {
+                if (!mask.covers(new Rect(box.x(), y, box.width(), 1))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    boolean reconcile(RasterScreen screen) throws IOException {
+        repairs = screen.reconcile(placements == null ? List.of() : List.copyOf(placements));
+        return !repairs.isEmpty();
+    }
+
     private boolean changed(Frame previous, int i) {
+        if (repairs != null) {
+            for (Rect box : repairs) {
+                if (contains(box, i)) {
+                    return true;
+                }
+            }
+        }
         return previous == null || glyphs[i] != previous.glyphs[i]
                 || !sameStyle(previous, i, i) || !Objects.equals(combining[i], previous.combining[i]);
     }
@@ -686,6 +867,7 @@ public final class Frame {
     }
 
     boolean emit(Frame previous, Screen screen) throws IOException {
+        transport = null;
         baseline = null;
         sealed = true;
         boolean written = false;
@@ -710,6 +892,7 @@ public final class Frame {
                 written = true;
             }
         }
+        repairs = null;
         return written;
     }
 

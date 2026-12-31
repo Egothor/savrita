@@ -11,6 +11,8 @@ Each page links to the relevant signatures and examples. The catalogue rows iden
 | Component | Rows | State diagrams | Observation boundary |
 | --- | --- | --- | --- |
 | Application desktop | Workspace | [Preference](workspace.md#observe-selection) | `Application.observeWorkspace` reports changes of selection. Profile fallback is silent. |
+| DrawingCanvas | 40 | [States and transitions](widgets/drawing-canvas.md#states-and-transitions) | `DrawingCanvas.onPoint` · Optional point observation |
+| ImageView | 41 | [States and transitions](widgets/image-view.md#states-and-transitions) | Application model · Passive |
 | HostClipboard, Provider, HostClipboards | D07 | [Host operations](document-clipboard.md#host-operations) | `HostClipboard.observe` and `Root.observeCommands`. Provider selection and transport are silent. |
 | RichTextViewer, HelpBrowser, RichText, Markdown | D01–D03, D07, D10–D12 | [Rich documents and help](listeners-rich.md) | Viewer navigation, presentation and rich operations. Browser help transitions. Immutable model, builder and pure parser are silent. |
 | DocumentSurface, DocumentEditor, DocumentViewer, Presentation, Display, TabStop and StatusField | D01–D06 | [Display and reflow](listeners-documents.md#presentation-and-reflow) | `DocumentSurface.observePresentation`, `DocumentSurface.observe`, `DocumentEditor.observeEdits`, `DocumentViewer.observeViewer`. Status text and ruler are passive. |

@@ -66,22 +66,27 @@ class RichTextViewerTest {
         int bytes;
         int runs;
 
-        @Override public Profile profile() {
+        @Override
+        public Profile profile() {
             return PROFILE;
         }
 
-        @Override public Input read() {
+        @Override
+        public Input read() {
             throw new IllegalStateException("Output-only test");
         }
 
-        @Override public void write(Frame.Run run) {
+        @Override
+        public void write(Frame.Run run) {
             runs++;
             bytes += run.text().getBytes(StandardCharsets.UTF_8).length;
         }
 
-        @Override public void flush() {}
+        @Override
+        public void flush() {}
 
-        @Override public void close() {}
+        @Override
+        public void close() {}
     }
 
     private static Frame paint(Root root, Renderer renderer) throws IOException {
@@ -92,18 +97,19 @@ class RichTextViewerTest {
         return frame;
     }
 
-    @Test void boundedSourceAndSettledRenderingPreserveLogicalSelection() throws IOException {
+    @Test
+    void boundedSourceAndSettledRenderingPreserveLogicalSelection() throws IOException {
         String text = ("a".repeat(16_383) + "\n").repeat(64);
-        var source = RichText.builder().paragraph(text).build();
-        var viewer = new RichTextViewer(source);
-        try (var output = new Output(); var root = new Root(Node.leaf("viewer", viewer),
+        RichText source = RichText.builder().paragraph(text).build();
+        RichTextViewer viewer = new RichTextViewer(source);
+        try (Output output = new Output(); Root root = new Root(Node.leaf("viewer", viewer),
                 "viewer", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var renderer = new Renderer(output);
+            Renderer renderer = new Renderer(output);
             viewer.jump(63);
             assertTrue(viewer.search("aaa", false));
-            var selected = viewer.navigation();
-            var events = new ArrayList<RichTextViewer.Change>();
+            DocumentSurface.State selected = viewer.navigation();
+            ArrayList<RichTextViewer.Change> events = new ArrayList<>();
             viewer.observeRich(events::add);
             viewer.update(new Rect(0, 0, 1, 4));
             assertEquals(selected.caret(), viewer.navigation().caret());
@@ -122,13 +128,14 @@ class RichTextViewerTest {
         }
     }
 
-    @Test void logicalSearchAndClipboardUseLabelsAcrossLinesAndProfiles() {
-        var viewer = new RichTextViewer(Markdown.parse("# A\n[中](topic) é"));
-        var editor = new DocumentEditor();
-        try (var root = new Root(Node.rows("both", Node.leaf("editor", editor),
+    @Test
+    void logicalSearchAndClipboardUseLabelsAcrossLinesAndProfiles() {
+        RichTextViewer viewer = new RichTextViewer(Markdown.parse("# A\n[中](topic) é"));
+        DocumentEditor editor = new DocumentEditor();
+        try (Root root = new Root(Node.rows("both", Node.leaf("editor", editor),
                 Node.leaf("viewer", viewer)), "viewer", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
-            var changes = new ArrayList<String>();
+            ArrayList<String> changes = new ArrayList<>();
             viewer.observe(change -> changes.add(change.result()));
             assertFalse(viewer.search("e", false));
             assertFalse(viewer.search("x".repeat(257), false));
@@ -147,11 +154,12 @@ class RichTextViewerTest {
         }
     }
 
-    @Test void oneActionPerClickOrEnterIncludingReplacementAndFailure() {
-        var viewer = new RichTextViewer(RichText.builder().paragraph("a").link("中", "file:/x")
+    @Test
+    void oneActionPerClickOrEnterIncludingReplacementAndFailure() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().paragraph("a").link("中", "file:/x")
                 .link("z", "https://example.invalid").build());
-        var calls = new ArrayList<String>();
-        var events = new ArrayList<Action>();
+        ArrayList<String> calls = new ArrayList<>();
+        ArrayList<Action> events = new ArrayList<>();
         viewer.observeRich(event -> events.add(event.action()));
         viewer.update(BOX);
         assertTrue(viewer.focusLink(1));
@@ -178,14 +186,15 @@ class RichTextViewerTest {
         assertThrows(IllegalStateException.class, viewer::activate);
     }
 
-    @Test void rejectedMarkdownIsAtomicAndNestedListenersUseCapturedMembership() {
-        var viewer = new RichTextViewer(RichText.builder().paragraph("old").build());
+    @Test
+    void rejectedMarkdownIsAtomicAndNestedListenersUseCapturedMembership() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().paragraph("old").build());
         viewer.update(BOX);
         viewer.select(0, 0, 0, 2);
-        var before = viewer.navigation();
-        var queue = new ArrayList<String>();
-        var count = new AtomicInteger();
-        var registration = new Observation.Subscription[1];
+        DocumentSurface.State before = viewer.navigation();
+        ArrayList<String> queue = new ArrayList<>();
+        AtomicInteger count = new AtomicInteger();
+        Observation.Subscription[] registration = new Observation.Subscription[1];
         viewer.observeRich(event -> {
             queue.add("first " + event.action());
             if (event.action() == Action.REJECTED) {
@@ -205,9 +214,10 @@ class RichTextViewerTest {
         assertThrows(IllegalStateException.class, () -> viewer.observeRich(event -> {}));
     }
 
-    @Test void clippedWideGlyphCannotActivateFromBlankSpace() {
-        var viewer = new RichTextViewer(RichText.builder().paragraph("a").link("中", "target").build());
-        var calls = new AtomicInteger();
+    @Test
+    void clippedWideGlyphCannotActivateFromBlankSpace() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().paragraph("a").link("中", "target").build());
+        AtomicInteger calls = new AtomicInteger();
         viewer.onLink(link -> calls.incrementAndGet());
         viewer.wrap(false);
         viewer.update(new Rect(0, 0, 2, 4));
@@ -220,9 +230,10 @@ class RichTextViewerTest {
         viewer.close();
     }
 
-    @Test void failedHandlerReportsOriginAfterReplacementAndCloseReleasesScope() {
-        var viewer = new RichTextViewer(RichText.builder().link("go", "target").build());
-        var events = new ArrayList<RichTextViewer.Change>();
+    @Test
+    void failedHandlerReportsOriginAfterReplacementAndCloseReleasesScope() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().link("go", "target").build());
+        ArrayList<RichTextViewer.Change> events = new ArrayList<>();
         viewer.observeRich(events::add);
         viewer.onLink(link -> {
             viewer.source(RichText.builder().link("other", "new").build());
@@ -236,28 +247,30 @@ class RichTextViewerTest {
         assertNull(viewer.source());
     }
 
-    @Test void tallNarrowAllocationBoundsVisibleRowsAndOversizedClusters() {
-        var viewer = new RichTextViewer(RichText.builder().paragraph("a".repeat(16_384)).build());
+    @Test
+    void tallNarrowAllocationBoundsVisibleRowsAndOversizedClusters() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().paragraph("a".repeat(16_384)).build());
         viewer.update(new Rect(0, 0, 1, 2000));
         assertEquals(0, viewer.navigation().first());
         assertFalse(viewer.hit(1500, 0));
         viewer.source(RichText.builder().paragraph("x" + "́".repeat(5000)).build());
-        try (var root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark())) {
+        try (Root root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
             root.update(BOX, Palette.RGB);
-            var frame = new Frame(PROFILE);
+            Frame frame = new Frame(PROFILE);
             root.paint(frame, BOX);
             assertTrue(frame.row(0).contains("?"));
         }
     }
 
-    @Test void alignedTabMeasurementStopsAtTheLogicalLine() {
-        var viewer = new RichTextViewer(RichText.builder().paragraph("a\tb\nlong field here").build());
+    @Test
+    void alignedTabMeasurementStopsAtTheLogicalLine() {
+        RichTextViewer viewer = new RichTextViewer(RichText.builder().paragraph("a\tb\nlong field here").build());
         viewer.tabStops(List.of(new DocumentSurface.TabStop(9, DocumentSurface.Alignment.RIGHT)));
-        try (var root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark())) {
+        try (Root root = new Root(Node.leaf("viewer", viewer), "viewer", 1, 1, Theme.modernDark())) {
             root.updateProfile(PROFILE);
             root.update(BOX, Palette.RGB);
-            var frame = new Frame(PROFILE);
+            Frame frame = new Frame(PROFILE);
             root.paint(frame, BOX);
             assertEquals("a       b", frame.row(0).stripTrailing());
         }

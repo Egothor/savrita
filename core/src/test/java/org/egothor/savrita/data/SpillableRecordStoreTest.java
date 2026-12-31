@@ -34,8 +34,8 @@
 
 package org.egothor.savrita.data;
 
-
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,8 +43,11 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.egothor.savrita.data.SpillableObjectStore.Codec;
 import org.egothor.savrita.data.SpillableObjectStore.Limits;
 import org.egothor.savrita.data.SpillableRecordStore.SortLimits;
@@ -56,11 +59,13 @@ class SpillableRecordStoreTest {
     private record Row(long ordinal, int rank) {}
 
     private static final Codec<Row> CODEC = new Codec<>() {
-        @Override public byte[] encode(Row row) {
+        @Override
+        public byte[] encode(Row row) {
             return ByteBuffer.allocate(12).putLong(row.ordinal()).putInt(row.rank()).array();
         }
 
-        @Override public Row decode(byte[] bytes) {
+        @Override
+        public Row decode(byte[] bytes) {
             ByteBuffer input = ByteBuffer.wrap(bytes);
             return new Row(input.getLong(), input.getInt());
         }
@@ -75,7 +80,8 @@ class SpillableRecordStoreTest {
         return new SpillableObjectStore(temp, LIMITS, () -> false);
     }
 
-    @Test void boundedPagesAndIndependentSnapshots() throws IOException {
+    @Test
+    void boundedPagesAndIndependentSnapshots() throws IOException {
         try (SpillableObjectStore store = create();
              SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             assertEquals(0, rows.size());
@@ -125,7 +131,8 @@ class SpillableRecordStoreTest {
         }
     }
 
-    @Test void stableAscendingDescendingAndFilteredPasses() throws IOException {
+    @Test
+    void stableAscendingDescendingAndFilteredPasses() throws IOException {
         try (SpillableObjectStore store = create();
              SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             List<Row> input = new ArrayList<>();
@@ -164,18 +171,20 @@ class SpillableRecordStoreTest {
         empty();
     }
 
-    @Test void externalSortUsesPrivateFilesForRunsAndOutput() throws IOException {
-        var limits = new Limits(1 << 20, 128, 0, 0, 64, 60, 1 << 20, 4, 8);
-        var intermediate = new java.util.concurrent.atomic.AtomicBoolean();
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var rows = new SpillableRecordStore<>(store, CODEC)) {
+    @Test
+    void externalSortUsesPrivateFilesForRunsAndOutput() throws IOException {
+        Limits limits = new Limits(1 << 20, 128, 0, 0, 64, 60, 1 << 20, 4, 8);
+        AtomicBoolean intermediate = new AtomicBoolean();
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             for (int i = 0; i < 600; i++) {
                 rows.append(new Row(i, 600 - i));
             }
             rows.seal();
-            try (var sorted = rows.sorted(value -> true, ORDER, new SortLimits(128, 2), () -> false, ignored -> {
-                try (var paths = Files.walk(temp)) {
-                    var entries = paths.filter(path -> !path.equals(temp)).toList();
+            try (SpillableRecordStore<Row> sorted = rows.sorted(value -> true, ORDER,
+                    new SortLimits(128, 2), () -> false, ignored -> {
+                try (Stream<Path> paths = Files.walk(temp)) {
+                    List<Path> entries = paths.filter(path -> !path.equals(temp)).toList();
                     assertTrue(entries.size() >= 5);
                     if (entries.size() == 7) {
                         intermediate.set(true);
@@ -185,7 +194,7 @@ class SpillableRecordStoreTest {
                                 Files.getPosixFilePermissions(path));
                     }
                 } catch (IOException failure) {
-                    throw new java.io.UncheckedIOException(failure);
+                    throw new UncheckedIOException(failure);
                 }
             })) {
                 assertTrue(intermediate.get());
@@ -197,7 +206,8 @@ class SpillableRecordStoreTest {
         empty();
     }
 
-    @Test void cancellationAndComparisonFailurePreserveOnlyTheSource() throws IOException {
+    @Test
+    void cancellationAndComparisonFailurePreserveOnlyTheSource() throws IOException {
         try (SpillableObjectStore store = create();
              SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             for (int i = 0; i < 2048; i++) {
@@ -218,10 +228,11 @@ class SpillableRecordStoreTest {
         empty();
     }
 
-    @Test void quotaFailureAndCancelledMergeReleaseIntermediateObjects() throws IOException {
-        var limits = new Limits(2 << 20, 128, 1, 8, 4096, 32, 4L << 20, 4, 3);
-        try (var store = new SpillableObjectStore(temp, limits, () -> false);
-             var rows = new SpillableRecordStore<>(store, CODEC)) {
+    @Test
+    void quotaFailureAndCancelledMergeReleaseIntermediateObjects() throws IOException {
+        Limits limits = new Limits(2 << 20, 128, 1, 8, 4096, 32, 4L << 20, 4, 3);
+        try (SpillableObjectStore store = new SpillableObjectStore(temp, limits, () -> false);
+             SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
             for (int i = 0; i < 2048; i++) {
                 rows.append(new Row(i, i % 16));
             }
@@ -245,13 +256,14 @@ class SpillableRecordStoreTest {
         empty();
     }
 
-    @Test void emptyAndFilteredResultsRemainIndependentOfSourceClosure() throws IOException {
-        try (var store = create()) {
+    @Test
+    void emptyAndFilteredResultsRemainIndependentOfSourceClosure() throws IOException {
+        try (SpillableObjectStore store = create()) {
             SpillableRecordStore<Row> sorted;
-            try (var rows = new SpillableRecordStore<>(store, CODEC)) {
+            try (SpillableRecordStore<Row> rows = new SpillableRecordStore<>(store, CODEC)) {
                 rows.append(new Row(0, -2));
                 rows.seal();
-                try (var empty = rows.sorted(value -> false, ORDER, () -> false, ignored -> {})) {
+                try (SpillableRecordStore<Row> empty = rows.sorted(value -> false, ORDER, () -> false, ignored -> {})) {
                     assertEquals(0, empty.size());
                     assertEquals(0, empty.sortStats().runs());
                     assertEquals(0, empty.sortStats().passes());
@@ -270,7 +282,8 @@ class SpillableRecordStoreTest {
         empty();
     }
 
-    @Test void millionRecordsPreserveEveryOrdinalWithinTheSharedBudget() throws IOException {
+    @Test
+    void millionRecordsPreserveEveryOrdinalWithinTheSharedBudget() throws IOException {
         int count = 1_000_000;
         int ranks = 100;
         long started = System.nanoTime();
@@ -307,7 +320,7 @@ class SpillableRecordStoreTest {
                 assertTrue(store.stats().peakDiskBytes() <= LIMITS.diskBytes());
                 assertTrue(store.stats().compressedBytes() > 0);
                 assertTrue(store.stats().rawBytes() > 0);
-                System.out.printf(java.util.Locale.ROOT,
+                System.out.printf(Locale.ROOT,
                         "records=%d ingestNs=%d sortNs=%d verifyNs=%d recordsPerSecond=%.1f passes=%d "
                         + "processedBytes=%d rawBytes=%d compressedBytes=%d compression=%.3f "
                         + "peakMemoryBytes=%d peakDiskBytes=%d reads=%d%n",
@@ -322,7 +335,7 @@ class SpillableRecordStoreTest {
     }
 
     private void empty() throws IOException {
-        try (var files = Files.list(temp)) {
+        try (Stream<Path> files = Files.list(temp)) {
             assertEquals(0, files.count());
         }
     }

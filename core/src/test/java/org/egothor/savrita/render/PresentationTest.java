@@ -37,6 +37,7 @@ package org.egothor.savrita.render;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.GlyphSet.Role;
 import org.egothor.savrita.terminal.Screen.Profile;
@@ -76,7 +77,7 @@ class PresentationTest {
 
     @Test
     void customRolesAreCopiedAndRejectUnsafeOrVariableWidths() {
-        var overrides = new EnumMap<Role, String>(Role.class);
+        EnumMap<Role, String> overrides = new EnumMap<Role, String>(Role.class);
         overrides.put(Role.FOCUS, "e\u0301");
         GlyphSet set = GlyphSet.MODERN.with(overrides);
         overrides.clear();
@@ -121,7 +122,7 @@ class PresentationTest {
     @Test
     void unsafeTextKeepsSourceAndMatchesMeasurement() {
         String source = "e\u0301中☑\ufe0e☑\ufe0f\u001b[31m\u009b\u007f\ud800\u202e😃";
-        var cursor = Cells.clusters(source);
+        Matcher cursor = Cells.clusters(source);
         assertTrue(cursor.find());
         assertEquals(2, cursor.end());
         assertEquals(1, Cells.width(source, 0, 2, false));
@@ -139,9 +140,9 @@ class PresentationTest {
 
     @Test
     void wideRulesShareOneValidatedClusterWithoutExceedingTextLimits() {
-        var profile = new Profile(4096, 1, false);
-        var box = new Rect(0, 0, 4096, 1);
-        var glyph = "e\u0301";
+        Profile profile = new Profile(4096, 1, false);
+        Rect box = new Rect(0, 0, 4096, 1);
+        String glyph = "e\u0301";
         Frame frame = new Frame(profile);
         frame.glyphs(GlyphSet.MODERN.with(Map.of(Role.SEPARATOR, glyph)));
         frame.repeat(box, frame.glyph(Role.SEPARATOR), new Ink(-1, -1, 0));

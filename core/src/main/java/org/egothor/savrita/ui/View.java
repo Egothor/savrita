@@ -243,6 +243,7 @@ public interface View extends AutoCloseable {
         // supplies a disabled style for this particular control.
         boolean documentEnabled = true;
         private Frame frame;
+        boolean clipped;
         private Canvas owner;
         private final Rect box;
         private final Ink ink;
@@ -292,6 +293,63 @@ public interface View extends AutoCloseable {
             }
             return row >= 0 && column >= 0 && width > 0
                     && frame.visible(box.below(row).top(1).split(column)[1].split(width)[0]);
+        }
+
+        /**
+         * Resolves the opaque letterbox color, using black for unknown terminal defaults.
+         *
+         * @return effective RGB background
+         * @throws IllegalStateException outside painting
+         */
+        public int background() {
+            if (frame == null || owner != null && owner.frame == null) {
+                throw new IllegalStateException("Canvas expired");
+            }
+            int value = frame.profile().palette().map(ink.background());
+            return Math.max(0, value);
+        }
+
+        /**
+         * Tests the full layer exposure independently of local damage.
+         *
+         * @return true if the complete content rectangle is exposed
+         * @throws IllegalStateException outside painting
+         */
+        public boolean exposed() {
+            visible(0, 0, 1);
+            return !clipped && frame.exposed(box);
+        }
+
+        /**
+         * Checks input eligibility independently of the theme's disabled style.
+         *
+         * @return true for an enabled surface
+         */
+        public boolean enabled() {
+            return documentEnabled && !disabled();
+        }
+
+        /**
+         * Requests sampling geometry for this graphics leaf.
+         *
+         * @return current metrics, assuming a 1 by 2 cell when unknown
+         * @throws IllegalStateException outside painting
+         */
+        public org.egothor.savrita.render.Raster.Metrics metrics() {
+            visible(0, 0, 1);
+            return frame.metrics();
+        }
+
+        /**
+         * Draws the canonical cells and offers native placement when fully exposed.
+         *
+         * @param image immutable opaque generation
+         * @throws IllegalArgumentException if the visible allocation exceeds 65,536 cells
+         * @throws IllegalStateException outside painting
+         * @throws NullPointerException for a null image
+         */
+        public void raster(org.egothor.savrita.render.Raster image) {
+            frame.raster(box, image, background(), exposed());
         }
 
         /**

@@ -68,18 +68,20 @@ class VirtualEventsTest {
             this.indexed = indexed;
         }
 
-        @Override public Capabilities capabilities() {
+        @Override
+        public Capabilities capabilities() {
             return new Capabilities(indexed, indexed, !indexed, false, false, true);
         }
 
-        @Override public Work<Page> load(Request request, Context context) {
-            var pending = new CompletableFuture<Page>();
+        @Override
+        public Work<Page> load(Request request, Context context) {
+            CompletableFuture<PageSource.Page> pending = new CompletableFuture<Page>();
             requests.add(pending);
             return Work.direct(pending);
         }
 
         void supply(String prefix, int count) throws InterruptedException {
-            var rows = new ArrayList<Entry>();
+            ArrayList<PageSource.Entry> rows = new ArrayList<Entry>();
             for (int i = 0; i < count; i++) {
                 rows.add(new Entry(prefix + i, List.of("value", "17")));
             }
@@ -97,14 +99,15 @@ class VirtualEventsTest {
         } while (data.metrics().active() + data.metrics().pending() > 0);
     }
 
-    @Test void sharedSelectionCommitsOnceAndPreservesFreshness() throws InterruptedException {
+    @Test
+    void sharedSelectionCommitsOnceAndPreservesFreshness() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
             Source source = new Source(true);
-            var selection = new Virtual.Selection(data);
-            var table = new Virtual(data, source, "", selection, Virtual.Mode.TABLE, 10, 4);
-            var list = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
-            var changes = new ArrayList<Virtual.Change>();
-            var commits = new ArrayList<Virtual.Selection.Change>();
+            Virtual.Selection selection = new Virtual.Selection(data);
+            Virtual table = new Virtual(data, source, "", selection, Virtual.Mode.TABLE, 10, 4);
+            Virtual list = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
+            ArrayList<Virtual.Change> changes = new ArrayList<>();
+            ArrayList<Virtual.Selection.Change> commits = new ArrayList<>();
             selection.observe(commits::add);
             table.observe(changes::add);
             table.columns(new Columns(2).header(0, "Item").right(1, true));
@@ -146,13 +149,14 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void failedSeekAndRetryPublishOnlyCurrentPageOutcomes() throws InterruptedException {
+    @Test
+    void failedSeekAndRetryPublishOnlyCurrentPageOutcomes() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
             Source source = new Source(true);
-            var selection = new Virtual.Selection(data);
-            var view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
-            var changes = new ArrayList<Virtual.Change>();
-            var commits = new ArrayList<Virtual.Selection.Change>();
+            Virtual.Selection selection = new Virtual.Selection(data);
+            Virtual view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
+            ArrayList<Virtual.Change> changes = new ArrayList<>();
+            ArrayList<Virtual.Selection.Change> commits = new ArrayList<>();
             selection.observe(commits::add);
             view.observe(changes::add);
             view.update(BOX);
@@ -176,7 +180,7 @@ class VirtualEventsTest {
             assertFalse(view.retry());
             changes.clear();
             assertTrue(view.seek(32));
-            var late = source.requests.take();
+            CompletableFuture<PageSource.Page> late = source.requests.take();
             view.query("other");
             late.complete(new PageSource.Page(List.of(), OptionalLong.of(0), null, null));
             source.supply("C", 16);
@@ -197,11 +201,12 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void cursorTreeReportsOnlyKnownNavigation() throws InterruptedException {
+    @Test
+    void cursorTreeReportsOnlyKnownNavigation() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
             Source source = new Source(false);
-            var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TREE);
-            var changes = new ArrayList<Virtual.Change>();
+            Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TREE);
+            ArrayList<Virtual.Change> changes = new ArrayList<>();
             view.observe(changes::add);
             view.update(BOX);
             source.supply("A", 1);
@@ -226,11 +231,12 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void thumbCaptureEndsOnceOnReleaseOrCancellation() throws InterruptedException {
+    @Test
+    void thumbCaptureEndsOnceOnReleaseOrCancellation() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
             Source source = new Source(true);
-            var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
-            var changes = new ArrayList<Virtual.Change>();
+            Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
+            ArrayList<Virtual.Change> changes = new ArrayList<>();
             view.observe(changes::add);
             view.update(BOX);
             source.supply("A", 16);
@@ -248,11 +254,12 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void supersededSeekWithinOnePageHasNoLateSuccess() throws InterruptedException {
+    @Test
+    void supersededSeekWithinOnePageHasNoLateSuccess() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
             Source source = new Source(true);
-            var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
-            var changes = new ArrayList<Virtual.Change>();
+            Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
+            ArrayList<Virtual.Change> changes = new ArrayList<>();
             view.observe(changes::add);
             view.update(BOX);
             source.supply("A", 16);
@@ -267,12 +274,13 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void observersCanClearSharedKeyWithoutNestedDelivery() throws InterruptedException {
+    @Test
+    void observersCanClearSharedKeyWithoutNestedDelivery() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
-            var source = new Source(true);
-            var selection = new Virtual.Selection(data);
-            var view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
-            var order = new ArrayList<String>();
+            Source source = new Source(true);
+            Virtual.Selection selection = new Virtual.Selection(data);
+            Virtual view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
+            ArrayList<String> order = new ArrayList<>();
             selection.observe(change -> {
                 order.add("model:" + change.after());
                 if (change.after() != null) {
@@ -295,21 +303,22 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void modernTableUsesSharedHeadersAndIndependentPreviewAndCommit() throws InterruptedException {
+    @Test
+    void modernTableUsesSharedHeadersAndIndependentPreviewAndCommit() throws InterruptedException {
         for (Theme theme : List.of(Theme.modernDark(), Theme.modernLight())) {
             try (Resources data = new Resources("scope")) {
-                var source = new Source(true);
-                var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TABLE, 10, 4);
+                Source source = new Source(true);
+                Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TABLE, 10, 4);
                 view.columns(new Columns(2).header(0, "Item").header(1, "Qty").right(1, true));
                 try (Root root = new Root(Node.leaf("table", view), "table", 1, 1, theme)) {
                     root.glyphs(GlyphSet.MODERN);
-                    var profile = new Screen.Profile(BOX.width(), BOX.height(), false, Palette.RGB);
+                    Screen.Profile profile = new Screen.Profile(BOX.width(), BOX.height(), false, Palette.RGB);
                     root.updateProfile(profile);
                     source.supply("A", 16);
                     drain(data, view);
                     root.handle(new Screen.Input(Screen.Key.ENTER));
                     root.handle(new Screen.Input(Screen.Key.DOWN));
-                    var frame = new Frame(profile);
+                    Frame frame = new Frame(profile);
                     root.updateProfile(profile);
                     root.paint(frame, BOX);
                     assertTrue(frame.row(0).contains("Item"));
@@ -321,9 +330,9 @@ class VirtualEventsTest {
                     assertEquals('┃', frame.row(2).charAt(31));
                     assertEquals('│', frame.row(3).charAt(31));
                     root.glyphs(GlyphSet.ASCII);
-                    var ascii = new Screen.Profile(BOX.width(), BOX.height(), true, Palette.MONO);
+                    Screen.Profile ascii = new Screen.Profile(BOX.width(), BOX.height(), true, Palette.MONO);
                     root.updateProfile(ascii);
-                    var mono = new Frame(ascii);
+                    Frame mono = new Frame(ascii);
                     root.paint(mono, BOX);
                     assertTrue(mono.row(1).contains("*"));
                     assertTrue(mono.row(2).contains(">"));
@@ -334,16 +343,17 @@ class VirtualEventsTest {
         }
     }
 
-    @Test void generationDistinguishesReadAndLeaseRequests() throws InterruptedException {
+    @Test
+    void generationDistinguishesReadAndLeaseRequests() throws InterruptedException {
         try (Resources data = new Resources("scope")) {
-            var read = data.<String, String>resource();
+            Resources.Read<String, String> read = data.<String, String>resource();
             assertEquals(0, read.generation());
             read.bind("value", "ready");
             assertEquals(1, read.generation());
-            var source = new Source(true);
-            var request = new PageSource.Request("", null, 0, null, 16);
-            try (var a = data.page(source, request);
-                 var b = data.page(source, request)) {
+            Source source = new Source(true);
+            PageSource.Request request = new PageSource.Request("", null, 0, null, 16);
+            try (Resources.PageLease a = data.page(source, request);
+                 Resources.PageLease b = data.page(source, request)) {
                 assertEquals(a.generation(), b.generation());
                 long initial = a.generation();
                 source.supply("A", 16);

@@ -32,7 +32,6 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-
 package org.egothor.savrita.data;
 
 import java.io.ByteArrayInputStream;
@@ -44,6 +43,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -53,6 +53,7 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -159,21 +160,35 @@ public final class SpillableObjectStore implements AutoCloseable {
         T decode(byte[] bytes) throws IOException;
     }
 
-    /** Reports object lifetime separately from its storage medium. */
+    /**
+     * Reports object lifetime separately from its storage medium.
+     */
     public enum State {
-        /** Appends and reader snapshots are allowed. */
+        /**
+         * Appends and reader snapshots are allowed.
+         */
         APPENDING,
-        /** Only reads are allowed. */
+        /**
+         * Only reads are allowed.
+         */
         SEALED,
-        /** A failed write precludes further use. */
+        /**
+         * A failed write precludes further use.
+         */
         FAILED,
-        /** Deletion is waiting for outstanding readers. */
+        /**
+         * Deletion is waiting for outstanding readers.
+         */
         DELETING,
-        /** The object has been released. */
+        /**
+         * The object has been released.
+         */
         DELETED
     }
 
-    /** Signals an admission limit, including the RAM-only policy. */
+    /**
+     * Signals an admission limit, including the RAM-only policy.
+     */
     public static final class QuotaExceeded extends IOException {
         private static final long serialVersionUID = 1L;
 
@@ -232,15 +247,17 @@ public final class SpillableObjectStore implements AutoCloseable {
      * @param directory trusted absolute, normalized, local directory or null for RAM only
      * @param limits finite shared budget
      * @param cancelled cooperative cancellation predicate checked by workers
-     * @throws IOException if temporary storage is unavailable
-     * @throws IllegalArgumentException for an invalid path or a missing disk root
+     * @throws IOException if cancellation has already been requested
+     * @throws IllegalArgumentException for an invalid path or a missing disk root when disk use is enabled
+     * @throws NullPointerException if limits or the cancellation predicate is null
      */
     public SpillableObjectStore(Path directory, Limits limits, BooleanSupplier cancelled) throws IOException {
         this.limits = Objects.requireNonNull(limits);
         this.cancelled = Objects.requireNonNull(cancelled);
         this.directory = directory;
         if (limits.diskBytes > 0 && (directory == null || !directory.isAbsolute()
-                || !directory.equals(directory.normalize()) || directory.getFileSystem() != java.nio.file.FileSystems.getDefault())) {
+                || !directory.equals(directory.normalize())
+                || directory.getFileSystem() != FileSystems.getDefault())) {
             throw new IllegalArgumentException("Expected a trusted local directory");
         }
         check();
@@ -334,6 +351,7 @@ public final class SpillableObjectStore implements AutoCloseable {
      * @return scoped reservation
      * @throws IOException for cancellation, exhaustion or a failed migration
      * @throws IllegalArgumentException for a nonpositive charge
+     * @throws IllegalStateException if the store is closed
      */
     public synchronized Reservation reserve(int bytes) throws IOException {
         admit();
@@ -344,7 +362,7 @@ public final class SpillableObjectStore implements AutoCloseable {
             throw new QuotaExceeded("Reservation exceeds memory limit");
         }
         space(bytes + BLOCK, null);
-        var reservation = new Reservation(bytes + BLOCK);
+        Reservation reservation = new Reservation(bytes + BLOCK);
         reservations.add(reservation.owner);
         return reservation;
     }
@@ -357,7 +375,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             this.bytes = bytes;
         }
 
-        @Override void retire() {
+        @Override
+        void retire() {
             if (reservations.remove(this)) {
                 clear();
                 memory -= bytes;
@@ -365,7 +384,9 @@ public final class SpillableObjectStore implements AutoCloseable {
         }
     }
 
-    /** Owns one temporary memory charge until explicitly released. */
+    /**
+     * Owns one temporary memory charge until explicitly released.
+     */
     public final class Reservation implements AutoCloseable {
         final Charge owner;
 
@@ -373,8 +394,11 @@ public final class SpillableObjectStore implements AutoCloseable {
             owner = new Charge(this, bytes);
         }
 
-        /** Releases the caller's charge at most once. */
-        @Override public void close() {
+        /**
+         * Releases the caller's charge at most once.
+         */
+        @Override
+        public void close() {
             synchronized (SpillableObjectStore.this) {
                 owner.retire();
             }
@@ -389,6 +413,8 @@ public final class SpillableObjectStore implements AutoCloseable {
      * @param <T> logical record type
      * @return independent object identity and writer
      * @throws IOException if admission, cancellation or temporary storage fails
+     * @throws IllegalStateException if the store is closed
+     * @throws NullPointerException for a null codec
      */
     public synchronized <T> Handle<T> create(Codec<T> codec) throws IOException {
         admit();
@@ -459,14 +485,16 @@ public final class SpillableObjectStore implements AutoCloseable {
             this.buffer = buffer;
         }
 
-        @Override public void write(int value) throws IOException {
+        @Override
+        public void write(int value) throws IOException {
             if (length == buffer.length) {
                 throw new IOException("Compressed block exceeds workspace");
             }
             buffer[length++] = (byte) value;
         }
 
-        @Override public void write(byte[] value, int offset, int count) throws IOException {
+        @Override
+        public void write(byte[] value, int offset, int count) throws IOException {
             if (count > buffer.length - length) {
                 throw new IOException("Compressed block exceeds workspace");
             }
@@ -477,7 +505,7 @@ public final class SpillableObjectStore implements AutoCloseable {
 
     private int compress(byte[] bytes, int length) throws IOException {
         Sink sink = new Sink(packed);
-        try (var gzip = new GZIPOutputStream(sink)) {
+        try (GZIPOutputStream gzip = new GZIPOutputStream(sink)) {
             gzip.write(bytes, 0, length);
         }
         blocks = Math.incrementExact(blocks);
@@ -489,7 +517,7 @@ public final class SpillableObjectStore implements AutoCloseable {
     private void inflate(Cursor cursor, Block block, Object owner) throws IOException {
         cursor.reset();
         byte[] input = block.payload == null ? packed : block.payload;
-        try (var gzip = new GZIPInputStream(new ByteArrayInputStream(input, 0, block.compressed))) {
+        try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(input, 0, block.compressed))) {
             if (gzip.readNBytes(cursor.bytes, 0, block.length) != block.length || gzip.read() != -1) {
                 throw new IOException("Invalid compressed block");
             }
@@ -562,7 +590,6 @@ public final class SpillableObjectStore implements AutoCloseable {
             offset = Math.addExact(offset, amount);
         }
     }
-
 
     /**
      * Opaque object identity with a single append stream. The writer may
@@ -641,7 +668,8 @@ public final class SpillableObjectStore implements AutoCloseable {
          * Ends appends after sealing the final partial block. A second seal
          * has no effect. Existing snapshots remain valid.
          *
-         * @throws IOException if the final block cannot be stored
+         * @throws IOException for cancellation or failure to store the final block
+         * @throws IllegalStateException if the store is closed or the object is unavailable
          */
         public void seal() throws IOException {
             synchronized (SpillableObjectStore.this) {
@@ -662,6 +690,7 @@ public final class SpillableObjectStore implements AutoCloseable {
          * @return decoded value
          * @throws IOException for cancellation, storage or codec failure
          * @throws IndexOutOfBoundsException for an invalid position
+         * @throws IllegalStateException if the store is closed or the object is unavailable
          */
         public T get(long ordinal) throws IOException {
             synchronized (SpillableObjectStore.this) {
@@ -681,6 +710,7 @@ public final class SpillableObjectStore implements AutoCloseable {
          *
          * @return bounded reader owning one raw block cache
          * @throws IOException if admission or sealing fails
+         * @throws IllegalStateException if the store is closed or the object is unavailable
          */
         public Reader<T> open() throws IOException {
             synchronized (SpillableObjectStore.this) {
@@ -709,7 +739,8 @@ public final class SpillableObjectStore implements AutoCloseable {
          *
          * @throws IOException if temporary files cannot be removed
          */
-        @Override public void close() throws IOException {
+        @Override
+        public void close() throws IOException {
             synchronized (SpillableObjectStore.this) {
                 owner.retire();
             }
@@ -805,7 +836,7 @@ public final class SpillableObjectStore implements AutoCloseable {
             } else {
                 space(encoded + BLOCK, this);
                 resident.add(new Block(block.first, 0, count, length, encoded,
-                        java.util.Arrays.copyOf(packed, encoded)));
+                        Arrays.copyOf(packed, encoded)));
             }
             blockCount = Math.incrementExact(blockCount);
             memory -= limits.blockBytes;
@@ -956,7 +987,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             return decode(codec, cursor.bytes, cursor.offset, cursor.next, ordinal, cursor);
         }
 
-        private <T> T decode(Codec<T> codec, byte[] bytes, int start, long first, long ordinal, Cursor cursor) throws IOException {
+        private <T> T decode(Codec<T> codec, byte[] bytes, int start, long first, long ordinal,
+                             Cursor cursor) throws IOException {
             int limit = bytes == tail ? length : bytes.length;
             if (cursor != null) {
                 limit = cursor.length;
@@ -1074,7 +1106,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             state = State.DELETED;
         }
 
-        @Override void retire() throws IOException {
+        @Override
+        void retire() throws IOException {
             if (state == State.DELETED) {
                 return;
             }
@@ -1173,7 +1206,8 @@ public final class SpillableObjectStore implements AutoCloseable {
          *
          * @throws IOException if a deferred deletion fails
          */
-        @Override public void close() throws IOException {
+        @Override
+        public void close() throws IOException {
             synchronized (SpillableObjectStore.this) {
                 owner.retire();
             }
@@ -1194,11 +1228,12 @@ public final class SpillableObjectStore implements AutoCloseable {
             cache = new Cursor(limits.blockBytes);
             firstTail = object.size - object.count;
             if (object.count != 0) {
-                last = java.util.Arrays.copyOf(object.tail, object.length);
+                last = Arrays.copyOf(object.tail, object.length);
             }
         }
 
-        @Override void retire() throws IOException {
+        @Override
+        void retire() throws IOException {
             if (readers.remove(this)) {
                 clear();
                 cache = null;
@@ -1215,11 +1250,13 @@ public final class SpillableObjectStore implements AutoCloseable {
     }
 
     private static final Codec<byte[]> BYTES = new Codec<>() {
-        @Override public byte[] encode(byte[] value) {
+        @Override
+        public byte[] encode(byte[] value) {
             return value;
         }
 
-        @Override public byte[] decode(byte[] bytes) {
+        @Override
+        public byte[] decode(byte[] bytes) {
             return bytes;
         }
     };
@@ -1230,28 +1267,33 @@ public final class SpillableObjectStore implements AutoCloseable {
      *
      * @return temporary object with one output stream
      * @throws IOException if admission or storage fails
+     * @throws IllegalStateException if the store is closed
      */
     public Blob createBlob() throws IOException {
         return new Blob(create(BYTES));
     }
 
-    /** Owns a byte-oriented object and its single append stream. */
+    /**
+     * Owns a byte-oriented object and its single append stream.
+     */
     public final class Blob implements AutoCloseable {
         private final Handle<byte[]> object;
         private long length;
         private final OutputStream output = new OutputStream() {
-            @Override public void write(int value) throws IOException {
+            @Override
+            public void write(int value) throws IOException {
                 write(new byte[]{(byte) value}, 0, 1);
             }
 
-            @Override public void write(byte[] bytes, int start, int count) throws IOException {
+            @Override
+            public void write(byte[] bytes, int start, int count) throws IOException {
                 Objects.checkFromIndexSize(start, count, bytes.length);
                 synchronized (SpillableObjectStore.this) {
                     object.writing();
                     while (count > 0) {
                         int n = Math.min(count, limits.recordBytes);
                         long total = Math.addExact(length, n);
-                        object.add(java.util.Arrays.copyOfRange(bytes, start, start + n));
+                        object.add(Arrays.copyOfRange(bytes, start, start + n));
                         length = total;
                         start += n;
                         count -= n;
@@ -1259,7 +1301,8 @@ public final class SpillableObjectStore implements AutoCloseable {
                 }
             }
 
-            @Override public void close() throws IOException {
+            @Override
+            public void close() throws IOException {
                 object.seal();
             }
         };
@@ -1304,6 +1347,7 @@ public final class SpillableObjectStore implements AutoCloseable {
          *
          * @return independent input stream
          * @throws IOException if reader admission fails
+         * @throws IllegalStateException if the store is closed or the object is unavailable
          */
         public InputStream open() throws IOException {
             synchronized (SpillableObjectStore.this) {
@@ -1323,7 +1367,8 @@ public final class SpillableObjectStore implements AutoCloseable {
          *
          * @throws IOException if the owned files cannot be removed
          */
-        @Override public void close() throws IOException {
+        @Override
+        public void close() throws IOException {
             object.close();
         }
     }
@@ -1341,7 +1386,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             remaining = snapshot.size;
         }
 
-        @Override public int read() throws IOException {
+        @Override
+        public int read() throws IOException {
             synchronized (SpillableObjectStore.this) {
                 if (!availableChunk()) {
                     return -1;
@@ -1366,7 +1412,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             return true;
         }
 
-        @Override public int read(byte[] destination, int start, int count) throws IOException {
+        @Override
+        public int read(byte[] destination, int start, int count) throws IOException {
             Objects.checkFromIndexSize(start, count, destination.length);
             synchronized (SpillableObjectStore.this) {
                 int total = 0;
@@ -1380,7 +1427,8 @@ public final class SpillableObjectStore implements AutoCloseable {
             }
         }
 
-        @Override public void close() throws IOException {
+        @Override
+        public void close() throws IOException {
             synchronized (SpillableObjectStore.this) {
                 charge.close();
                 snapshot.close();
@@ -1394,7 +1442,8 @@ public final class SpillableObjectStore implements AutoCloseable {
      *
      * @throws IOException if an owned path cannot be removed
      */
-    @Override public synchronized void close() throws IOException {
+    @Override
+    public synchronized void close() throws IOException {
         closed = true;
         IOException failure = null;
         for (Snapshot reader : new ArrayList<>(readers)) {

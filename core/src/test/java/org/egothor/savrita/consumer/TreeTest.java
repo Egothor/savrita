@@ -88,8 +88,8 @@ class TreeTest {
         Tree.Item leaf = new Tree.Item("leaf", "Leaf", List.of());
         Tree tree = new Tree(List.of(new Tree.Item("root", "Root", List.of(leaf))));
         tree.update(new Rect(0, 0, 12, 1));
-        var changes = new ArrayList<Tree.Change>();
-        var ranges = new ArrayList<ScrollBar.RangeChange>();
+        ArrayList<Tree.Change> changes = new ArrayList<>();
+        ArrayList<ScrollBar.RangeChange> ranges = new ArrayList<>();
         tree.observe(changes::add);
         tree.scrollModel().observeRange(ranges::add);
         assertTrue(tree.expand(true));
@@ -118,11 +118,11 @@ class TreeTest {
         tree.expand(true);
         tree.handle(new Input(Key.DOWN));
         tree.expand(true);
-        var changes = new ArrayList<Tree.Change>();
+        ArrayList<Tree.Change> changes = new ArrayList<>();
         tree.observe(changes::add);
         try (Root root = new Root(Node.leaf("tree", tree), "tree", 1, 1, Theme.modernDark())) {
             root.glyphs(GlyphSet.MODERN);
-            var profile = new Screen.Profile(20, 5, false, Palette.RGB);
+            Screen.Profile profile = new Screen.Profile(20, 5, false, Palette.RGB);
             root.updateProfile(profile);
             Rect box = new Rect(0, 0, 20, 5);
             Frame frame = paint(root, box, profile);
@@ -148,7 +148,7 @@ class TreeTest {
 
     @Test
     void initialStateReportsSelectedIdentityWithoutExpanding() {
-        var tree = new Tree(List.of(new Tree.Item("report", "Report", List.of())));
+        Tree tree = new Tree(List.of(new Tree.Item("report", "Report", List.of())));
         assertEquals("report", tree.state().id());
         assertFalse(tree.state().expanded());
     }

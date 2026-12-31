@@ -18,6 +18,8 @@ Before switching versions, allow active sessions to finish and resolve outstandi
 
 ## Check the operator's terminal
 
+For applications using Java 2D, check [Graphics installation and terminal compatibility](graphics.md#terminal-compatibility) for the available character and native profiles.
+
 Run these checks in the actual login session, including any remote connection or terminal multiplexer.
 
 ```sh

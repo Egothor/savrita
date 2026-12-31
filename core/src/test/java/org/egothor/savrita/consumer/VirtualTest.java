@@ -42,11 +42,17 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.egothor.savrita.data.PageSource;
 import org.egothor.savrita.data.Resources;
+import org.egothor.savrita.data.Source;
 import org.egothor.savrita.layout.Rect;
 import org.egothor.savrita.render.Frame;
+import org.egothor.savrita.render.GlyphSet;
+import org.egothor.savrita.render.Palette;
+import org.egothor.savrita.render.Renderer;
 import org.egothor.savrita.style.Theme;
 import org.egothor.savrita.terminal.Screen;
+import org.egothor.savrita.ui.Controls;
 import org.egothor.savrita.ui.Node;
+import org.egothor.savrita.ui.Observation;
 import org.egothor.savrita.ui.Root;
 import org.egothor.savrita.ui.Virtual;
 import org.junit.jupiter.api.Test;
@@ -104,17 +110,18 @@ class VirtualTest {
         return frame;
     }
 
-    @Test void emptyAndPartialPagesKeepNeutralSurfacesAfterResize() {
+    @Test
+    void emptyAndPartialPagesKeepNeutralSurfacesAfterResize() {
         for (int count : List.of(0, 3)) {
             try (Resources data = new Resources("scope")) {
-                var source = new Generated(count);
-                var view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
-                var region = Node.leaf("list", view).style("surface", "info");
+                Generated source = new Generated(count);
+                Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
+                Node region = Node.leaf("list", view).style("surface", "info");
                 try (Root root = new Root(region, "list", 1, 1, Theme.modernDark())) {
-                    root.glyphs(org.egothor.savrita.render.GlyphSet.MODERN);
+                    root.glyphs(GlyphSet.MODERN);
                     drain(data, view);
                     for (int height : List.of(21, 5, 24)) {
-                        var profile = new Screen.Profile(40, height, false, org.egothor.savrita.render.Palette.RGB);
+                        Screen.Profile profile = new Screen.Profile(40, height, false, Palette.RGB);
                         root.updateProfile(profile);
                         Frame frame = new Frame(profile);
                         root.paint(frame, new Rect(0, 0, 40, height));
@@ -132,7 +139,7 @@ class VirtualTest {
                     assertEquals(1, source.offsets.size());
                     if (count != 0) {
                         root.enabled("list", false);
-                        var profile = new Screen.Profile(40, 24, false, org.egothor.savrita.render.Palette.RGB);
+                        Screen.Profile profile = new Screen.Profile(40, 24, false, Palette.RGB);
                         root.updateProfile(profile);
                         Frame frame = new Frame(profile);
                         root.paint(frame, new Rect(0, 0, 40, 24));
@@ -144,23 +151,33 @@ class VirtualTest {
         }
     }
 
-    @Test void cursorMovementPaintsOnlyTwoRowsAndDoesNotPollTheNeighbor() throws Exception {
+    @Test
+    void cursorMovementPaintsOnlyTwoRowsAndDoesNotPollTheNeighbor() throws Exception {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(1000);
             Virtual list = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
             AtomicInteger reads = new AtomicInteger();
             Node tree = Node.columns("tree", Node.leaf("list", list),
-                    Node.leaf("other", org.egothor.savrita.ui.Controls.text(() -> "Read " + reads.incrementAndGet())));
+                    Node.leaf("other", Controls.text(() -> "Read " + reads.incrementAndGet())));
             Screen.Profile profile = new Screen.Profile(80, 21, true);
             try (Screen screen = new Screen() {
-                @Override public Profile profile() { return profile; }
-                @Override public Input read() { return new Input(Key.QUIT); }
-                @Override public void write(Frame.Run run) {}
-                @Override public void flush() {}
-                @Override public void close() {}
+                @Override
+                public Profile profile() {
+                    return profile;
+                }
+                @Override
+                public Input read() {
+                    return new Input(Key.QUIT);
+                }
+                @Override
+                public void write(Frame.Run run) {}
+                @Override
+                public void flush() {}
+                @Override
+                public void close() {}
             };
                  Root root = new Root(tree, "list", 1, 1, PLAIN)) {
-                org.egothor.savrita.render.Renderer renderer = new org.egothor.savrita.render.Renderer(screen);
+                Renderer renderer = new Renderer(screen);
                 root.update(new Rect(0, 0, 80, 21), profile.palette());
                 drain(data, list);
                 renderer.present(paint(root, 21));
@@ -191,21 +208,22 @@ class VirtualTest {
         }
     }
 
-    @Test void observingRetainedPagesPreservesLargeViewportDemandAndKeyResolution() {
+    @Test
+    void observingRetainedPagesPreservesLargeViewportDemandAndKeyResolution() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(10_000_000L);
-            var selection = new Virtual.Selection(data);
+            Virtual.Selection selection = new Virtual.Selection(data);
             Virtual view = new Virtual(data, source, "", selection, Virtual.Mode.LIST);
             view.update(BOX);
             drain(data, view);
             assertTrue(view.seek(9_999_968L));
             drain(data, view);
-            var metrics = data.pageMetrics();
+            Resources.PageMetrics metrics = data.pageMetrics();
             long demands = view.demands();
             long generation = view.position().generation();
             assertEquals(OptionalLong.of(10_000_000L), view.position().total());
             AtomicInteger notifications = new AtomicInteger();
-            var observer = view.observe(change -> notifications.incrementAndGet());
+            Observation.Subscription observer = view.observe(change -> notifications.incrementAndGet());
             assertEquals(0, notifications.get());
             assertTrue(view.select());
             assertEquals(1, notifications.get());
@@ -222,7 +240,8 @@ class VirtualTest {
         }
     }
 
-    @Test void boundedDirectAccessAtBothCardinalities() {
+    @Test
+    void boundedDirectAccessAtBothCardinalities() {
         for (long size : List.of(1_000_000L, 10_000_000L)) {
             try (Resources data = new Resources("scope")) {
                 Generated source = new Generated(size);
@@ -306,7 +325,8 @@ class VirtualTest {
         }
     }
 
-    @Test void indexedKeysUseKnownBoundsWithoutScanning() {
+    @Test
+    void indexedKeysUseKnownBoundsWithoutScanning() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(100);
             Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
@@ -328,7 +348,8 @@ class VirtualTest {
         }
     }
 
-    @Test void partialFinalResponsesAtBothCardinalities() {
+    @Test
+    void partialFinalResponsesAtBothCardinalities() {
         for (long size : List.of(1_000_000L, 10_000_000L)) {
             try (Resources data = new Resources("scope")) {
                 Generated source = new Generated(size);
@@ -347,7 +368,8 @@ class VirtualTest {
             }
         }
     }
-    @Test void stableSelectionAndGuardedTargets() {
+    @Test
+    void stableSelectionAndGuardedTargets() {
         try (Resources data = new Resources("scope")) {
             Virtual.Selection key = new Virtual.Selection(data);
             Generated source = new Generated(16);
@@ -396,7 +418,7 @@ class VirtualTest {
         }
     }
 
-    private static org.egothor.savrita.data.Source<String, Resources.Outcome> nullSource() {
+    private static Source<String, Resources.Outcome> nullSource() {
         return (key, ctx) -> { throw new AssertionError(); };
     }
 
@@ -419,7 +441,8 @@ class VirtualTest {
         }
     }
 
-    @Test void pointerAndPagingRespectCursorCapabilities() {
+    @Test
+    void pointerAndPagingRespectCursorCapabilities() {
         try (Resources data = new Resources("scope")) {
             Cursor source = new Cursor();
             Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TREE);
@@ -447,7 +470,8 @@ class VirtualTest {
         }
     }
 
-    @Test void cursorAndBoundedTreePath() {
+    @Test
+    void cursorAndBoundedTreePath() {
         try (Resources data = new Resources("scope")) {
             Cursor source = new Cursor();
             Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.TREE);
@@ -485,7 +509,8 @@ class VirtualTest {
         }
     }
 
-    @Test void cyclicAncestorIsRejected() {
+    @Test
+    void cyclicAncestorIsRejected() {
         try (Resources data = new Resources("scope")) {
             Cursor source = new Cursor() {
                 @Override
@@ -506,7 +531,8 @@ class VirtualTest {
         }
     }
 
-    @Test void malformedPagesFailWithoutAutomaticRetry() {
+    @Test
+    void malformedPagesFailWithoutAutomaticRetry() {
         PageSource.Entry row = new PageSource.Entry("x", List.of("row"));
         for (PageSource.Page bad : List.of(
                 new PageSource.Page(List.of(), OptionalLong.empty(), "more", null),
@@ -534,7 +560,8 @@ class VirtualTest {
         }
     }
 
-    @Test void independentFailuresAndLateResponses() {
+    @Test
+    void independentFailuresAndLateResponses() {
         try (Resources data = new Resources("scope")) {
             CompletableFuture<PageSource.Page> waiting = new CompletableFuture<PageSource.Page>();
             CompletableFuture<Void> started = new CompletableFuture<Void>();
@@ -571,7 +598,8 @@ class VirtualTest {
         }
     }
 
-    @Test void indexedBoundariesAndIncompleteLastPage() {
+    @Test
+    void indexedBoundariesAndIncompleteLastPage() {
         try (Resources data = new Resources("scope")) {
             Virtual.Selection key = new Virtual.Selection(data);
             Virtual view = new Virtual(data, new Generated(37), "", key, Virtual.Mode.TABLE, 10);
@@ -602,7 +630,8 @@ class VirtualTest {
         }
     }
 
-    @Test void refreshedUnknownIndexedPageReleasesShortBoundary() {
+    @Test
+    void refreshedUnknownIndexedPageReleasesShortBoundary() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(16) {
                 @Override
@@ -633,7 +662,8 @@ class VirtualTest {
             assertFalse(view.canEnd());
         }
     }
-    @Test void shortUnknownIndexedPageStopsSequentialMovement() {
+    @Test
+    void shortUnknownIndexedPageStopsSequentialMovement() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(1) {
                 @Override
@@ -661,7 +691,8 @@ class VirtualTest {
         }
     }
 
-    @Test void saturationChargesAbandonmentAndStaleRefresh() {
+    @Test
+    void saturationChargesAbandonmentAndStaleRefresh() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(100);
             ArrayList<Resources.PageLease> leases = new ArrayList<>();
@@ -690,7 +721,8 @@ class VirtualTest {
         }
     }
 
-    @Test void duplicateKeysAndInconsistentTotalsRejectOnlyAffectedPage() {
+    @Test
+    void duplicateKeysAndInconsistentTotalsRejectOnlyAffectedPage() {
         for (boolean duplicate : List.of(true, false)) {
             try (Resources data = new Resources("scope")) {
                 Generated source = new Generated(17) {
@@ -699,7 +731,8 @@ class VirtualTest {
                         if (request.offset() == 0) {
                             return super.load(request, context);
                         }
-                        List<PageSource.Entry> rows = duplicate ? List.of(new Entry("K0", List.of("duplicate"))) : List.<Entry>of();
+                        List<PageSource.Entry> rows = duplicate
+                            ? List.of(new Entry("K0", List.of("duplicate"))) : List.of();
                         return Work.direct(CompletableFuture.completedFuture(new Page(
                                 rows, OptionalLong.of(duplicate ? 17 : 16), null, null)));
                     }
@@ -715,7 +748,8 @@ class VirtualTest {
             }
         }
     }
-    @Test void fullBudgetRefreshAndOverlappingRequests() {
+    @Test
+    void fullBudgetRefreshAndOverlappingRequests() {
         try (Resources data = new Resources("scope")) {
             Generated source = new Generated(128);
             Virtual view = new Virtual(data, source, "", new Virtual.Selection(data), Virtual.Mode.LIST);
@@ -747,7 +781,8 @@ class VirtualTest {
         }
     }
 
-    @Test void repeatedCursorAndOversizedResponseAreRejected() {
+    @Test
+    void repeatedCursorAndOversizedResponseAreRejected() {
         try (Resources data = new Resources("scope")) {
             Cursor source = new Cursor() {
                 @Override
@@ -768,7 +803,8 @@ class VirtualTest {
             }
         }
     }
-    @Test void retryOnlyFailedPage() {
+    @Test
+    void retryOnlyFailedPage() {
         try (Resources data = new Resources("scope")) {
             AtomicInteger fail = new AtomicInteger();
             Generated source = new Generated(48) {
