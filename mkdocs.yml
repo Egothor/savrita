@@ -1,4 +1,4 @@
-# Copyright (c) 2026, Leo Galambos
+# Copyright (c) 2026-2027, Leo Galambos
 # SPDX-License-Identifier: BSD-3-Clause
 # See LICENSE in the project root for the full terms.
 
@@ -8,7 +8,7 @@ site_url: !ENV [MKDOCS_SITE_URL, '']
 repo_url: https://github.com/Egothor/savrita
 repo_name: Egothor/savrita
 edit_uri: edit/main/docs/
-copyright: Copyright © 2026 Leo Galambos · Egothor project
+copyright: Copyright © 2026–2027 Leo Galambos · Egothor project
 docs_dir: docs
 site_dir: build/mkdocs-site
 use_directory_urls: true
