@@ -4,20 +4,23 @@ SPDX-License-Identifier: BSD-3-Clause
 See LICENSE in the project root for the full terms.
 -->
 <footer class="md-footer">
-  <nav class="md-grid sv-footer" aria-label="Project and documentation">
+  <nav class="md-grid sv-footer{% if config.extra.api_docs %} sv-footer--api{% endif %}" aria-label="Project and documentation">
     <div>
       <h2>Project</h2>
       <a href="https://www.egothor.org/">Egothor project home</a>
       <a href="{{ 'sessions/' | url }}">Session architecture</a>
       <a href="{{ 'examples/' | url }}">Example sources</a>
       <a href="{{ 'documentation/' | url }}">About the documentation</a>
-      {% if config.extra.api_docs %}
+    </div>
+    {% if config.extra.api_docs %}
+      <div>
+        <h2>API</h2>
         <a href="{{ 'javadoc/core/index.html' | url }}">Core API</a>
         <a href="{{ 'javadoc/terminal/index.html' | url }}">Terminal API</a>
         <a href="{{ 'javadoc/graphics/index.html' | url }}">Graphics API</a>
         <a href="{{ 'javadoc/processor/index.html' | url }}">Annotation processor API</a>
-      {% endif %}
-    </div>
+      </div>
+    {% endif %}
     <div>
       <h2>Guides</h2>
       <a href="{{ 'getting-started/' | url }}">Build your first application</a>

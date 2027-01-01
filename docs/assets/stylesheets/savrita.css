@@ -156,12 +156,14 @@
 .sv-trace samp { font-family: inherit; }
 .sv-pair .sv-trace pre { min-height: 12rem; display: grid; align-content: center; }
 .sv-footer { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 1.5rem; padding: 1.75rem 1rem; font-size: .75rem; }
+.sv-footer--api { grid-template-columns: repeat(4, 1fr); }
 .sv-footer h2 { margin: 0 0 .65rem; font-size: .9rem; }
 .sv-footer a { display: block; padding: .2rem 0; color: #e3edf6; }
 .sv-footer a:hover, .sv-footer a:focus-visible { text-decoration: underline; color: #65f8d3; }
 .sv-footer span { margin-left: .35rem; color: #b7c8d6; }
 .sv-footer a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (max-width: 1000px) {
+  .sv-footer--api { grid-template-columns: repeat(2, 1fr); }
   .sv-hero .sv-split { grid-template-columns: 1fr; gap: 1.5rem; }
   .sv-copy { max-width: 35rem; }
   .sv-home h1 { font-size: clamp(1.8rem, 5.2vw, 2.5rem); }
